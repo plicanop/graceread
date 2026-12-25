@@ -43,16 +43,24 @@ waiting for the next instruction.
 // MESSAGE STRUCTURE
 // ==================================================
 
+// ==================================================
+// OLLAMA REQUEST STRUCTURES
+// ==================================================
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct ChatMessage {
     role: String,
     content: String,
 }
 
-
-// ==================================================
-// OLLAMA RESPONSE STRUCTURE
-// ==================================================
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OllamaOptions {
+    temperature: Option<f32>,
+    top_p: Option<f32>,
+    num_ctx: Option<u32>,
+    num_predict: Option<i32>,
+}
 
 #[derive(Deserialize)]
 struct OllamaChatResponse {
@@ -62,6 +70,68 @@ struct OllamaChatResponse {
 #[derive(Deserialize)]
 struct OllamaMessage {
     content: String,
+}
+
+#[derive(Deserialize)]
+struct OllamaTagsResponse {
+    models: Vec<OllamaTag>,
+}
+
+#[derive(Deserialize)]
+struct OllamaTag {
+    name: String,
+}
+
+fn ollama_client(timeout_secs: u64) -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(timeout_secs))
+        .build()
+        .map_err(|error| format!("Could not create HTTP client: {error}"))
+}
+
+fn build_generation_options(
+    options: Option<OllamaOptions>,
+) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+    let options = options.unwrap_or_default();
+    let mut generation = serde_json::Map::new();
+
+    // Preserve the original response-length default when no options are sent.
+    generation.insert(
+        "num_predict".to_string(),
+        serde_json::json!(options.num_predict.unwrap_or(120)),
+    );
+
+    if let Some(temperature) = options.temperature {
+        if !temperature.is_finite() || !(0.0..=2.0).contains(&temperature) {
+            return Err("Temperature must be between 0 and 2.".to_string());
+        }
+        generation.insert(
+            "temperature".to_string(),
+            serde_json::json!(temperature),
+        );
+    }
+
+    if let Some(top_p) = options.top_p {
+        if !top_p.is_finite() || !(0.0..=1.0).contains(&top_p) {
+            return Err("Top P must be between 0 and 1.".to_string());
+        }
+        generation.insert("top_p".to_string(), serde_json::json!(top_p));
+    }
+
+    if let Some(num_ctx) = options.num_ctx {
+        if !(512..=32768).contains(&num_ctx) {
+            return Err("Context length must be between 512 and 32768.".to_string());
+        }
+        generation.insert("num_ctx".to_string(), serde_json::json!(num_ctx));
+    }
+
+    if let Some(num_predict) = options.num_predict {
+        if !(16..=4096).contains(&num_predict) {
+            return Err("Maximum tokens must be between 16 and 4096.".to_string());
+        }
+    }
+
+    Ok(generation)
 }
 
 
@@ -80,18 +150,56 @@ fn greet(name: &str) -> String {
 // ==================================================
 
 #[tauri::command]
+async fn list_ollama_models() -> Result<Vec<String>, String> {
+    let client = ollama_client(10)?;
+
+    let response = client
+        .get("http://127.0.0.1:11434/api/tags")
+        .send()
+        .await
+        .map_err(|error| {
+            format!(
+                "Could not connect to Ollama. Is Ollama running? Details: {error}"
+            )
+        })?;
+
+    let status = response.status();
+    let body = response
+        .text()
+        .await
+        .map_err(|error| {
+            format!("Could not read Ollama model list: {error}")
+        })?;
+
+    if !status.is_success() {
+        return Err(format!("Ollama error ({status}): {body}"));
+    }
+
+    let result: OllamaTagsResponse = serde_json::from_str(&body)
+        .map_err(|error| {
+            format!("Could not understand Ollama's model list: {error}")
+        })?;
+
+    Ok(result.models.into_iter().map(|model| model.name).collect())
+}
+
+
+#[tauri::command]
 async fn chat_with_ollama(
     messages: Vec<ChatMessage>,
     model: String,
+    options: Option<OllamaOptions>,
 ) -> Result<String, String> {
 
+    let model = model.trim().to_string();
+    if model.is_empty() {
+        return Err("Select an Ollama model before sending a message.".to_string());
+    }
+
+    let generation_options = build_generation_options(options)?;
+
     // Create an HTTP client.
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(300))
-        .build()
-        .map_err(|error| {
-            format!("Could not create HTTP client: {error}")
-        })?;
+    let client = ollama_client(300)?;
 
 
     // --------------------------------------------------
@@ -139,9 +247,7 @@ async fn chat_with_ollama(
             "keep_alive": "30m",
 
             // Generation settings.
-            "options": {
-                "num_predict": 120
-            }
+            "options": generation_options
         }))
         .send()
         .await
@@ -195,10 +301,11 @@ pub fn run() {
 
         .plugin(tauri_plugin_opener::init())
 
-        // Register both Rust commands.
+        // Register Rust commands.
         .invoke_handler(
             tauri::generate_handler![
                 greet,
+                list_ollama_models,
                 chat_with_ollama
             ]
         )

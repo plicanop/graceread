@@ -11,21 +11,22 @@
   },
   "app": {
     "windows": [
-{
-  "label": "main",
-  "title": "GraceRead",
-  "width": 860,
-  "height": 380,
-  "minWidth": 680,
-  "minHeight": 320,
-  "resizable": true,
-  "decorations": false,
-  "transparent": true,
-  "alwaysOnTop": true,
-  "skipTaskbar": true,
-  "shadow": false
-}
-],
+      {
+        "label": "main",
+        "title": "GraceRead",
+        "width": 1240,
+        "height": 820,
+        "minWidth": 920,
+        "minHeight": 600,
+        "center": true,
+        "resizable": true,
+        "decorations": true,
+        "transparent": false,
+        "alwaysOnTop": false,
+        "skipTaskbar": false,
+        "shadow": true
+      }
+    ],
     "security": {
       "csp": null
     }
