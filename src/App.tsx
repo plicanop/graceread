@@ -27,6 +27,7 @@ type ChatMessage = {
 // ==================================================
 
 function CompanionWindow() {
+  const [isChatVisible, setIsChatVisible] = useState(false);
   const [message, setMessage] = useState("");
 
   const [reply, setReply] = useState(
@@ -198,14 +199,23 @@ useEffect(() => {
       window.removeEventListener("pointerup", handlePointerUp);
       window.removeEventListener("pointercancel", handlePointerUp);
 
-      if (dragging) {
-        speak("Where are we going now?");
-      } else {
-        // Clicking the minion focuses the input instead
-        // of opening a separate chat window.
-        speak("Let's have a chat!");
-        inputRef.current?.focus();
-      }
+    if (dragging) {
+      speak("Where are we going now?");
+    } else {
+      // Toggle the conversation when the minion is clicked.
+      setIsChatVisible((visible) => {
+        const nextVisible = !visible;
+      
+        if (nextVisible) {
+          // Focus the input after the conversation appears.
+          window.setTimeout(() => {
+            inputRef.current?.focus();
+          }, 100);
+        }
+      
+        return nextVisible;
+      });
+    }
     };
 
     window.addEventListener("pointermove", handlePointerMove);
@@ -248,7 +258,9 @@ useEffect(() => {
           </div>
         )}
       </section>
-
+      
+      {isChatVisible && (
+      <section className="chat-panel">
       {/* CONVERSATION: sits beside the minion. */}
       <section className="chat-panel">
 
@@ -262,62 +274,62 @@ useEffect(() => {
           ×
         </button>
 
-{/* Minion's response. */}
-<div className="response-block">
+        {/* Minion's response. */}
+        <div className="response-block">
 
-  <div className="response-label">
-    {/* minion's comment */}
-  </div>
+          <div className="response-label">
+            {/* minion's comment */}
+          </div>
 
-  {/* Fixed-height response area without a scrollbar. */}
-  <section
-    className="response-viewport"
-    ref={responseViewportRef}
-    aria-live="polite"
-    aria-label="Minion response"
-  >
-    <div
-      className="response-text"
-      ref={responseContentRef}
-      style={{
-        transform: `translateY(-${pageIndex * pageHeight}px)`,
-      }}
-    >
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-        {reply}
-      </ReactMarkdown>
-    </div>
-  </section>
+          {/* Fixed-height response area without a scrollbar. */}
+          <section
+            className="response-viewport"
+            ref={responseViewportRef}
+            aria-live="polite"
+            aria-label="Minion response"
+          >
+            <div
+              className="response-text"
+              ref={responseContentRef}
+              style={{
+                transform: `translateY(-${pageIndex * pageHeight}px)`,
+              }}
+            >
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {reply}
+              </ReactMarkdown>
+            </div>
+          </section>
 
-  {/* Page navigation appears only when necessary. */}
-  {pageCount > 1 && (
-    <div className="response-navigation">
-
-      <button
-        type="button"
-        onClick={() => setPageIndex((page) => Math.max(0, page - 1))}
-        disabled={pageIndex === 0}
-        aria-label="Previous response section"
-      >
-        ‹
-      </button>
-
-      <span className="response-page-count">
-        {pageIndex + 1} / {pageCount}
-      </span>
-
-      <button
-        type="button"
-        onClick={() => setPageIndex((page) => Math.min(pageCount - 1, page + 1))}
-        disabled={pageIndex >= pageCount - 1}
-        aria-label="Next response section"
-      >
-        ›
-      </button>
-
-    </div>
-  )}
-
+    {/* Page navigation appears only when necessary. */}
+    {pageCount > 1 && (
+      <div className="response-navigation">
+      
+        <button
+          type="button"
+          onClick={() => setPageIndex((page) => Math.max(0, page - 1))}
+          disabled={pageIndex === 0}
+          aria-label="Previous response section"
+        >
+          ‹
+        </button>
+    
+        <span className="response-page-count">
+          {pageIndex + 1} / {pageCount}
+        </span>
+    
+        <button
+          type="button"
+          onClick={() => setPageIndex((page) => Math.min(pageCount - 1, page + 1))}
+          disabled={pageIndex >= pageCount - 1}
+          aria-label="Next response section"
+        >
+          ›
+        </button>
+    
+      </div>
+    )}
+  
   {error && (
     <p className="chat-error">
       {error}
@@ -350,6 +362,8 @@ useEffect(() => {
         </form>
 
       </section>
+      </section>
+      )}
 
       <ResizeHandle />
 

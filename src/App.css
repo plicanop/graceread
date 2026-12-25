@@ -55,6 +55,16 @@ body {
   background: transparent;
 }
 
+/* When the conversation is hidden, centre the minion. */
+.companion-window:not(:has(.chat-panel)) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.companion-window:not(:has(.chat-panel)) .pet-panel {
+  width: 100%;
+}
 
 /* ==================================================
    MINION
