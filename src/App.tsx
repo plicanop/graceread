@@ -1,5 +1,7 @@
+
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+
 import { useEffect, useRef, useState } from "react";
 import type {
   FormEvent,
@@ -7,13 +9,7 @@ import type {
 } from "react";
 
 import { invoke } from "@tauri-apps/api/core";
-
-import {
-  currentMonitor,
-  getCurrentWindow,
-} from "@tauri-apps/api/window";
-
-import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import "./App.css";
 
@@ -26,27 +22,89 @@ type ChatMessage = {
   content: string;
 };
 
-
 // ==================================================
-// CHAT WINDOW
+// MAIN COMPANION WINDOW
 // ==================================================
 
-function ChatWindow() {
+function CompanionWindow() {
   const [message, setMessage] = useState("");
 
   const [reply, setReply] = useState(
     "Hello! I'm here. What would you like to read today?"
   );
 
-  // Stores the conversation history.
+  // Stores the conversation history sent to Ollama.
   const [messages, setMessages] = useState<ChatMessage[]>([]);
 
-  // Prevents multiple requests at the same time.
   const [isSending, setIsSending] = useState(false);
-
-  // Stores any connection or model errors.
   const [error, setError] = useState("");
+  const [speech, setSpeech] = useState("");
 
+  // References to the response area and input field.
+  const responseViewportRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // References to the response content and its visible area.
+  const responseContentRef = useRef<HTMLDivElement>(null);
+
+  // Tracks which page of the response is currently visible.
+  const [pageIndex, setPageIndex] = useState(0);
+
+  // Tracks how many pages the complete response requires.
+  const [pageCount, setPageCount] = useState(1);
+
+  // Stores the height of one visible response page.
+  const [pageHeight, setPageHeight] = useState(98);
+
+  // Stores the speech bubble's timeout.
+  const speechTimer = useRef<number | null>(null);
+
+  // When a new response arrives, start reading from its beginning.
+// Calculate how many pages are needed for the response.
+useEffect(() => {
+  const viewport = responseViewportRef.current;
+  const content = responseContentRef.current;
+
+  if (!viewport || !content) return;
+
+  function updatePagination() {
+    const height = viewport!.clientHeight;
+
+    if (height <= 0) return;
+
+    const totalHeight = content!.scrollHeight;
+
+    setPageHeight(height);
+    setPageCount(Math.max(1, Math.ceil(totalHeight / height)));
+    setPageIndex(0);
+  }
+
+  updatePagination();
+
+  // Recalculate when the response or available space changes.
+  const observer = new ResizeObserver(updatePagination);
+
+  observer.observe(viewport);
+  observer.observe(content);
+
+  return () => observer.disconnect();
+}, [reply]);
+
+  // Display a temporary message from the minion.
+  function speak(text: string) {
+    setSpeech(text);
+
+    // Cancel the previous timeout, if one exists.
+    if (speechTimer.current !== null) {
+      window.clearTimeout(speechTimer.current);
+    }
+
+    // Hide the message after 2.5 seconds.
+    speechTimer.current = window.setTimeout(() => {
+      setSpeech("");
+      speechTimer.current = null;
+    }, 2500);
+  }
 
   // Send a message to the local Ollama model.
   async function handleSend(event: FormEvent<HTMLFormElement>) {
@@ -71,8 +129,7 @@ function ChatWindow() {
     setReply("Thinking...");
 
     try {
-      // Call the Rust command.
-      // Rust sends the conversation to the local Ollama server.
+      // Call the existing Rust command.
       const answer = await invoke<string>("chat_with_ollama", {
         messages: nextMessages,
         model: OLLAMA_MODEL,
@@ -87,7 +144,7 @@ function ChatWindow() {
         },
       ]);
 
-      // Show only the latest response.
+      // Display the latest response.
       setReply(answer);
 
       // Clear the input after a successful response.
@@ -100,219 +157,9 @@ function ChatWindow() {
       setError(String(error));
 
     } finally {
-      // Allow another message to be sent.
       setIsSending(false);
     }
   }
-
-
-  return (
-    <main className="chat-window">
-
-      {/* Header used to move the chat window. */}
-      <header className="chat-header">
-
-        <div
-          className="chat-drag-handle"
-          data-tauri-drag-region
-        >
-          GraceRead
-        </div>
-
-        <button
-          className="chat-close"
-          onClick={() => void getCurrentWindow().close()}
-          aria-label="Close chat"
-        >
-          ×
-        </button>
-
-      </header>
-
-
-      {/* Response area. */}
-      <section className="chat-response" aria-live="polite">
-
-        <div className="response-text">
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>
-            {reply}
-          </ReactMarkdown>
-        </div>
-
-        {error && (
-          <p className="chat-error">
-            {error}
-          </p>
-        )}
-
-      </section>
-
-
-      {/* Input area, always below the response. */}
-      <form className="chat-form" onSubmit={handleSend}>
-
-        <input
-          className="chat-input"
-          type="text"
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          placeholder={isSending ? "Thinking..." : "Write something..."}
-          autoFocus
-          disabled={isSending}
-        />
-
-        <button
-          className="send-button"
-          type="submit"
-          disabled={isSending || !message.trim()}
-          aria-label="Send message"
-        >
-          {isSending ? "…" : "↑"}
-        </button>
-
-      </form>
-
-      <ResizeHandle />
-
-    </main>
-  );
-}
-
-
-// ==================================================
-// CHARACTER WINDOW
-// ==================================================
-
-function CharacterWindow() {
-  const [speech, setSpeech] = useState("");
-
-  // Prevents multiple chat windows from opening simultaneously.
-  const openingChat = useRef(false);
-
-  // Stores the speech bubble's timeout.
-  const speechTimer = useRef<number | null>(null);
-
-
-  // Display a temporary speech bubble.
-  function speak(text: string) {
-    setSpeech(text);
-
-    // Cancel the previous timeout, if one exists.
-    if (speechTimer.current !== null) {
-      window.clearTimeout(speechTimer.current);
-    }
-
-    // Hide the speech bubble after 2.5 seconds.
-    speechTimer.current = window.setTimeout(() => {
-      setSpeech("");
-      speechTimer.current = null;
-    }, 2500);
-  }
-
-
-  // Open the chat window beside the character.
-  async function openChatWindow() {
-    if (openingChat.current) return;
-
-    openingChat.current = true;
-
-    try {
-      // Reuse the existing chat window if it is already open.
-      const existing = await WebviewWindow.getByLabel("chat");
-
-      if (existing) {
-        await existing.setFocus();
-        openingChat.current = false;
-        return;
-      }
-
-      // Get the character's current screen position.
-      const mainWindow = getCurrentWindow();
-
-      const [physicalPosition, scaleFactor, monitor] =
-        await Promise.all([
-          mainWindow.outerPosition(),
-          mainWindow.scaleFactor(),
-          currentMonitor(),
-        ]);
-
-      // Convert the character's position to logical coordinates.
-      const characterPosition =
-        physicalPosition.toLogical(scaleFactor);
-
-      const chatWidth = 440;
-      const chatHeight = 380;
-
-      // Initially position the chat window to the right.
-      let x = characterPosition.x + 252;
-      let y = characterPosition.y;
-
-      // Keep the chat window inside the monitor's usable area.
-      if (monitor) {
-        const areaPosition =
-          monitor.workArea.position.toLogical(monitor.scaleFactor);
-
-        const areaSize =
-          monitor.workArea.size.toLogical(monitor.scaleFactor);
-
-        const minX = areaPosition.x + 8;
-        const maxX =
-          areaPosition.x + areaSize.width - chatWidth - 8;
-
-        const minY = areaPosition.y + 8;
-        const maxY =
-          areaPosition.y + areaSize.height - chatHeight - 8;
-
-        // Move it to the left if there isn't enough room on the right.
-        if (x > maxX) {
-          x = characterPosition.x - chatWidth - 12;
-        }
-
-        // Keep the position within the monitor boundaries.
-        x = Math.max(minX, Math.min(x, Math.max(minX, maxX)));
-        y = Math.max(minY, Math.min(y, Math.max(minY, maxY)));
-      }
-
-      // Create one native window for both response and input.
-      const chatWindow = new WebviewWindow("chat", {
-        url: "/?window=chat",
-        title: "GraceRead",
-
-        width: chatWidth,
-        height: chatHeight,
-
-        minWidth: 360,
-        minHeight: 280,
-
-        x,
-        y,
-
-        decorations: false,
-        transparent: true,
-        alwaysOnTop: true,
-        skipTaskbar: true,
-        resizable: true,
-        shadow: false,
-        focus: true,
-      });
-
-      // Reset the opening flag when the window is created.
-      chatWindow.once("tauri://created", () => {
-        openingChat.current = false;
-      });
-
-      // Also reset it if window creation fails.
-      chatWindow.once("tauri://error", (event) => {
-        openingChat.current = false;
-        console.error("Could not create chat window:", event.payload);
-      });
-
-    } catch (error) {
-      openingChat.current = false;
-      console.error("Could not open chat:", error);
-    }
-  }
-
 
   // Detect whether the character was clicked or dragged.
   function handlePointerDown(
@@ -354,8 +201,10 @@ function CharacterWindow() {
       if (dragging) {
         speak("Where are we going now?");
       } else {
+        // Clicking the minion focuses the input instead
+        // of opening a separate chat window.
         speak("Let's have a chat!");
-        void openChatWindow();
+        inputRef.current?.focus();
       }
     };
 
@@ -364,8 +213,7 @@ function CharacterWindow() {
     window.addEventListener("pointercancel", handlePointerUp);
   }
 
-
-  // Clear the timeout when the character window is closed.
+  // Clear the speech timeout when the window closes.
   useEffect(() => {
     return () => {
       if (speechTimer.current !== null) {
@@ -374,48 +222,150 @@ function CharacterWindow() {
     };
   }, []);
 
-
   return (
-    <main className="pet-window">
+    <main className="companion-window">
 
-      <div
-        className="pet-zone"
-        onPointerDown={handlePointerDown}
-        onPointerEnter={() => setSpeech("Hey there!")}
-        onPointerLeave={() => setSpeech("")}
-        onContextMenu={(event) => event.preventDefault()}
-      >
-
-        <img
-          src="/base.gif"
-          alt="Reading companion"
-          className="pet"
-          draggable={false}
-        />
-
-      </div>
-
-      {speech && (
-        <div className="speech-bubble">
-          {speech}
+      {/* MINION: stays on the left. */}
+      <section className="pet-panel">
+        <div
+          className="pet-zone"
+          onPointerDown={handlePointerDown}
+          onPointerEnter={() => setSpeech("Hey there!")}
+          onPointerLeave={() => setSpeech("")}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <img
+            src="/base.gif"
+            alt="Reading companion"
+            className="pet"
+            draggable={false}
+          />
         </div>
-      )}
+
+        {speech && (
+          <div className="speech-bubble">
+            {speech}
+          </div>
+        )}
+      </section>
+
+      {/* CONVERSATION: sits beside the minion. */}
+      <section className="chat-panel">
+
+        {/* Close the entire companion window. */}
+        <button
+          className="window-close"
+          onClick={() => void getCurrentWindow().close()}
+          aria-label="Close GraceRead"
+          title="Close"
+        >
+          ×
+        </button>
+
+{/* Minion's response. */}
+<div className="response-block">
+
+  <div className="response-label">
+    {/* minion's comment */}
+  </div>
+
+  {/* Fixed-height response area without a scrollbar. */}
+  <section
+    className="response-viewport"
+    ref={responseViewportRef}
+    aria-live="polite"
+    aria-label="Minion response"
+  >
+    <div
+      className="response-text"
+      ref={responseContentRef}
+      style={{
+        transform: `translateY(-${pageIndex * pageHeight}px)`,
+      }}
+    >
+      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+        {reply}
+      </ReactMarkdown>
+    </div>
+  </section>
+
+  {/* Page navigation appears only when necessary. */}
+  {pageCount > 1 && (
+    <div className="response-navigation">
+
+      <button
+        type="button"
+        onClick={() => setPageIndex((page) => Math.max(0, page - 1))}
+        disabled={pageIndex === 0}
+        aria-label="Previous response section"
+      >
+        ‹
+      </button>
+
+      <span className="response-page-count">
+        {pageIndex + 1} / {pageCount}
+      </span>
+
+      <button
+        type="button"
+        onClick={() => setPageIndex((page) => Math.min(pageCount - 1, page + 1))}
+        disabled={pageIndex >= pageCount - 1}
+        aria-label="Next response section"
+      >
+        ›
+      </button>
+
+    </div>
+  )}
+
+  {error && (
+    <p className="chat-error">
+      {error}
+    </p>
+  )}
+
+</div>
+
+        {/* Single-line input and small send control. */}
+        <form className="chat-form" onSubmit={handleSend}>
+          <input
+            ref={inputRef}
+            className="chat-input"
+            type="text"
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            placeholder={isSending ? "thinking..." : "my ask..."}
+            autoFocus
+            disabled={isSending}
+          />
+
+          <button
+            className="send-button"
+            type="submit"
+            disabled={isSending || !message.trim()}
+            aria-label="Send message"
+          >
+            send ↗
+          </button>
+        </form>
+
+      </section>
+
+      <ResizeHandle />
 
     </main>
   );
 }
 
-
 // ==================================================
-// RESIZE HANDLE FOR THE CHAT WINDOW
+// RESIZE HANDLE
 // ==================================================
 
 function ResizeHandle() {
   return (
     <button
       className="resize-handle"
-      aria-label="Resize chat window"
-
+      aria-label="Resize GraceRead"
       onPointerDown={(event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -428,23 +378,12 @@ function ResizeHandle() {
   );
 }
 
-
 // ==================================================
-// SELECT WHICH WINDOW TO DISPLAY
+// APP ENTRY POINT
 // ==================================================
 
 function App() {
-  const windowType = new URLSearchParams(
-    window.location.search
-  ).get("window");
-
-  // The chat window has its own interface.
-  if (windowType === "chat") {
-    return <ChatWindow />;
-  }
-
-  // Otherwise, show the character.
-  return <CharacterWindow />;
+  return <CompanionWindow />;
 }
 
 export default App;

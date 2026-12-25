@@ -1,5 +1,12 @@
 
-// The personality and behaviour of the GraceRead companion.
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
+
+
+// ==================================================
+// GRACEREAD PERSONALITY
+// ==================================================
+
 const GRACE_SYSTEM_PROMPT: &str = r#"
 You are the friendly reading companion inside GraceRead.
 
@@ -24,23 +31,17 @@ BEHAVIOUR:
 - Explain things clearly when asked.
 - Be honest when you don't know something.
 - Never pretend to have read material you haven't been given.
+- React naturally to compliments and casual remarks.
+- Do not treat every message like a question that needs a long answer.
 
 Most importantly, feel like a companion rather than an assistant
 waiting for the next instruction.
 "#;
 
-use serde::{Deserialize, Serialize};
-use std::time::Duration;
 
-
-// --------------------------------------------------
+// ==================================================
 // MESSAGE STRUCTURE
-// --------------------------------------------------
-
-// Every message has a role and its text.
-//
-// role can be "user" or "assistant".
-// content contains the actual conversation text.
+// ==================================================
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct ChatMessage {
@@ -49,12 +50,9 @@ struct ChatMessage {
 }
 
 
-// --------------------------------------------------
+// ==================================================
 // OLLAMA RESPONSE STRUCTURE
-// --------------------------------------------------
-
-// This represents the part of Ollama's JSON response
-// that we actually need.
+// ==================================================
 
 #[derive(Deserialize)]
 struct OllamaChatResponse {
@@ -67,9 +65,9 @@ struct OllamaMessage {
 }
 
 
-// --------------------------------------------------
+// ==================================================
 // EXISTING GREET COMMAND
-// --------------------------------------------------
+// ==================================================
 
 #[tauri::command]
 fn greet(name: &str) -> String {
@@ -77,9 +75,9 @@ fn greet(name: &str) -> String {
 }
 
 
-// --------------------------------------------------
+// ==================================================
 // OLLAMA CHAT COMMAND
-// --------------------------------------------------
+// ==================================================
 
 #[tauri::command]
 async fn chat_with_ollama(
@@ -88,21 +86,62 @@ async fn chat_with_ollama(
 ) -> Result<String, String> {
 
     // Create an HTTP client.
-    // The timeout allows slower local models enough time to respond.
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(300))
         .build()
-        .map_err(|error| format!("Could not create HTTP client: {error}"))?;
+        .map_err(|error| {
+            format!("Could not create HTTP client: {error}")
+        })?;
 
 
-    // Send the conversation to Ollama.
+    // --------------------------------------------------
+    // PREPARE THE CONVERSATION
+    // --------------------------------------------------
+
+    // Add GraceRead's personality instructions first.
+    let mut request_messages = vec![
+        serde_json::json!({
+            "role": "system",
+            "content": GRACE_SYSTEM_PROMPT
+        })
+    ];
+
+    // Add the existing conversation history.
+    request_messages.extend(messages.iter().map(|message| {
+        serde_json::json!({
+            "role": message.role.as_str(),
+            "content": message.content.as_str()
+        })
+    }));
+
+
+    // --------------------------------------------------
+    // SEND REQUEST TO OLLAMA
+    // --------------------------------------------------
+
     let response = client
         .post("http://127.0.0.1:11434/api/chat")
         .json(&serde_json::json!({
+
+            // Model running locally.
             "model": model,
-            "messages": messages,
+
+            // Personality instructions + conversation.
+            "messages": request_messages,
+
+            // Return the completed response.
             "stream": false,
-            "think" : false
+
+            // Request no thinking output.
+            "think": false,
+
+            // Keep the model loaded for 30 minutes.
+            "keep_alive": "30m",
+
+            // Generation settings.
+            "options": {
+                "num_predict": 120
+            }
         }))
         .send()
         .await
@@ -113,37 +152,41 @@ async fn chat_with_ollama(
         })?;
 
 
-    // Save the HTTP status before reading the response body.
+    // --------------------------------------------------
+    // HANDLE OLLAMA RESPONSE
+    // --------------------------------------------------
+
+    // Save the HTTP status.
     let status = response.status();
 
+    // Read the response body.
     let body = response
         .text()
         .await
-        .map_err(|error| format!("Could not read Ollama response: {error}"))?;
-
+        .map_err(|error| {
+            format!("Could not read Ollama response: {error}")
+        })?;
 
     // Check whether Ollama returned an error.
     if !status.is_success() {
         return Err(format!("Ollama error ({status}): {body}"));
     }
 
-
-    // Convert Ollama's JSON response into our Rust structure.
+    // Convert the JSON response into our Rust structure.
     let result: OllamaChatResponse =
         serde_json::from_str(&body)
             .map_err(|error| {
                 format!("Could not understand Ollama's response: {error}")
             })?;
 
-
-    // Return only the generated text to React.
+    // Return the generated text to React.
     Ok(result.message.content)
 }
 
 
-// --------------------------------------------------
+// ==================================================
 // START TAURI
-// --------------------------------------------------
+// ==================================================
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

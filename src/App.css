@@ -1,35 +1,76 @@
 
-/* --------------------------------------------------
-   EASY APPEARANCE SETTINGS
--------------------------------------------------- */
+/* ==================================================
+   FONT
+   ================================================== */
+
+/* Virgil is the original handwritten Excalidraw font. */
+@font-face {
+  font-family: "Virgil";
+  src: url("/fonts/Virgil.woff2") format("woff2");
+  font-display: swap;
+}
 
 :root {
-  --chat-background: rgba(255, 255, 255, 0.94);
-  --chat-text: #252525;
-  --chat-border: rgba(0, 0, 0, 0.09);
+  --accent: #83ff9b;
+  --hand-font: "Virgil", "Comic Sans MS", cursive;
+}
 
-  --chat-radius: 18px;
+* {
+  box-sizing: border-box;
+}
 
-  --chat-font: "Inter", sans-serif;
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  display: block;
 }
 
 
-/* --------------------------------------------------
-   CHARACTER WINDOW
--------------------------------------------------- */
+/* ==================================================
+   MAIN COMPANION WINDOW
+   ================================================== */
 
-.pet-window {
+.companion-window {
   position: relative;
 
   width: 100%;
   height: 100vh;
 
+  padding: 18px 24px;
+
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+
+  overflow: hidden;
+  background: transparent;
+}
+
+
+/* ==================================================
+   MINION
+   ================================================== */
+
+.pet-panel {
+  position: relative;
+
+  width: 100%;
+  height: 100%;
+
   display: flex;
   align-items: center;
   justify-content: center;
 
-  overflow: hidden;
-  background: transparent;
+  min-width: 0;
 }
 
 .pet-zone {
@@ -65,203 +106,287 @@
 }
 
 
-/* Character speech bubble */
+/* ==================================================
+   MINION'S SMALL SPEECH
+   ================================================== */
 
 .speech-bubble {
   position: absolute;
+
   top: 8px;
   left: 50%;
 
   transform: translateX(-50%);
 
-  max-width: 210px;
-  padding: 8px 12px;
+  max-width: 200px;
 
-  border-radius: 14px;
+  color: var(--accent);
 
-  background: rgba(255, 255, 255, 0.96);
-  color: #252525;
+  font-family: var(--hand-font);
+  font-size: 22px;
+  text-align: center;
 
-  font-family: var(--chat-font);
-  font-size: 12px;
-
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.13);
+  text-shadow:
+    0 0 4px rgba(100, 255, 130, 0.7),
+    0 0 12px rgba(100, 255, 130, 0.35);
 
   pointer-events: none;
-  text-align: center;
 }
 
 
-/* --------------------------------------------------
-   CHAT WINDOW
--------------------------------------------------- */
+/* ==================================================
+   CONVERSATION AREA
+   ================================================== */
 
-.chat-window {
+.chat-panel {
   position: relative;
 
-  box-sizing: border-box;
-
   width: 100%;
-  height: 100vh;
-
-  padding: 12px;
+  height: 100%;
+  min-width: 0;
 
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  justify-content: center;
+  gap: 24px;
 
+  padding: 16px 28px 8px 0;
+}
+
+
+/* ==================================================
+   RESPONSE HEADING
+   ================================================== */
+
+.response-block {
+  width: 100%;
+  min-width: 0;
+}
+
+.response-label {
+  margin-bottom: 12px;
+
+  color: var(--accent);
+
+  font-family: var(--hand-font);
+  font-size: 25px;
+  line-height: 1.2;
+
+  text-shadow:
+    0 0 5px rgba(100, 255, 130, 0.6),
+    0 0 12px rgba(100, 255, 130, 0.25);
+}
+
+
+/* ==================================================
+   RESPONSE VIEWPORT
+   ================================================== */
+
+/*
+   This area only shows approximately three lines.
+   Longer responses can be read by scrolling vertically.
+*/
+
+.response-viewport {
+  width: 100%;
+  height: 155.25px;
+  overflow: hidden;
+  outline: none;
+  position: relative;
+}
+
+/* Small scrollbar for Chromium-based webviews. */
+.response-viewport::-webkit-scrollbar {
+  width: 4px;
+}
+
+.response-viewport::-webkit-scrollbar-track {
   background: transparent;
 }
 
-
-/* --------------------------------------------------
-   HEADER / DRAG AREA
--------------------------------------------------- */
-
-.chat-header {
-  height: 27px;
-  flex: 0 0 27px;
-
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.chat-drag-handle {
-  flex: 1;
-  height: 27px;
-
-  box-sizing: border-box;
-
-  display: flex;
-  align-items: center;
-
-  padding: 0 12px;
-
+.response-viewport::-webkit-scrollbar-thumb {
+  background: rgba(131, 255, 155, 0.65);
   border-radius: 10px;
-
-  background: var(--chat-background);
-  color: var(--chat-text);
-
-  font-family: var(--chat-font);
-  font-size: 12px;
-
-  cursor: grab;
-  user-select: none;
-}
-
-.chat-close {
-  width: 27px;
-  height: 27px;
-
-  border: none;
-  border-radius: 50%;
-
-  background: var(--chat-background);
-  color: var(--chat-text);
-
-  font-size: 18px;
-  cursor: pointer;
-}
-
-
-/* --------------------------------------------------
-   RESPONSE AREA
--------------------------------------------------- */
-
-.chat-response {
-  box-sizing: border-box;
-
-  flex: 1;
-  min-height: 0;
-
-  padding: 18px;
-
-  overflow-y: auto;
-
-  background: var(--chat-background);
-
-  border: 1px solid var(--chat-border);
-  border-radius: var(--chat-radius);
-
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.10);
 }
 
 .response-text {
   margin: 0;
 
-  color: var(--chat-text);
+  color: #8dffa3;
 
-  font-family: var(--chat-font);
-  font-size: 16px;
-  line-height: 1.65;
+  font-family: var(--hand-font);
+  font-size: 23px;
+  line-height: 1.35;
 
+  overflow-wrap: anywhere;
+
+  text-shadow:
+    0 0 4px rgba(100, 255, 130, 0.55),
+    0 0 11px rgba(100, 255, 130, 0.3);
+
+  -webkit-text-stroke: 0.2px rgba(5, 35, 10, 0.45);
+}
+
+/* Markdown spacing. */
+.response-text p {
+  margin: 0 0 8px;
+}
+
+.response-text p:last-child {
+  margin-bottom: 0;
+}
+
+.response-text strong {
+  font-weight: bold;
+}
+
+.response-text ul,
+.response-text ol {
+  padding-left: 22px;
+  margin: 6px 0 10px;
+}
+
+.response-text li {
+  margin-bottom: 4px;
+}
+
+.response-text h1,
+.response-text h2,
+.response-text h3 {
+  margin: 8px 0;
+  line-height: 1.2;
+}
+
+/* Keep code readable without putting it inside a card. */
+.response-text code,
+.response-text pre {
+  font-family: monospace;
+  font-size: 0.8em;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.chat-error {
+  color: #ff8f8f;
+  font-family: var(--hand-font);
+  font-size: 15px;
   overflow-wrap: anywhere;
 }
 
 
-/* --------------------------------------------------
-   INPUT AREA
--------------------------------------------------- */
+/* ==================================================
+   INPUT LINE
+   ================================================== */
 
 .chat-form {
   width: 100%;
-  height: 58px;
 
-  flex: 0 0 58px;
+  min-height: 48px;
+  flex: 0 0 48px;
 
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 14px;
+
+  /* One simple underline, rather than an input box. */
+  border-bottom: 2px solid rgba(235, 255, 239, 0.85);
+
+  padding-bottom: 5px;
+}
+
+.chat-form:focus-within {
+  border-bottom-color: var(--accent);
 }
 
 .chat-input {
-  box-sizing: border-box;
-
   flex: 1;
   min-width: 0;
-  height: 100%;
+  height: 42px;
 
-  padding: 0 17px;
-
-  border: 1px solid var(--chat-border);
-  border-radius: 18px;
-
-  outline: none;
-
-  background: var(--chat-background);
-  color: var(--chat-text);
-
-  font-family: var(--chat-font);
-  font-size: 15px;
-}
-
-.chat-input:focus {
-  border-color: rgba(80, 100, 180, 0.5);
-}
-
-.send-button {
-  width: 48px;
-  height: 48px;
-
-  flex: 0 0 48px;
+  padding: 0;
 
   border: none;
-  border-radius: 15px;
+  border-radius: 0;
+  outline: none;
 
-  background: #292929;
-  color: white;
+  background: transparent;
+  color: #effff2;
 
+  font-family: var(--hand-font);
+  font-size: 23px;
+
+  caret-color: var(--accent);
+}
+
+.chat-input::placeholder {
+  color: rgba(220, 245, 225, 0.75);
+  opacity: 1;
+}
+
+
+/* ==================================================
+   SEND BUTTON
+   ================================================== */
+
+.send-button {
+  flex: 0 0 auto;
+
+  padding: 3px 4px;
+
+  border: none;
+  border-radius: 0;
+
+  background: transparent;
+  color: var(--accent);
+
+  font-family: var(--hand-font);
+  font-size: 21px;
+
+  cursor: pointer;
+
+  text-shadow:
+    0 0 5px rgba(100, 255, 130, 0.65);
+}
+
+.send-button:hover:not(:disabled) {
+  color: #d4ffdc;
+}
+
+.send-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+
+/* ==================================================
+   CLOSE BUTTON
+   ================================================== */
+
+.window-close {
+  position: absolute;
+  top: 3px;
+  right: 8px;
+
+  padding: 2px 6px;
+
+  border: none;
+  background: transparent;
+
+  color: rgba(235, 255, 239, 0.65);
   font-size: 22px;
 
   cursor: pointer;
+  z-index: 10;
+}
+
+.window-close:hover {
+  color: var(--accent);
 }
 
 
-/* --------------------------------------------------
+/* ==================================================
    RESIZE HANDLE
--------------------------------------------------- */
+   ================================================== */
 
 .resize-handle {
   position: absolute;
@@ -278,6 +403,7 @@
   background: transparent;
 
   cursor: nwse-resize;
+  z-index: 20;
 }
 
 .resize-handle::after {
@@ -291,48 +417,82 @@
   width: 9px;
   height: 9px;
 
-  border-right: 2px solid rgba(90, 90, 90, 0.55);
-  border-bottom: 2px solid rgba(90, 90, 90, 0.55);
+  border-right: 2px solid rgba(131, 255, 155, 0.55);
+  border-bottom: 2px solid rgba(131, 255, 155, 0.55);
 }
 
+
+/* ==================================================
+   SMALLER WINDOW
+   ================================================== */
+
+@media (max-width: 720px) {
+  .companion-window {
+    grid-template-columns: 175px minmax(0, 1fr);
+    gap: 14px;
+    padding: 14px;
+  }
+
+  .chat-panel {
+    padding-right: 18px;
+  }
+
+  .response-text {
+    font-size: 20px;
+  }
+
+  .chat-input {
+    font-size: 20px;
+  }
+}
+
+
+/* Smooth transition between response pages. */
 .response-text {
-  line-height: 1.6;
-  overflow-wrap: anywhere;
+  transition: transform 180ms ease;
+  will-change: transform;
 }
 
-.response-text p {
-  margin: 0 0 12px;
+/* ==================================================
+   RESPONSE PAGE NAVIGATION
+   ================================================== */
+
+.response-navigation {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+
+  margin-top: 5px;
+
+  font-family: var(--hand-font);
+  color: var(--accent);
 }
 
-.response-text strong {
-  font-weight: 700;
+.response-navigation button {
+  padding: 0 5px;
+
+  border: none;
+  background: transparent;
+
+  color: var(--accent);
+  font-family: var(--hand-font);
+  font-size: 25px;
+
+  cursor: pointer;
 }
 
-.response-text ul,
-.response-text ol {
-  padding-left: 22px;
-  margin: 8px 0 12px;
+.response-navigation button:disabled {
+  opacity: 0.25;
+  cursor: default;
 }
 
-.response-text li {
-  margin-bottom: 5px;
+.response-navigation button:not(:disabled):hover {
+  text-shadow: 0 0 8px var(--accent);
 }
 
-.response-text h1,
-.response-text h2,
-.response-text h3 {
-  margin: 12px 0 8px;
-}
-
-.response-text code {
-  background: rgba(128, 128, 128, 0.2);
-  padding: 2px 5px;
-  border-radius: 4px;
-}
-
-.response-text pre {
-  overflow-x: auto;
-  padding: 10px;
-  border-radius: 8px;
-  background: rgba(128, 128, 128, 0.15);
+.response-page-count {
+  font-family: var(--hand-font);
+  font-size: 14px;
+  opacity: 0.7;
 }
