@@ -13,10 +13,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import "./App.css";
 
-// The exact model name from `ollama list`.
-const OLLAMA_MODEL = "qwen3.5:4b";
-
-// Structure of each message sent to Ollama.
+// Structure of each message sent to Sarvam.
 type ChatMessage = {
   role: "user" | "assistant";
   content: string;
@@ -34,89 +31,74 @@ function CompanionWindow() {
     "Hello! I'm here. What would you like to read today?"
   );
 
-  // Stores the conversation history sent to Ollama.
+  // Stores conversation history sent to Sarvam.
   const [messages, setMessages] = useState<ChatMessage[]>([]);
 
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState("");
   const [speech, setSpeech] = useState("");
 
-  // References to the response area and input field.
   const responseViewportRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  // References to the response content and its visible area.
   const responseContentRef = useRef<HTMLDivElement>(null);
 
-  // Tracks which page of the response is currently visible.
   const [pageIndex, setPageIndex] = useState(0);
-
-  // Tracks how many pages the complete response requires.
   const [pageCount, setPageCount] = useState(1);
-
-  // Stores the height of one visible response page.
   const [pageHeight, setPageHeight] = useState(98);
 
-  // Stores the speech bubble's timeout.
   const speechTimer = useRef<number | null>(null);
 
-  // When a new response arrives, start reading from its beginning.
-// Calculate how many pages are needed for the response.
-useEffect(() => {
-  const viewport = responseViewportRef.current;
-  const content = responseContentRef.current;
+  // Calculate response pagination.
+  useEffect(() => {
+    const viewport = responseViewportRef.current;
+    const content = responseContentRef.current;
 
-  if (!viewport || !content) return;
+    if (!viewport || !content) return;
 
-  function updatePagination() {
-    const height = viewport!.clientHeight;
+    function updatePagination() {
+      const height = viewport!.clientHeight;
 
-    if (height <= 0) return;
+      if (height <= 0) return;
 
-    const totalHeight = content!.scrollHeight;
+      const totalHeight = content!.scrollHeight;
 
-    setPageHeight(height);
-    setPageCount(Math.max(1, Math.ceil(totalHeight / height)));
-    setPageIndex(0);
-  }
+      setPageHeight(height);
+      setPageCount(Math.max(1, Math.ceil(totalHeight / height)));
+      setPageIndex(0);
+    }
 
-  updatePagination();
+    updatePagination();
 
-  // Recalculate when the response or available space changes.
-  const observer = new ResizeObserver(updatePagination);
+    const observer = new ResizeObserver(updatePagination);
 
-  observer.observe(viewport);
-  observer.observe(content);
+    observer.observe(viewport);
+    observer.observe(content);
 
-  return () => observer.disconnect();
-}, [reply]);
+    return () => observer.disconnect();
+  }, [reply]);
 
-  // Display a temporary message from the minion.
+  // Display a temporary message from Minion.
   function speak(text: string) {
     setSpeech(text);
 
-    // Cancel the previous timeout, if one exists.
     if (speechTimer.current !== null) {
       window.clearTimeout(speechTimer.current);
     }
 
-    // Hide the message after 2.5 seconds.
     speechTimer.current = window.setTimeout(() => {
       setSpeech("");
       speechTimer.current = null;
     }, 2500);
   }
 
-  // Send a message to the local Ollama model.
+  // Send a message to Sarvam 105B.
   async function handleSend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const text = message.trim();
 
-    // Ignore empty messages and prevent duplicate requests.
     if (!text || isSending) return;
 
-    // Add the user's message to the existing conversation.
     const nextMessages: ChatMessage[] = [
       ...messages,
       {
@@ -130,13 +112,12 @@ useEffect(() => {
     setReply("Thinking...");
 
     try {
-      // Call the existing Rust command.
-      const answer = await invoke<string>("chat_with_ollama", {
+      // Call the Sarvam Rust command.
+      const answer = await invoke<string>("chat_with_sarvam", {
         messages: nextMessages,
-        model: OLLAMA_MODEL,
       });
 
-      // Save both the user's message and the model's reply.
+      // Save the conversation.
       setMessages([
         ...nextMessages,
         {
@@ -145,16 +126,13 @@ useEffect(() => {
         },
       ]);
 
-      // Display the latest response.
       setReply(answer);
-
-      // Clear the input after a successful response.
       setMessage("");
 
     } catch (error) {
-      console.error("Ollama error:", error);
+      console.error("Sarvam error:", error);
 
-      setReply("I couldn't get a response from Ollama.");
+      setReply("I couldn't get a response. Please try again.");
       setError(String(error));
 
     } finally {
@@ -162,11 +140,10 @@ useEffect(() => {
     }
   }
 
-  // Detect whether the character was clicked or dragged.
+  // Detect whether Minion was clicked or dragged.
   function handlePointerDown(
     event: ReactPointerEvent<HTMLDivElement>
   ) {
-    // Only respond to the left mouse button.
     if (event.button !== 0) return;
 
     event.preventDefault();
@@ -176,14 +153,12 @@ useEffect(() => {
 
     let dragging = false;
 
-    // Check how far the pointer has moved.
     const handlePointerMove = (moveEvent: PointerEvent) => {
       const distance = Math.hypot(
         moveEvent.screenX - startX,
         moveEvent.screenY - startY
       );
 
-      // Start native dragging after a small movement threshold.
       if (!dragging && distance > 7) {
         dragging = true;
 
@@ -193,29 +168,26 @@ useEffect(() => {
       }
     };
 
-    // Clean up event listeners and decide what happened.
     const handlePointerUp = () => {
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
       window.removeEventListener("pointercancel", handlePointerUp);
 
-    if (dragging) {
-      speak("Where are we going now?");
-    } else {
-      // Toggle the conversation when the minion is clicked.
-      setIsChatVisible((visible) => {
-        const nextVisible = !visible;
-      
-        if (nextVisible) {
-          // Focus the input after the conversation appears.
-          window.setTimeout(() => {
-            inputRef.current?.focus();
-          }, 100);
-        }
-      
-        return nextVisible;
-      });
-    }
+      if (dragging) {
+        speak("Where are we going now?");
+      } else {
+        setIsChatVisible((visible) => {
+          const nextVisible = !visible;
+
+          if (nextVisible) {
+            window.setTimeout(() => {
+              inputRef.current?.focus();
+            }, 100);
+          }
+
+          return nextVisible;
+        });
+      }
     };
 
     window.addEventListener("pointermove", handlePointerMove);
@@ -223,7 +195,7 @@ useEffect(() => {
     window.addEventListener("pointercancel", handlePointerUp);
   }
 
-  // Clear the speech timeout when the window closes.
+  // Clear speech timeout when the component unmounts.
   useEffect(() => {
     return () => {
       if (speechTimer.current !== null) {
@@ -235,7 +207,7 @@ useEffect(() => {
   return (
     <main className="companion-window">
 
-      {/* MINION: stays on the left. */}
+      {/* MINION */}
       <section className="pet-panel">
         <div
           className="pet-zone"
@@ -258,111 +230,112 @@ useEffect(() => {
           </div>
         )}
       </section>
-      
+
       {isChatVisible && (
-      <section className="chat-panel">
-      {/* CONVERSATION: sits beside the minion. */}
-      <section className="chat-panel">
-
-        {/* Close the entire companion window. */}
-        <button
-          className="window-close"
-          onClick={() => void getCurrentWindow().close()}
-          aria-label="Close GraceRead"
-          title="Close"
-        >
-          ×
-        </button>
-
-        {/* Minion's response. */}
-        <div className="response-block">
-
-          <div className="response-label">
-            {/* minion's comment */}
-          </div>
-
-          {/* Fixed-height response area without a scrollbar. */}
-          <section
-            className="response-viewport"
-            ref={responseViewportRef}
-            aria-live="polite"
-            aria-label="Minion response"
-          >
-            <div
-              className="response-text"
-              ref={responseContentRef}
-              style={{
-                transform: `translateY(-${pageIndex * pageHeight}px)`,
-              }}
-            >
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                {reply}
-              </ReactMarkdown>
-            </div>
-          </section>
-
-    {/* Page navigation appears only when necessary. */}
-    {pageCount > 1 && (
-      <div className="response-navigation">
-      
-        <button
-          type="button"
-          onClick={() => setPageIndex((page) => Math.max(0, page - 1))}
-          disabled={pageIndex === 0}
-          aria-label="Previous response section"
-        >
-          ‹
-        </button>
-    
-        <span className="response-page-count">
-          {pageIndex + 1} / {pageCount}
-        </span>
-    
-        <button
-          type="button"
-          onClick={() => setPageIndex((page) => Math.min(pageCount - 1, page + 1))}
-          disabled={pageIndex >= pageCount - 1}
-          aria-label="Next response section"
-        >
-          ›
-        </button>
-    
-      </div>
-    )}
-  
-  {error && (
-    <p className="chat-error">
-      {error}
-    </p>
-  )}
-
-</div>
-
-        {/* Single-line input and small send control. */}
-        <form className="chat-form" onSubmit={handleSend}>
-          <input
-            ref={inputRef}
-            className="chat-input"
-            type="text"
-            value={message}
-            onChange={(event) => setMessage(event.target.value)}
-            placeholder={isSending ? "thinking..." : "my ask..."}
-            autoFocus
-            disabled={isSending}
-          />
+        <section className="chat-panel">
 
           <button
-            className="send-button"
-            type="submit"
-            disabled={isSending || !message.trim()}
-            aria-label="Send message"
+            className="window-close"
+            onClick={() => void getCurrentWindow().close()}
+            aria-label="Close GraceRead"
+            title="Close"
           >
-            send ↗
+            ×
           </button>
-        </form>
 
-      </section>
-      </section>
+          {/* MINION'S RESPONSE */}
+          <div className="response-block">
+
+            <div className="response-label">
+              {/* Minion's comment */}
+            </div>
+
+            <section
+              className="response-viewport"
+              ref={responseViewportRef}
+              aria-live="polite"
+              aria-label="Minion response"
+            >
+              <div
+                className="response-text"
+                ref={responseContentRef}
+                style={{
+                  transform: `translateY(-${pageIndex * pageHeight}px)`,
+                }}
+              >
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                  {reply}
+                </ReactMarkdown>
+              </div>
+            </section>
+
+            {/* RESPONSE PAGE NAVIGATION */}
+            {pageCount > 1 && (
+              <div className="response-navigation">
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPageIndex((page) => Math.max(0, page - 1))
+                  }
+                  disabled={pageIndex === 0}
+                  aria-label="Previous response section"
+                >
+                  ‹
+                </button>
+
+                <span className="response-page-count">
+                  {pageIndex + 1} / {pageCount}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPageIndex((page) =>
+                      Math.min(pageCount - 1, page + 1)
+                    )
+                  }
+                  disabled={pageIndex >= pageCount - 1}
+                  aria-label="Next response section"
+                >
+                  ›
+                </button>
+
+              </div>
+            )}
+
+            {error && (
+              <p className="chat-error">
+                {error}
+              </p>
+            )}
+
+          </div>
+
+          {/* MESSAGE INPUT */}
+          <form className="chat-form" onSubmit={handleSend}>
+            <input
+              ref={inputRef}
+              className="chat-input"
+              type="text"
+              value={message}
+              onChange={(event) => setMessage(event.target.value)}
+              placeholder={isSending ? "thinking..." : "my ask..."}
+              autoFocus
+              disabled={isSending}
+            />
+
+            <button
+              className="send-button"
+              type="submit"
+              disabled={isSending || !message.trim()}
+              aria-label="Send message"
+            >
+              send ↗
+            </button>
+          </form>
+
+        </section>
       )}
 
       <ResizeHandle />
