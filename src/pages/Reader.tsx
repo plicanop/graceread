@@ -1,3 +1,5 @@
+import Companion, { type CompanionProps } from "../components/reader/Companion";
+import { snapshot, type Tool, type Source } from "../services/readingSource";
 import { useCallback, useEffect, useRef, useState } from "react";
 import ReaderAppearancePanel from "../components/reader/ReaderAppearancePanel";
 import ReaderLeftPanel, {
@@ -17,6 +19,7 @@ import type {
 import "./Reader.css";
 
 interface ReaderProps {
+  companion: CompanionProps;
   book: BookMeta | null;
   preferences: ReaderPreferences;
   onPreferencesChange: (preferences: ReaderPreferences) => void;
@@ -53,12 +56,14 @@ export default function Reader(props: ReaderProps) {
 }
 
 function OpenBook({
+  companion,
   book,
   preferences,
   onPreferencesChange,
   onProgress,
   onContextChange,
 }: ReaderProps & { book: BookMeta }) {
+  const [dock, setDock] = useState<{ tool: Tool; source: Source } | null>(null);
   const [panel, setPanel] = useState<LeftPanel | "appearance" | null>(null);
   const [hit, setHit] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -93,7 +98,27 @@ function OpenBook({
     (item) => item.type === "bookmark" && item.cfi === position,
   );
 
+  function openTool(tool: Tool) {
+    if (!rendition || !position) return;
+    try {
+      const source = snapshot(
+        book,
+        rendition,
+        toc,
+        chapter?.active ?? -1,
+        chapterTitle ?? book.title,
+        position,
+        selection,
+      );
+      setDock({ tool, source });
+      setPanel(null);
+      clearSelection();
+    } catch {
+      notify("Wait for this page to finish loading.");
+    }
+  }
   function changePanel(next: typeof panel) {
+    setDock(null);
     setPanel((current) => (current === next ? null : next));
     setHit(null);
   }
@@ -102,18 +127,19 @@ function OpenBook({
       if (event.defaultPrevented) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
         event.preventDefault();
+        setDock(null);
         setPanel("search");
         document
           .querySelector<HTMLInputElement>(".panel-search-form input")
           ?.focus();
-      } else if (event.key === "Escape" && panel) {
+      } else if (event.key === "Escape" && (panel || dock)) {
         event.preventDefault();
         changePanel(null);
       }
     }
     document.addEventListener("keydown", shortcuts);
     return () => document.removeEventListener("keydown", shortcuts);
-  }, [panel]);
+  }, [panel, dock]);
   const scrolling = preferences.mode === "continuous";
   return (
     <div
@@ -196,6 +222,20 @@ function OpenBook({
           </button>
           <span className="toolbar-divider" />
 
+          <button
+            className="toolbar-button"
+            disabled={!position}
+            onClick={() => openTool("Ask")}
+          >
+            Ask Grace
+          </button>
+          <button
+            className="toolbar-button"
+            disabled={!position}
+            onClick={() => openTool("Summary")}
+          >
+            Summary
+          </button>
           <button
             className="toolbar-button reader-icon"
             disabled={!position || loading}
@@ -334,6 +374,7 @@ function OpenBook({
 
           {!loading && !error && (
             <SelectionTools
+              open={openTool}
               selection={selection}
               clear={clearSelection}
               save={notes.add}
@@ -345,6 +386,20 @@ function OpenBook({
             </div>
           )}
         </div>
+        {dock && rendition && (
+          <Companion
+            key={
+              dock.tool +
+              dock.source.position +
+              dock.source.context.selectedText
+            }
+            {...companion}
+            source={dock.source}
+            initial={dock.tool}
+            rendition={rendition}
+            close={() => setDock(null)}
+          />
+        )}
         {panel === "appearance" && (
           <ReaderAppearancePanel
             preferences={preferences}

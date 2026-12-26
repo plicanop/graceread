@@ -227,6 +227,12 @@ export default function App() {
         {activePage === "reader" && (
           <Reader
             book={activeBook}
+            companion={{
+              settings,
+              update: setSettings,
+              connected: connection.saved,
+              saveConversation: handleSaveConversation,
+            }}
             preferences={readerPreferences}
             onPreferencesChange={setReaderPreferences}
             onOpenLibrary={() => setActivePage("library")}

@@ -25,6 +25,7 @@ pub fn run() {
             sarvam::sarvam_test,
             sarvam::sarvam_disconnect,
             sarvam::sarvam_chat,
+            sarvam::translation::translate,
             voice::start_voice,
             voice::control_voice,
         ])

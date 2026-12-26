@@ -18,6 +18,10 @@ import { join } from "node:path";
 if (process.platform !== "linux" || !process.argv[2]) {
   throw new Error("On Linux, supply the path to the Gutenberg #11 EPUB.");
 }
+// --companion uses live Sarvam credits for the supplied public-domain test book.
+const companion = process.argv.includes("--companion");
+if (companion && process.argv.includes("--saved-key"))
+  throw Error("Run connection tests separately.");
 const epub = readFileSync(process.argv[2]);
 const profile = mkdtempSync(join(tmpdir(), "graceread-test-"));
 writeFileSync(
@@ -53,6 +57,7 @@ const server = createServer((req, res) => {
       res.end();
       console.log(message);
       if (message.startsWith("PASS")) {
+        if (companion) return finish(0);
         const file = readdirSync(profile).find((name) =>
           name.startsWith("GraceRead-annotations-"),
         );
@@ -114,12 +119,12 @@ try {
   const url = `http://127.0.0.1:${server.address().port}/${root}`;
   const page = readFileSync("index.html", "utf8").replace(
     "</body>",
-    `<script type="module">import { checkReader } from "/tests/reader-flow.js";
+    `<script type="module">import { checkReader } from "/tests/${companion ? "companion" : "reader"}-flow.js";
       checkReader("${url}", ${savedKey})</script></body>`,
   );
   writeFileSync(join(root, "index.html"), page);
   const config = {
-    identifier,
+    identifier: companion ? undefined : identifier,
     app: {
       windows: [
         { label: "main", url: root + "/index.html", width: 1240, height: 820 },

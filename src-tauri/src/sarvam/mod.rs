@@ -2,6 +2,7 @@ mod chat;
 mod client;
 mod credentials;
 mod prompt;
+pub mod translation;
 pub mod voice;
 
 use tauri::{AppHandle, WebviewWindow};

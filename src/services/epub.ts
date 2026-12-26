@@ -9,7 +9,6 @@ import type {
 } from "../types";
 
 export const MAX_CHAPTER_CONTEXT_CHARS = 6000;
-const MAX_BOOK_SUMMARY_CHARS = 600_000;
 
 interface SpineSectionLike {
   index: number;
@@ -267,34 +266,27 @@ export async function extractBookTextUpTo(
   const sections = getSpineSections(book);
   if (!loader || sections.length === 0) return currentSectionText.trim();
 
-  const limit = Math.min(
-    currentIndex >= 0 ? currentIndex : sections.length - 1,
-    sections.length - 1,
-  );
+  if (currentIndex < 0 || currentIndex >= sections.length)
+    throw new Error("Reading position unavailable.");
   const parts: string[] = [];
-  let total = 0;
-
-  for (let index = 0; index <= limit; index += 1) {
-    const section = sections[index];
-    if (!section || section.linear === false) continue;
-    let text = "";
-    if (index === limit && currentSectionText.trim()) {
-      text = normalizeExtractedText(currentSectionText);
-    } else {
-      try {
-        await section.load(loader);
-        text = documentText(section.document);
-        if (index !== currentIndex) section.unload();
-      } catch {
-        if (index !== currentIndex) section.unload();
-      }
+  for (const section of sections.slice(0, currentIndex)) {
+    if (section.linear === false) continue;
+    const loaded = !!section.document;
+    try {
+      await section.load(loader);
+      const text = documentText(section.document);
+      if (text) parts.push(text);
+    } catch {
+      throw new Error(
+        "An earlier section could not be read. Try a chapter summary.",
+      );
+    } finally {
+      if (!loaded) section.unload();
     }
-    if (!text) continue;
-    parts.push(text);
-    total += text.length;
-    if (total >= MAX_BOOK_SUMMARY_CHARS) break;
   }
-  return parts.join("\n\n").slice(0, MAX_BOOK_SUMMARY_CHARS);
+  // Even a blank first page must never fall through to the whole section.
+  parts.push(currentSectionText);
+  return parts.join("\n\n").trim();
 }
 
 const THEME_PALETTES: Record<

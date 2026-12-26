@@ -1,8 +1,10 @@
+import type { Tool } from "../../services/readingSource";
 import { useState } from "react";
 import type { Passage } from "../../hooks/useReader";
 
 interface Props {
   selection: Passage | null;
+  open: (tool: Tool) => void;
   clear: () => void;
   save: (
     type: "highlight" | "note",
@@ -11,7 +13,12 @@ interface Props {
   ) => boolean;
 }
 
-export default function SelectionTools({ selection, clear, save }: Props) {
+export default function SelectionTools({
+  selection,
+  clear,
+  save,
+  open,
+}: Props) {
   const [draft, setDraft] = useState<Passage | null>(null);
   const [note, setNote] = useState("");
   function close() {
@@ -80,6 +87,11 @@ export default function SelectionTools({ selection, clear, save }: Props) {
       <button className="text-button" onClick={() => setDraft(selection)}>
         Add note
       </button>
+      {(["Ask", "Summary", "Translate"] as const).map((tool) => (
+        <button key={tool} className="text-button" onClick={() => open(tool)}>
+          {tool}
+        </button>
+      ))}
       <button className="text-button" onClick={close}>
         Clear
       </button>
