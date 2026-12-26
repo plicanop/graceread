@@ -113,7 +113,7 @@ pub async fn dictate(
             block = mic.next() => socket.send(block?).await?,
             frame = socket.receive() => {
                 let frame = frame?;
-                if frame["event"] == "session.end" { return Ok(()); }
+                if frame["event"] == "session.end" { socket.close().await; return Ok(()); }
                 receive(&mut transcript, frame)?;
             }
         }
@@ -126,6 +126,7 @@ pub async fn dictate(
         loop {
             let frame = socket.receive().await?;
             if frame["event"] == "session.end" {
+                socket.close().await;
                 return Ok(());
             }
             receive(&mut transcript, frame)?;

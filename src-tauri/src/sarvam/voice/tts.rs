@@ -112,6 +112,7 @@ pub async fn stream(
             return Err(INVALID);
         }
     }
+    socket.close().await;
     Ok(())
 }
 

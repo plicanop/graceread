@@ -988,12 +988,74 @@
 }
 
 .chat-role {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-bottom: 4px;
   color: var(--muted-faint);
   font-size: 9.5px;
   font-weight: 650;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+.audio-button {
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--text-soft);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.audio-button:hover:not(:disabled) {
+  background: var(--surface-muted);
+  border-color: var(--border);
+}
+
+.audio-button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.audio-controls,
+.dictation-status {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.dictation-status {
+  border-top: 1px solid var(--border);
+  padding: 8px 20px;
+  gap: 12px;
+  line-height: 1.5;
+  max-height: 100px;
+  overflow: auto;
+  align-items: baseline;
+}
+
+.dictation-status strong {
+  white-space: nowrap;
+}
+
+.dictate-button .audio-button {
+  height: 44px;
+  width: 40px;
+  background: var(--surface);
+  border-color: var(--border-strong);
+}
+
+.dictation-status + .chat-form .audio-button {
+  background: var(--text);
+  color: var(--surface);
 }
 
 .chat-plain,
@@ -1138,6 +1200,15 @@
   justify-content: space-between;
   gap: 8px;
   color: var(--text-soft);
+}
+
+.form-row select {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--surface);
+  font-size: 12.5px;
 }
 
 .form-row input[type="range"] {

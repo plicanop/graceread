@@ -37,6 +37,11 @@ impl Socket {
             .map_err(|_| LOST)
     }
 
+    pub async fn close(mut self) {
+        // The server keeps the connection open after its final event.
+        let _ = timeout(Duration::from_secs(1), self.0.close(None)).await;
+    }
+
     pub async fn receive(&mut self) -> Result<Value> {
         loop {
             match self.0.next().await {

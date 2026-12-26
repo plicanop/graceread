@@ -1,3 +1,4 @@
+import { inputLanguages, outputLanguages, selectedVoice } from "./voices";
 import type {
   ConversationRecord,
   ReaderPreferences,
@@ -23,7 +24,7 @@ export const defaultReaderPreferences: ReaderPreferences = {
 export const defaultSarvamPreferences: SarvamPreferences = {
   sttLanguage: "auto",
   sttMode: "transcribe",
-  ttsSpeaker: "shubh_enhi_ads",
+  ttsSpeaker: selectedVoice("en-IN"),
   ttsLanguage: "en-IN",
   ttsPace: 1,
   autoSpeak: false,
@@ -105,20 +106,20 @@ export function loadSarvamPreferences(): SarvamPreferences {
       "code-mixed",
     ];
 
+    const ttsLanguage =
+      parsed.ttsLanguage &&
+      typeof outputLanguages[parsed.ttsLanguage] === "string"
+        ? parsed.ttsLanguage
+        : defaultSarvamPreferences.ttsLanguage;
     return {
       sttLanguage:
-        typeof parsed.sttLanguage === "string" && parsed.sttLanguage
+        parsed.sttLanguage &&
+        typeof inputLanguages[parsed.sttLanguage] === "string"
           ? parsed.sttLanguage
           : defaultSarvamPreferences.sttLanguage,
       sttMode: parsed.sttMode === "codemix" ? "codemix" : "transcribe",
-      ttsSpeaker:
-        typeof parsed.ttsSpeaker === "string" && parsed.ttsSpeaker
-          ? parsed.ttsSpeaker
-          : defaultSarvamPreferences.ttsSpeaker,
-      ttsLanguage:
-        typeof parsed.ttsLanguage === "string" && parsed.ttsLanguage
-          ? parsed.ttsLanguage
-          : defaultSarvamPreferences.ttsLanguage,
+      ttsLanguage,
+      ttsSpeaker: selectedVoice(ttsLanguage, parsed.ttsSpeaker),
       ttsPace: isFiniteNumber(parsed.ttsPace)
         ? clamp(parsed.ttsPace, 0.5, 2)
         : defaultSarvamPreferences.ttsPace,
@@ -156,10 +157,7 @@ export function loadSarvamPreferences(): SarvamPreferences {
 
 export function saveSarvamPreferences(preferences: SarvamPreferences): void {
   try {
-    localStorage.setItem(
-      SARVAM_PREFERENCES_KEY,
-      JSON.stringify(preferences),
-    );
+    localStorage.setItem(SARVAM_PREFERENCES_KEY, JSON.stringify(preferences));
   } catch {
     // Preferences still work for the current session if storage is unavailable.
   }

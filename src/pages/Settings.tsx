@@ -1,3 +1,4 @@
+import VoiceSettings from "../components/VoiceSettings";
 import Connection from "../components/SarvamConnection";
 import type { SarvamConnection } from "../hooks/useSarvamConnection";
 import { defaultSarvamPreferences } from "../services/storage";
@@ -20,6 +21,7 @@ export default function Settings({
         <h1 className="page-title">Settings</h1>
       </header>
       <Connection connection={connection} />
+      <VoiceSettings settings={settings} onChange={onSettingsChange} />
       <section className="settings-section">
         <div className="section-heading-row">
           <h2 className="section-label">Chat replies</h2>

@@ -7,6 +7,10 @@ use rubato::{
     Resampler, SincFixedIn, SincInterpolationParameters, SincInterpolationType, WindowFunction,
 };
 use std::collections::VecDeque;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 use tokio::sync::mpsc;
 
 const UNAVAILABLE: &str =
@@ -19,6 +23,7 @@ pub struct Microphone {
     encoder: Encoder,
     frames: VecDeque<f32>,
     count: usize,
+    overrun: Arc<AtomicBool>,
 }
 
 impl Microphone {
@@ -30,17 +35,19 @@ impl Microphone {
         let config = supported.config();
         let encoder = Encoder::new(config.sample_rate.0)?;
         let (tx, input) = mpsc::channel(128);
+        let overrun = Arc::new(AtomicBool::new(false));
         let stream = match supported.sample_format() {
-            SampleFormat::F32 => capture::<f32>(&device, &config, tx),
-            SampleFormat::I16 => capture::<i16>(&device, &config, tx),
-            SampleFormat::U16 => capture::<u16>(&device, &config, tx),
-            SampleFormat::I32 => capture::<i32>(&device, &config, tx),
+            SampleFormat::F32 => capture::<f32>(&device, &config, tx, overrun.clone()),
+            SampleFormat::I16 => capture::<i16>(&device, &config, tx, overrun.clone()),
+            SampleFormat::U16 => capture::<u16>(&device, &config, tx, overrun.clone()),
+            SampleFormat::I32 => capture::<i32>(&device, &config, tx, overrun.clone()),
             _ => Err(FORMAT),
         }?;
         stream.play().map_err(|_| UNAVAILABLE)?;
         Ok(Self {
             _stream: stream,
             input,
+            overrun,
             encoder,
             frames: VecDeque::new(),
             count: config.sample_rate.0 as usize / 10,
@@ -48,10 +55,16 @@ impl Microphone {
     }
 
     pub async fn next(&mut self) -> Result<Vec<u8>> {
+        if self.overrun.load(Ordering::Relaxed) {
+            return Err("The connection fell behind the microphone. Check your network and retry.");
+        }
         // Keep partially assembled blocks here so a simultaneous server event
         // can cancel next() without dropping any of the recorded samples.
         while self.frames.len() < self.count {
-            let block = self.input.recv().await.ok_or(UNAVAILABLE)?;
+            let block = tokio::time::timeout(std::time::Duration::from_secs(4), self.input.recv())
+                .await
+                .map_err(|_| UNAVAILABLE)?
+                .ok_or(UNAVAILABLE)?;
             if block.is_empty() {
                 return Err(UNAVAILABLE);
             }
@@ -82,6 +95,7 @@ fn capture<T: cpal::SizedSample>(
     device: &Device,
     config: &StreamConfig,
     tx: mpsc::Sender<Vec<f32>>,
+    overrun: Arc<AtomicBool>,
 ) -> Result<Stream>
 where
     f32: cpal::FromSample<T>,
@@ -98,7 +112,9 @@ where
                         frame.iter().map(|s| s.to_sample::<f32>()).sum::<f32>() / channels as f32
                     })
                     .collect();
-                let _ = tx.try_send(mono);
+                if tx.try_send(mono).is_err() {
+                    overrun.store(true, Ordering::Relaxed);
+                }
             },
             move |_| {
                 let _ = errors.try_send(vec![]);

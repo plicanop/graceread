@@ -3,6 +3,12 @@ import type { FormEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import {
+  DictationStatus,
+  Microphone,
+  ReadAloud,
+} from "../components/SpeechControls";
+import { useSpeech } from "../hooks/useSpeech";
 import { sendChat, sarvamError } from "../services/sarvam";
 import type {
   ChatMessage,
@@ -58,6 +64,9 @@ export default function Chat({
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState("");
   const [useBookContext, setUseBookContext] = useState(false);
+  const speech = useSpeech(settings, setInput, setError);
+  const autoRead = useRef<string | null>(null);
+  const { dictated } = speech;
   const messagesRef = useRef<HTMLDivElement>(null);
 
   const activeConversation =
@@ -70,6 +79,23 @@ export default function Chat({
     if (element) element.scrollTop = element.scrollHeight;
   }, [activeConversation?.messages, isSending]);
 
+  // Use rendered text so Markdown syntax and hidden link targets aren't spoken.
+  function renderedText(id: string) {
+    return document.getElementById("reply-" + id)?.innerText ?? "";
+  }
+
+  useEffect(() => {
+    const id = autoRead.current;
+    if (
+      id &&
+      activeConversation?.messages[activeConversation.messages.length - 1]
+        ?.id === id
+    ) {
+      autoRead.current = null;
+      speech.speak(id, renderedText(id));
+    }
+  }, [activeConversation, speech]);
+
   useEffect(() => {
     setError("");
   }, [activeConversationId]);
@@ -78,7 +104,8 @@ export default function Chat({
     event.preventDefault();
 
     const text = input.trim();
-    if (!text || isSending || !connected) return;
+    if (!text || isSending || !connected || speech.mic) return;
+    speech.stop();
 
     const context = useBookContext ? readingContext : null;
     const baseConversation: ConversationRecord = activeConversation ?? {
@@ -116,6 +143,8 @@ export default function Chat({
         content: answer,
       };
 
+      dictated.current = false;
+      if (settings.autoSpeak) autoRead.current = assistantMessage.id;
       onSaveConversation({
         ...conversationWithUser,
         updatedAt: Date.now(),
@@ -129,6 +158,8 @@ export default function Chat({
   }
 
   function startNewConversation() {
+    speech.stop();
+    dictated.current = false;
     onSelectConversation(null);
     setError("");
     setInput("");
@@ -148,7 +179,7 @@ export default function Chat({
           <button
             type="button"
             className="button-secondary button-small"
-            disabled={isSending}
+            disabled={isSending || !!speech.mic}
             onClick={startNewConversation}
           >
             New chat
@@ -167,8 +198,11 @@ export default function Chat({
                 <button
                   type="button"
                   className="conversation-open"
-                  disabled={isSending}
-                  onClick={() => onSelectConversation(conversation.id)}
+                  disabled={isSending || !!speech.mic}
+                  onClick={() => {
+                    speech.stop();
+                    onSelectConversation(conversation.id);
+                  }}
                 >
                   <span className="conversation-title">
                     {conversation.title}
@@ -185,10 +219,13 @@ export default function Chat({
                 <button
                   type="button"
                   className="conversation-delete"
-                  disabled={isSending}
+                  disabled={isSending || !!speech.mic}
                   aria-label={`Delete conversation ${conversation.title}`}
                   title="Delete conversation"
-                  onClick={() => onDeleteConversation(conversation.id)}
+                  onClick={() => {
+                    if (activeConversationId === conversation.id) speech.stop();
+                    onDeleteConversation(conversation.id);
+                  }}
                 >
                   ×
                 </button>
@@ -211,7 +248,7 @@ export default function Chat({
           <button
             className="button-secondary button-small"
             onClick={onOpenSettings}
-            disabled={isSending}
+            disabled={isSending || !!speech.mic}
           >
             {connected ? "Settings" : "Connect Sarvam AI"}
           </button>
@@ -236,9 +273,17 @@ export default function Chat({
                 >
                   <div className="chat-role">
                     {message.role === "user" ? "You" : "Grace"}
+                    {message.role === "assistant" && (
+                      <ReadAloud
+                        speech={speech}
+                        disabled={!connected || isSending}
+                        messageId={message.id}
+                        getText={() => renderedText(message.id)}
+                      />
+                    )}
                   </div>
                   {message.role === "assistant" ? (
-                    <div className="chat-markdown">
+                    <div className="chat-markdown" id={"reply-" + message.id}>
                       <ReactMarkdown
                         remarkPlugins={[remarkGfm]}
                         disallowedElements={["img"]}
@@ -301,6 +346,7 @@ export default function Chat({
           </span>
         </div>
 
+        <DictationStatus mic={speech.mic} />
         <form
           className="chat-form"
           onSubmit={(event) => void handleSubmit(event)}
@@ -312,9 +358,18 @@ export default function Chat({
             id="chat-input"
             className="chat-input"
             value={input}
-            onChange={(event) => setInput(event.target.value)}
+            onChange={(event) => {
+              setInput(event.target.value);
+              if (!event.target.value && !speech.mic) dictated.current = false;
+            }}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
+              if (
+                event.key === "Enter" &&
+                !event.shiftKey &&
+                !dictated.current &&
+                !speech.mic &&
+                !event.nativeEvent.isComposing
+              ) {
                 event.preventDefault();
                 event.currentTarget.form?.requestSubmit();
               }
@@ -323,10 +378,11 @@ export default function Chat({
             rows={2}
             disabled={isSending || !connected}
           />
+          <Microphone speech={speech} disabled={!connected || isSending} />
           <button
             type="submit"
             className="button-primary"
-            disabled={isSending || !input.trim() || !connected}
+            disabled={isSending || !input.trim() || !connected || !!speech.mic}
           >
             {isSending ? "Sending…" : "Send"}
           </button>
