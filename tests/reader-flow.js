@@ -364,9 +364,21 @@ async function test(url, savedKey) {
 }
 
 export async function checkReader(url, savedKey) {
-  const body = await test(url, savedKey).catch(
-    (error) =>
-      `FAIL: ${error.message} (${chapter()}, ${progress()}, ${find(".reader-toast")?.textContent}) ${error.stack}`,
-  );
+  let painted = false;
+  requestAnimationFrame(() => {
+    painted = true;
+  });
+  const body = await test(url, savedKey).catch((error) => {
+    const status = find('[role="alert"], .reader-overlay, .reader-toast');
+    const details = [
+      chapter(),
+      progress(),
+      status?.textContent,
+      frame()?.readyState ?? "no chapter frame",
+      painted ? "" : "no animation frame",
+      document.visibilityState,
+    ].filter(Boolean);
+    return `FAIL: ${error.message} (${details.join(", ")}) ${error.stack}`;
+  });
   await fetch(url, { method: "POST", body });
 }
