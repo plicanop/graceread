@@ -27,7 +27,8 @@ export function useAnnotations(
     // epub.js keys overlays by range. A note and a highlight may share one range.
     const ranges = new Set(
       annotations
-        .filter((item) => item.type !== "bookmark")
+        // Scanned notes point to a page, without an EPUB text range.
+        .filter((item) => item.type !== "bookmark" && item.cfi.includes(","))
         .map((item) => item.cfi),
     );
     if (searchHit) ranges.add(searchHit);

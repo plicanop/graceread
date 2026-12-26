@@ -50,6 +50,8 @@ export type ReaderTheme = "light" | "sepia" | "dark";
 export type ReadingMode = "paginated" | "continuous";
 
 export interface ReaderPreferences {
+  spotlight?: boolean;
+  adaptive?: boolean;
   fontFamily: string;
   fontSize: number;
   lineHeight: number;

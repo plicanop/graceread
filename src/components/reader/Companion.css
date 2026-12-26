@@ -105,3 +105,23 @@
     display: none;
   }
 }
+.page-scan summary {
+  cursor: pointer;
+  color: var(--text);
+}
+.page-scan > * + * {
+  margin-top: 8px !important;
+  max-width: 100%;
+}
+.memory-card {
+  display: grid;
+  gap: 8px;
+}
+.memory-card button {
+  justify-self: start;
+}
+.reading-hint {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}

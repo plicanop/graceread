@@ -1,10 +1,8 @@
-import type {
-  ReaderPreferences,
-  ReaderTheme,
-  ReadingMode,
-} from "../../types";
+import type { ReaderPreferences, ReaderTheme, ReadingMode } from "../../types";
 
 interface ReaderAppearancePanelProps {
+  ambient: boolean;
+  toggleAmbient: () => void;
   preferences: ReaderPreferences;
   onChange: (preferences: ReaderPreferences) => void;
   onClose: () => void;
@@ -39,6 +37,8 @@ const MODE_OPTIONS: Array<{ id: ReadingMode; label: string }> = [
 ];
 
 export default function ReaderAppearancePanel({
+  ambient,
+  toggleAmbient,
   preferences,
   onChange,
   onClose,
@@ -61,6 +61,35 @@ export default function ReaderAppearancePanel({
       </div>
 
       <div className="appearance-controls">
+        <label>
+          <input
+            type="checkbox"
+            checked={!!preferences.spotlight}
+            onChange={(e) =>
+              onChange({ ...preferences, spotlight: e.target.checked })
+            }
+          />{" "}
+          Focus tunnel · follow pointer
+        </label>
+        <label>
+          <input type="checkbox" checked={ambient} onChange={toggleAmbient} />{" "}
+          Soft background noise
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={!!preferences.adaptive}
+            onChange={(e) =>
+              onChange({ ...preferences, adaptive: e.target.checked })
+            }
+          />{" "}
+          Reading suggestions
+          <div className="hint-text">
+            When connected, send pause duration, back turns and word count to
+            Sarvam Prism after a long pause or repeated backtracking. Uses API
+            credits.
+          </div>
+        </label>
         <div className="control-field">
           <span className="control-label">Reading mode</span>
           <div className="theme-options two-options">

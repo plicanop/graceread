@@ -1,3 +1,4 @@
+import Recall from "./Recall";
 import { useEffect, useRef, useState } from "react";
 import type { Rendition } from "epubjs";
 import type {
@@ -24,6 +25,7 @@ export interface CompanionProps {
 
 export default function Companion({
   source,
+  saveScan,
   rendition,
   initial,
   close,
@@ -33,6 +35,7 @@ export default function Companion({
   saveConversation,
 }: CompanionProps & {
   source: Source;
+  saveScan: (s: string) => boolean;
   rendition: Rendition;
   initial: Tool;
   close: () => void;
@@ -126,7 +129,7 @@ export default function Companion({
       </header>
       <div className="companion-body">
         <div className="comfort">
-          {(["Ask", "Summary", "Translate"] as const).map((t) => (
+          {(["Ask", "Summary", "Translate", "Recall"] as const).map((t) => (
             <button
               key={t}
               className="toolbar-button"
@@ -313,6 +316,18 @@ export default function Companion({
             {busy && <span role="status">{busy}</span>}
             {error && <p role="alert">{error}</p>}
           </>
+        )}
+        {tool === "Recall" && (
+          <Recall
+            saveScan={saveScan}
+            source={source}
+            settings={settings}
+            connected={connected}
+            go={(cfi) => {
+              close();
+              void rendition.display(cfi);
+            }}
+          />
         )}
       </div>
     </aside>

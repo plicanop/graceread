@@ -3,7 +3,7 @@ import type { BookMeta, TocEntry } from "../types";
 import type { Passage } from "../hooks/useReader";
 import { getContentsList } from "./epub";
 
-export type Tool = "Ask" | "Summary" | "Translate";
+export type Tool = "Ask" | "Summary" | "Translate" | "Recall";
 export type Source = ReturnType<typeof snapshot>;
 
 // Capture the page before opening the dock changes the pagination.
@@ -35,6 +35,16 @@ export function snapshot(
   if (first) range.setStartBefore(first);
   if (next) range.setEndBefore(next);
   const chapter = range.toString().trim();
+  const remaining = range.cloneRange();
+  const current = content.range(position);
+  if (
+    current &&
+    remaining.comparePoint(current.startContainer, current.startOffset) === 0
+  )
+    remaining.setStart(current.startContainer, current.startOffset);
+  const minutes = Math.ceil(
+    (remaining.toString().match(/\S+/g)?.length ?? 0) / 220,
+  );
   const visible: string[] = [];
   let prefix: string | null = null;
   for (const part of contents) {
@@ -65,8 +75,10 @@ export function snapshot(
   return {
     book,
     index: end.index,
+    minutes,
     prefix,
     position,
+    passageCfi: selection?.cfi ?? position,
     chapter,
     view,
     context: {

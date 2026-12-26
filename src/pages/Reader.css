@@ -280,3 +280,38 @@
     content: "⇥";
   }
 }
+
+.time-progress {
+  display: grid;
+  text-align: center;
+}
+.time-progress small {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.focus-window {
+  position: absolute;
+  inset-inline: 0;
+  top: 12%;
+  pointer-events: none;
+  box-shadow: 0 0 12px 200vh #ffffffa6;
+  z-index: 1;
+}
+.reader-theme-sepia .focus-window {
+  box-shadow: 0 0 12px 200vh #f4ecd8a6;
+}
+.reader-theme-dark .focus-window {
+  box-shadow: 0 0 12px 200vh #181818a6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reader-page {
+    animation: reader-arrive 190ms ease-out;
+  }
+  @keyframes reader-arrive {
+    from {
+      opacity: 0.3;
+      transform: translateY(4px);
+    }
+  }
+}

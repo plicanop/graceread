@@ -1,3 +1,7 @@
+import ReadingHint from "../components/reader/ReadingHint";
+import { invoke } from "@tauri-apps/api/core";
+import { Spotlight, PassageAudio } from "../components/reader/ReadingAids";
+import { minutesKey } from "../services/memory";
 import Companion, { type CompanionProps } from "../components/reader/Companion";
 import { snapshot, type Tool, type Source } from "../services/readingSource";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -94,6 +98,34 @@ function OpenBook({
   const { fullscreen, toggle } = useReaderFullscreen(notify);
   const notes = useAnnotations(book, rendition, preferences, hit, notify);
   const chapterTitle = chapter?.title;
+  const [ambient, setAmbient] = useState(false);
+  const [words, setWords] = useState(0);
+  const [minutes, setMinutes] = useState(0);
+  useEffect(
+    () => () => {
+      void invoke("ambient", { enabled: false }).catch(() => {});
+    },
+    [],
+  );
+  useEffect(() => {
+    if (!rendition || !position || !chapter) return;
+    try {
+      const info = snapshot(
+        book,
+        rendition,
+        toc,
+        chapter.active,
+        chapter.title,
+        position,
+        null,
+      );
+      setWords(info.view.match(/\S+/g)?.length ?? 0);
+      setMinutes(info.minutes);
+      localStorage.setItem(minutesKey(book.id), String(info.minutes));
+    } catch {
+      setMinutes(0);
+    }
+  }, [book.id, rendition, toc, chapter, position]);
   const bookmark = notes.annotations.find(
     (item) => item.type === "bookmark" && item.cfi === position,
   );
@@ -204,12 +236,19 @@ function OpenBook({
           >
             <span className="chapter-step">Prev chapter</span>
           </button>
-          <span
-            className="reader-progress"
-            title="Pages in section and book progress"
-          >
-            {progressLabel}
-          </span>
+          <div className="time-progress">
+            <span
+              className="reader-progress"
+              title="Pages in section and book progress"
+            >
+              {progressLabel}
+            </span>
+            {minutes > 0 && (
+              <small title="Estimated at 220 words per minute">
+                ~{minutes} min left in section
+              </small>
+            )}
+          </div>
           <button
             type="button"
             className="toolbar-button"
@@ -224,6 +263,14 @@ function OpenBook({
           </button>
           <span className="toolbar-divider" />
 
+          {companion.connected && rendition && position && !dock && (
+            <PassageAudio
+              key={position}
+              rendition={rendition}
+              settings={companion.settings}
+              notify={notify}
+            />
+          )}
           <button
             className="toolbar-button"
             disabled={!position}
@@ -330,6 +377,13 @@ function OpenBook({
             tabIndex={-1}
           />
 
+          {preferences.spotlight && rendition && position && (
+            <Spotlight
+              position={position}
+              rendition={rendition}
+              height={preferences.fontSize * preferences.lineHeight * 3}
+            />
+          )}
           {loading && (
             <div className="reader-overlay">
               <span>Opening {book.title}…</span>
@@ -383,6 +437,22 @@ function OpenBook({
               save={notes.add}
             />
           )}
+          <ReadingHint
+            enabled={
+              !!preferences.adaptive &&
+              companion.connected &&
+              !panel &&
+              !dock &&
+              !selection &&
+              !message &&
+              !loading &&
+              !error
+            }
+            position={position}
+            words={words}
+            ask={() => openTool("Ask")}
+            notify={notify}
+          />
           {message && (
             <div className="reader-toast" role="status">
               {message}
@@ -397,6 +467,17 @@ function OpenBook({
               dock.source.context.selectedText
             }
             {...companion}
+            saveScan={(text) =>
+              notes.add(
+                "note",
+                {
+                  cfi: dock.source.position,
+                  chapterTitle: dock.source.context.chapterTitle,
+                  text: "Scanned page",
+                },
+                text,
+              )
+            }
             source={dock.source}
             initial={dock.tool}
             rendition={rendition}
@@ -405,6 +486,12 @@ function OpenBook({
         )}
         {panel === "appearance" && (
           <ReaderAppearancePanel
+            ambient={ambient}
+            toggleAmbient={() =>
+              void invoke("ambient", { enabled: !ambient })
+                .then(() => setAmbient(!ambient))
+                .catch(() => notify("Could not open the audio output."))
+            }
             preferences={preferences}
             onChange={onPreferencesChange}
             onClose={() => changePanel(null)}

@@ -54,6 +54,8 @@ export function loadReaderPreferences(): ReaderPreferences {
     const modes: ReaderPreferences["mode"][] = ["paginated", "continuous"];
 
     return {
+      spotlight: parsed.spotlight === true,
+      adaptive: parsed.adaptive === true,
       fontFamily:
         typeof parsed.fontFamily === "string" && parsed.fontFamily.trim()
           ? parsed.fontFamily
