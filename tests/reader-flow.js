@@ -76,6 +76,8 @@ async function tools() {
   await sleep(350);
   button("Library").click();
   await until(() => button("Continue"));
+  await until(()=>find(".shelf-cover")?.naturalWidth > 0);
+  if(!find(".shelf-title").textContent.includes("Alice") || !find(".shelf-author").textContent.includes("Carroll"))throw Error("Missing EPUB metadata on shelf");
   button("Continue").click();
   await until(
     () =>

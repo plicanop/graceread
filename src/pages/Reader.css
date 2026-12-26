@@ -247,3 +247,36 @@
     padding-inline: 5px;
   }
 }
+
+.reader-toolbar .toolbar-button:focus-visible {
+  outline-color: var(--text);
+}
+.reader-toolbar .reader-toolbar-group:first-child {
+  flex: 1;
+}
+.reader-toolbar .reader-titles {
+  padding-left: 4px;
+}
+.reader-toolbar .reader-progress {
+  min-width: 78px;
+}
+@media (max-width: 1120px) {
+  .reader-toolbar .chapter-step {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(100%);
+  }
+  .reader-toolbar [aria-label$="chapter"]::before {
+    display: block;
+    font-size: 16px;
+    line-height: 1;
+  }
+  .reader-toolbar [aria-label="Previous chapter"]::before {
+    content: "⇤";
+  }
+  .reader-toolbar [aria-label="Next chapter"]::before {
+    content: "⇥";
+  }
+}

@@ -199,9 +199,10 @@ function OpenBook({
               chapter?.previous && void navigate({ href: chapter.previous })
             }
             disabled={!chapter?.previous}
+            aria-label="Previous chapter"
             title="Previous chapter"
           >
-            Prev chapter
+            <span className="chapter-step">Prev chapter</span>
           </button>
           <span
             className="reader-progress"
@@ -216,15 +217,17 @@ function OpenBook({
               chapter?.next && void navigate({ href: chapter.next })
             }
             disabled={!chapter?.next}
+            aria-label="Next chapter"
             title="Next chapter"
           >
-            Next chapter
+            <span className="chapter-step">Next chapter</span>
           </button>
           <span className="toolbar-divider" />
 
           <button
             className="toolbar-button"
             disabled={!position}
+            title="Discuss this passage, dictate a question or translate"
             onClick={() => openTool("Ask")}
           >
             Ask Grace

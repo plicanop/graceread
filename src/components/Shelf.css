@@ -1,0 +1,148 @@
+.library-page .page-header {
+  align-items: center;
+  margin-bottom: 14px;
+}
+.library-page .page-title {
+  font:
+    normal 34px/1.2 Georgia,
+    serif;
+  letter-spacing: -0.03em;
+}
+.shelf-details {
+  display: flex;
+  align-items: flex-end;
+  color: #756c5d;
+  gap: 13px;
+  margin-right: 16px;
+  padding: 0 4px 3px;
+  border-bottom: 2px solid #c4b7a2;
+}
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+  overflow: hidden;
+  gap: 30px 24px;
+  padding: 24px 16px;
+}
+.shelf-item {
+  position: relative;
+  min-width: 0;
+  isolation: isolate;
+}
+.shelf-space {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  position: relative;
+  height: 214px;
+  margin-bottom: 24px;
+}
+.shelf-space::before {
+  content: "";
+  position: absolute;
+  left: -18px;
+  right: -18px;
+  bottom: -9px;
+  height: 7px;
+  background: #d7caba;
+  border-top: 2px solid #e9e1d6;
+  border-bottom: 1px solid #cbbba8;
+  box-shadow: 0 5px 7px #3d2c1712;
+  z-index: -1;
+}
+.shelf-item:last-child .shelf-space::before {
+  right: -100vw;
+}
+.shelf-cover {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  display: block;
+  object-fit: contain;
+  box-shadow:
+    2px 1px 0 #e6ded0,
+    3px 2px 0 #9f998f,
+    4px 3px 8px #25201222;
+  border-radius: 1px 3px 3px 1px;
+}
+.cloth-cover {
+  background: #555e54;
+  color: #fffdf6;
+  width: 140px;
+  height: 204px;
+  padding: 28px 12px;
+  overflow: hidden;
+  text-align: center;
+  font:
+    18px/1.35 Georgia,
+    serif;
+  overflow-wrap: anywhere;
+  outline: 1px solid #ffffff5c;
+  outline-offset: -7px;
+}
+.book-face {
+  background: none;
+  padding: 0;
+  display: block;
+  cursor: pointer;
+  border: none;
+  text-align: left;
+  width: 100%;
+}
+.shelf-title,
+.shelf-author {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shelf-title {
+  font:
+    600 14px/1.45 Georgia,
+    serif;
+}
+.shelf-author {
+  font-size: 12px;
+  color: var(--muted);
+}
+.book-progress,
+.shelf-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+.book-progress {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.book-progress .progress-track {
+  flex: 1;
+  height: 3px;
+}
+.book-progress .progress-fill {
+  background: #626c57;
+}
+.shelf-item[data-current="true"] .shelf-title {
+  color: #485641;
+}
+.shelf-actions {
+  justify-content: space-between;
+}
+.book-face:hover .shelf-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.library-empty {
+  border: 0;
+  border-block: 1px solid var(--border);
+  padding: 54px 24px;
+  align-items: center;
+  text-align: center;
+}
+.library-empty h2 {
+  font:
+    normal 22px Georgia,
+    serif;
+}

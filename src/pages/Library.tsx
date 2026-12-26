@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 
-import ProgressBar from "../components/ProgressBar";
+import Shelf, { ShelfDetails } from "../components/Shelf";
 import type { BookMeta } from "../types";
 
 interface LibraryProps {
@@ -12,19 +12,6 @@ interface LibraryProps {
   onImportFile: (file: File) => Promise<void>;
   onOpenBook: (bookId: string) => void;
   onDeleteBook: (bookId: string) => Promise<void>;
-}
-
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function formatDate(timestamp: number): string {
-  return new Date(timestamp).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
 }
 
 export default function Library({
@@ -99,6 +86,7 @@ export default function Library({
         </div>
 
         <div className="page-header-actions">
+          <ShelfDetails />
           <input
             ref={inputRef}
             className="visually-hidden-input"
@@ -155,61 +143,12 @@ export default function Library({
           </button>
         </div>
       ) : (
-        <div className="library-list" role="list">
-          {books.map((book) => (
-            <article
-              className={`library-row${book.id === activeBookId ? " library-row-active" : ""}`}
-              key={book.id}
-              role="listitem"
-            >
-              <div className="library-main">
-                <button
-                  type="button"
-                  className="book-title-button"
-                  onClick={() => onOpenBook(book.id)}
-                >
-                  {book.title}
-                </button>
-                <span className="book-author">{book.author}</span>
-                <span className="book-file">
-                  {book.fileName} · {formatFileSize(book.size)} · Added{" "}
-                  {formatDate(book.addedAt)}
-                </span>
-              </div>
-
-              <div className="library-progress">
-                <div className="library-progress-label">
-                  <span>
-                    {book.progress > 0
-                      ? `${Math.round(book.progress)}% read`
-                      : book.location ? "Opened" : "Not started"}
-                  </span>
-                  {book.lastOpenedAt && (
-                    <span>Opened {formatDate(book.lastOpenedAt)}</span>
-                  )}
-                </div>
-                <ProgressBar value={book.progress} />
-              </div>
-
-              <div className="library-actions">
-                <button
-                  type="button"
-                  className="button-primary"
-                  onClick={() => onOpenBook(book.id)}
-                >
-                  {book.location || book.progress > 0 ? "Continue" : "Read"}
-                </button>
-                <button
-                  type="button"
-                  className="button-ghost"
-                  onClick={() => void handleDelete(book)}
-                >
-                  Remove
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
+        <Shelf
+          books={books}
+          activeBookId={activeBookId}
+          onOpenBook={onOpenBook}
+          remove={(book) => void handleDelete(book)}
+        />
       )}
     </div>
   );
