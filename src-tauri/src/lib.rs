@@ -1,3 +1,4 @@
+mod ambient;
 mod annotations;
 mod sarvam;
 
@@ -11,13 +12,19 @@ fn greet(name: &str) -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(ambient::Ambient::default())
         .manage(voice::Session::default())
         .on_page_load(|window, _| {
             use tauri::Manager;
+            window.state::<ambient::Ambient>().stop();
             window.state::<voice::Session>().cancel();
         })
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
+            ambient::ambient,
+            sarvam::scan::scan_page,
+            sarvam::insights::reading_hint,
+            sarvam::insights::memory_links,
             greet,
             annotations::export_annotations,
             sarvam::sarvam_status,

@@ -15,6 +15,14 @@ pub async fn post(
     key: &str,
     body: &serde_json::Value,
 ) -> Result<reqwest::Response, &'static str> {
+    send(request(reqwest::Method::POST, path, key)?.json(body)).await
+}
+
+pub(super) fn request(
+    method: reqwest::Method,
+    path: &str,
+    key: &str,
+) -> Result<reqwest::RequestBuilder, &'static str> {
     let auth = subscription(key)?;
     let client = Client::builder()
         .https_only(true)
@@ -23,19 +31,21 @@ pub async fn post(
         .connect_timeout(Duration::from_secs(10))
         .build()
         .map_err(|_| "Could not start a secure connection.")?;
-    let response = client
-        .post(format!("https://api.sarvam.ai/{path}"))
-        .header("api-subscription-key", auth)
-        .json(body)
-        .send()
-        .await
-        .map_err(|err| {
-            if err.is_timeout() {
-                "Sarvam timed out. Try again."
-            } else {
-                "Could not reach Sarvam. Check your internet connection."
-            }
-        })?;
+    Ok(client
+        .request(method, format!("https://api.sarvam.ai/{path}"))
+        .header("api-subscription-key", auth))
+}
+
+pub(super) async fn send(
+    request: reqwest::RequestBuilder,
+) -> Result<reqwest::Response, &'static str> {
+    let response = request.send().await.map_err(|err| {
+        if err.is_timeout() {
+            "Sarvam timed out. Try again."
+        } else {
+            "Could not reach Sarvam. Check your internet connection."
+        }
+    })?;
     let status = response.status();
     if status.is_success() {
         return Ok(response);

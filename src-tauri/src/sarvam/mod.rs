@@ -1,7 +1,9 @@
 mod chat;
 mod client;
 mod credentials;
+pub mod insights;
 mod prompt;
+pub mod scan;
 pub mod translation;
 pub mod voice;
 
