@@ -146,3 +146,114 @@
     normal 22px Georgia,
     serif;
 }
+
+.shelf-item[data-state="Unread"] .shelf-cover {
+  transform: scale(0.96);
+  transform-origin: bottom;
+}
+.shelf-item[data-state="In progress"] .shelf-cover {
+  transform: translateY(-3px);
+}
+.shelf-item[data-state="In progress"] .shelf-space::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: 63%;
+  width: 11px;
+  height: 29px;
+  background: #9c513d;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 77%, 0 100%);
+}
+.shelf-item[data-dim="true"]:not(:hover, :focus-within) {
+  opacity: 0.32;
+}
+.shelf-item:is(:hover, :focus-within) .shelf-space .shelf-cover {
+  transform: translateY(-6px) scale(1.035);
+}
+.audio-hook {
+  position: absolute;
+  top: 166px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  background: var(--surface);
+}
+.shelf-item:is(:hover, :focus-within) .audio-hook,
+.audio-hook[aria-pressed="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: none) {
+  .audio-hook {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shelf-cover,
+  .shelf-item,
+  .audio-hook {
+    transition:
+      transform 160ms ease-out,
+      opacity 160ms ease-out;
+  }
+}
+.shelf-filters,
+.memory-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.shelf-filters [aria-pressed="true"] {
+  background: #e4e7df;
+  color: #36422c;
+}
+.memory-strip {
+  padding: 8px 0;
+  border-block: 1px solid var(--border);
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+.memory-strip > span {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.memory-strip > section {
+  flex-basis: 100%;
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+}
+.memory-view {
+  display: grid;
+  grid-template-columns: minmax(270px, 1fr) minmax(220px, 1fr);
+  align-items: start;
+  gap: 22px;
+}
+.memory-view svg {
+  width: 100%;
+  max-height: 480px;
+}
+.memory-view [role="button"] {
+  cursor: pointer;
+}
+.memory-view [role="button"]:is(:hover, :focus) circle {
+  stroke: #292f24;
+  stroke-width: 3;
+}
+.memory-detail {
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.memory-detail blockquote {
+  margin: 1em 0;
+  font:
+    18px/1.6 Georgia,
+    serif;
+}

@@ -1,3 +1,6 @@
+import AudioHook from "./AudioHook";
+import { minutesKey } from "../services/memory";
+import type { SarvamPreferences } from "../types";
 import { useState, useEffect } from "react";
 import type { BookMeta } from "../types";
 import ProgressBar from "./ProgressBar";
@@ -97,7 +100,19 @@ function Cover({ book }: { book: BookMeta }) {
   );
 }
 
+const filters = [
+  "All",
+  "In progress",
+  "Quick 3-min",
+  "Unread",
+  "Finished",
+] as const;
 export interface ShelfProps {
+  settings: SarvamPreferences;
+  connected: boolean;
+  report: (message: string) => void;
+  counts: Map<string, number>;
+
   books: BookMeta[];
   activeBookId: string | null;
   onOpenBook: (id: string) => void;
@@ -108,57 +123,113 @@ export default function Shelf({
   activeBookId,
   onOpenBook,
   remove,
+  settings,
+  connected,
+  report,
+  counts,
 }: ShelfProps) {
+  const [preview, setPreview] = useState<string | null>(null);
+  const [filter, setFilter] = useState<(typeof filters)[number]>("All");
   return (
-    <div className="shelf" role="list">
-      {books.map((book) => {
-        const opened = !!book.location || book.progress > 0;
-        return (
-          <article
-            key={book.id}
-            role="listitem"
-            className="shelf-item"
-            data-current={book.id === activeBookId}
+    <>
+      <div className="shelf-filters" aria-label="Highlight books">
+        {filters.map((f) => (
+          <button
+            key={f}
+            className="button-ghost button-small"
+            aria-pressed={filter === f}
+            title={
+              f === "Quick 3-min"
+                ? "Sections with up to three minutes left at the last visit"
+                : f
+            }
+            onClick={() => setFilter(f)}
           >
-            <button
-              className="book-face"
-              onClick={() => onOpenBook(book.id)}
-              title={book.title + " · " + book.author}
+            {f}
+          </button>
+        ))}
+      </div>
+      <div className="shelf" role="list">
+        {books.map((book) => {
+          const opened = !!book.location || book.progress > 0;
+          const state =
+            book.progress === 100
+              ? "Finished"
+              : opened
+                ? "In progress"
+                : "Unread";
+          const minutes = Number(localStorage.getItem(minutesKey(book.id)));
+          const matches =
+            filter === "All" ||
+            filter === state ||
+            (filter === "Quick 3-min" &&
+              state === "In progress" &&
+              minutes > 0 &&
+              minutes <= 3);
+          const count = counts.get(book.id);
+          return (
+            <article
+              data-state={state}
+              data-dim={!matches}
+              key={book.id}
+              role="listitem"
+              className="shelf-item"
+              data-current={book.id === activeBookId}
             >
-              <span className="shelf-space">
-                <Cover book={book} />
-              </span>
-              <span className="shelf-title">{book.title}</span>
-              <span className="shelf-author">{book.author}</span>
-            </button>
-            <div className="book-progress">
-              <ProgressBar value={book.progress} />
-              <span>
-                {book.progress === 100
-                  ? "Finished"
-                  : opened
-                    ? book.progress + "%"
-                    : "Unread"}
-              </span>
-            </div>
-            <div className="shelf-actions">
               <button
-                className="button-secondary button-small"
+                className="book-face"
                 onClick={() => onOpenBook(book.id)}
+                title={book.title + " · " + book.author}
               >
-                {opened ? "Continue" : "Read"}
+                <span className="shelf-space">
+                  <Cover book={book} />
+                </span>
+                <span className="shelf-title">{book.title}</span>
+                <span className="shelf-author">{book.author}</span>
               </button>
-              <button
-                className="button-ghost button-small"
-                title={"Remove " + book.title}
-                onClick={() => remove(book)}
-              >
-                Remove
-              </button>
-            </div>
-          </article>
-        );
-      })}
-    </div>
+              {connected && (
+                <AudioHook
+                  selected={preview === book.id}
+                  choose={() => setPreview(book.id)}
+                  id={book.id}
+                  settings={settings}
+                  report={report}
+                />
+              )}
+              <div className="book-progress">
+                {!!count && (
+                  <span title="Notes, highlights and memory cards">
+                    {count} saved
+                  </span>
+                )}
+                <ProgressBar value={book.progress} />
+                <span>
+                  {book.progress === 100
+                    ? "Finished"
+                    : opened
+                      ? book.progress + "%"
+                      : "Unread"}
+                </span>
+              </div>
+              <div className="shelf-actions">
+                <button
+                  className="button-secondary button-small"
+                  onClick={() => onOpenBook(book.id)}
+                >
+                  {opened ? "Continue" : "Read"}
+                </button>
+                <button
+                  className="button-ghost button-small"
+                  title={"Remove " + book.title}
+                  onClick={() => remove(book)}
+                >
+                  Remove
+                </button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </>
   );
 }

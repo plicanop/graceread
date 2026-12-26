@@ -1,3 +1,4 @@
+import { removeMemories } from "./services/memory";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import Sidebar from "./components/Sidebar";
@@ -152,6 +153,7 @@ export default function App() {
 
   async function handleDeleteBook(bookId: string) {
     await deleteBook(bookId);
+    removeMemories(bookId);
     setBooks((current) => current.filter((book) => book.id !== bookId));
 
     if (activeBookId === bookId) {
@@ -214,6 +216,8 @@ export default function App() {
       >
         {activePage === "library" && (
           <Library
+            settings={settings}
+            connected={connection.saved}
             books={books}
             loading={libraryLoading}
             loadError={libraryError}

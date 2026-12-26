@@ -1,3 +1,6 @@
+import Memories, { collection } from "../components/Memories";
+import { useMemo } from "react";
+import type { SarvamPreferences } from "../types";
 import { useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 
@@ -5,6 +8,8 @@ import Shelf, { ShelfDetails } from "../components/Shelf";
 import type { BookMeta } from "../types";
 
 interface LibraryProps {
+  connected: boolean;
+  settings: SarvamPreferences;
   books: BookMeta[];
   loading: boolean;
   loadError?: string;
@@ -16,6 +21,8 @@ interface LibraryProps {
 
 export default function Library({
   books,
+  connected,
+  settings,
   loading,
   loadError,
   activeBookId,
@@ -23,6 +30,8 @@ export default function Library({
   onOpenBook,
   onDeleteBook,
 }: LibraryProps) {
+  const [brain, setBrain] = useState(false);
+  const items = useMemo(() => collection(books), [books]);
   const inputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
@@ -51,7 +60,7 @@ export default function Library({
   async function handleDelete(book: BookMeta) {
     if (
       !window.confirm(
-        `Remove "${book.title}" from your local GraceRead library?`,
+        `Remove "${book.title}" and its memory cards from your local GraceRead library?`,
       )
     ) {
       return;
@@ -143,12 +152,27 @@ export default function Library({
           </button>
         </div>
       ) : (
-        <Shelf
-          books={books}
-          activeBookId={activeBookId}
-          onOpenBook={onOpenBook}
-          remove={(book) => void handleDelete(book)}
-        />
+        <>
+          <Memories
+            items={items}
+            brain={brain}
+            toggle={() => setBrain(!brain)}
+            open={onOpenBook}
+            connected={connected}
+          />
+          {!brain && (
+            <Shelf
+              settings={settings}
+              connected={connected}
+              report={setError}
+              counts={items.counts}
+              books={books}
+              activeBookId={activeBookId}
+              onOpenBook={onOpenBook}
+              remove={(book) => void handleDelete(book)}
+            />
+          )}
+        </>
       )}
     </div>
   );

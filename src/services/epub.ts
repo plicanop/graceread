@@ -389,3 +389,23 @@ export function styleChapter(
   // WebKit does not report a change in column count as a document resize.
   content.emit("expand");
 }
+
+export async function openingLines(book: Book) {
+  await book.ready;
+  const href = await findFirstReadableHref(book);
+  const section = getSpineSections(book)[book.spine.get(href)?.index ?? 0];
+  if (!section) throw Error();
+  await section.load(book.load.bind(book));
+  const doc = section.document;
+  if (!doc) throw Error();
+  const prose = Array.from(doc.querySelectorAll("p,blockquote,pre"))
+    .map((p) => p.textContent?.trim())
+    .find((p) => p && p.length > 50);
+  const text = (prose || documentText(doc))
+    .trim()
+    .split(/\s+/)
+    .slice(0, 30)
+    .join(" ");
+  if (!text) throw Error();
+  return Array.from(text).slice(0, 175).join("");
+}
