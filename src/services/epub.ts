@@ -1,3 +1,4 @@
+import { EpubCFI } from "epubjs";
 import type { Book, Contents, NavItem, Rendition } from "epubjs";
 
 import type {
@@ -93,7 +94,7 @@ function normalizeExtractedText(value: string): string {
     .trim();
 }
 
-function getContentsList(rendition: Rendition): Contents[] {
+export function getContentsList(rendition: Rendition): Contents[] {
   const raw = rendition.getContents() as unknown;
   return Array.isArray(raw)
     ? (raw as Contents[])
@@ -108,6 +109,9 @@ export function extractCurrentChapterText(
 ): string {
   const text = normalizeExtractedText(
     getContentsList(rendition)
+      .filter(
+        (content) => content.sectionIndex === rendition.location?.start.index,
+      )
       .map((content) => {
         const body = content.document?.body;
         return body?.innerText || body?.textContent || "";
@@ -136,34 +140,56 @@ function documentText(document: Document | undefined): string {
   return normalizeExtractedText(body.textContent ?? "");
 }
 
-export async function findFirstReadableHref(book: Book): Promise<string | undefined> {
-  const internals = book as unknown as BookInternals;
-  const sections = getSpineSections(book);
-  const loader = internals.load?.bind(book);
-  if (!loader || sections.length === 0) return undefined;
+export async function findFirstReadableHref(
+  book: Book,
+): Promise<string | undefined> {
+  const body = book.navigation.landmarks?.find(
+    (item) => item.type === "bodymatter",
+  );
+  if (body?.href && book.spine.get(body.href)?.linear) return body.href;
 
+  const sections = getSpineSections(book).filter(
+    (section) => section.linear !== false,
+  );
+  const loader = book.load.bind(book);
   let fallback: string | undefined;
-  let scanned = 0;
-  for (const section of sections) {
-    if (section.linear === false) continue;
-    const href = section.href ?? "";
-    const label = `${href} ${section.idref ?? ""} ${(section.properties ?? []).join(" ")}`;
-    const isCover = /cover|titlepage|title-page/i.test(label);
-    if (!fallback && !isCover) fallback = href;
-    scanned += 1;
-    if (scanned > 24 && !fallback) break;
+  // Limit probing on image-only books and leave all earlier sections reachable.
+  for (const section of sections.slice(0, 24)) {
+    const label = [
+      section.href,
+      section.idref,
+      ...(section.properties ?? []),
+    ].join(" ");
+    if (
+      /(?:^|[\s/_.-])(?:cover(?:page)?|title-?page|copyright|toc|nav)(?:[\s/_.-]|$)/i.test(
+        label,
+      )
+    )
+      continue;
     try {
       await section.load(loader);
-      const text = documentText(section.document);
-      section.unload();
-      if (!isCover && text.length >= 200) {
-        return href;
+      const doc = section.document;
+      if (!doc?.body) continue;
+      const text = documentText(doc);
+      if (!text) continue;
+      fallback ??= section.href;
+      const prose = Array.from(
+        doc.body.querySelectorAll("p, blockquote, pre"),
+      ).some((block) => (block.textContent?.trim().length ?? 0) >= 100);
+      if (
+        prose ||
+        (text.length >= 200 &&
+          !doc.body.querySelector("nav, table, [role=doc-toc]"))
+      ) {
+        return section.href;
       }
     } catch {
+      // A damaged front-matter file should not prevent opening the book.
+    } finally {
       section.unload();
     }
   }
-  return fallback ?? sections.find((section) => section.linear !== false)?.href;
+  return fallback ?? sections[0]?.href;
 }
 
 export async function searchBook(
@@ -198,12 +224,18 @@ export async function searchBook(
       } catch {
         // Ignore individual section search failures.
       }
-      const chapterTitle = chapterTitleForHref(
-        section.href ?? "",
-        toc,
-      );
+      const chapterTitle = chapterTitleForHref(section.href ?? "", toc);
       for (const match of matches) {
         if (!match.cfi || seen.has(match.cfi)) continue;
+        // Section.find also visits the document head, including reader styles.
+        const doc = section.document;
+        if (
+          !doc?.body ||
+          !doc.body.contains(
+            new EpubCFI(match.cfi).toRange(doc)?.startContainer,
+          )
+        )
+          continue;
         seen.add(match.cfi);
         results.push({
           cfi: match.cfi,
@@ -267,7 +299,13 @@ export async function extractBookTextUpTo(
 
 const THEME_PALETTES: Record<
   ReaderTheme,
-  { background: string; text: string; link: string; selection: string; selectionText: string }
+  {
+    background: string;
+    text: string;
+    link: string;
+    selection: string;
+    selectionText: string;
+  }
 > = {
   light: {
     background: "#ffffff",
@@ -292,7 +330,7 @@ const THEME_PALETTES: Record<
   },
 };
 
-export function buildReaderCss(preferences: ReaderPreferences): string {
+function buildReaderCss(preferences: ReaderPreferences): string {
   const palette = THEME_PALETTES[preferences.theme];
   const paragraphSpacing = `${preferences.paragraphSpacing}em`;
 
@@ -305,7 +343,6 @@ export function buildReaderCss(preferences: ReaderPreferences): string {
       font-family: ${preferences.fontFamily} !important;
       font-size: ${preferences.fontSize}px !important;
       line-height: ${preferences.lineHeight} !important;
-      padding: 0 !important;
       margin: 0 !important;
       max-width: none !important;
     }
@@ -333,11 +370,30 @@ export function buildReaderCss(preferences: ReaderPreferences): string {
   `;
 }
 
+// The first layout is also where epub.js translates a saved CFI into a
+// column offset. Apply typography before that measurement, even on reopen.
+export function prepareChapter(doc: Document, preferences: ReaderPreferences) {
+  if (!doc.head) return;
+  const style = doc.createElementNS("http://www.w3.org/1999/xhtml", "style");
+  style.id = "epubjs-inserted-css-graceread";
+  style.textContent = buildReaderCss(preferences);
+  doc.head.appendChild(style);
+}
+
 export function applyReaderPreferences(
   rendition: Rendition,
   preferences: ReaderPreferences,
 ): void {
-  const css = buildReaderCss(preferences);
-  rendition.themes.registerCss("graceread", css);
-  rendition.themes.select("graceread");
+  for (const content of getContentsList(rendition)) {
+    styleChapter(content, preferences);
+  }
+}
+
+export function styleChapter(
+  content: Contents,
+  preferences: ReaderPreferences,
+) {
+  content.addStylesheetCss(buildReaderCss(preferences), "graceread");
+  // WebKit does not report a change in column count as a document resize.
+  content.emit("expand");
 }

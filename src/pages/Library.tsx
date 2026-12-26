@@ -182,7 +182,7 @@ export default function Library({
                   <span>
                     {book.progress > 0
                       ? `${Math.round(book.progress)}% read`
-                      : "Not started"}
+                      : book.location ? "Opened" : "Not started"}
                   </span>
                   {book.lastOpenedAt && (
                     <span>Opened {formatDate(book.lastOpenedAt)}</span>
@@ -197,7 +197,7 @@ export default function Library({
                   className="button-primary"
                   onClick={() => onOpenBook(book.id)}
                 >
-                  {book.progress > 0 ? "Continue" : "Read"}
+                  {book.location || book.progress > 0 ? "Continue" : "Read"}
                 </button>
                 <button
                   type="button"

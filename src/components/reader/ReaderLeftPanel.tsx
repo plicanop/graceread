@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 
 import type { Annotation, SearchResult, TocEntry } from "../../types";
 
-type LeftPanel = "toc" | "search" | "annotations";
+export type LeftPanel = "toc" | "search" | "annotations";
 
 interface ReaderLeftPanelProps {
   panel: LeftPanel;
@@ -14,8 +14,8 @@ interface ReaderLeftPanelProps {
   onClose: () => void;
   onSelectToc: (index: number) => void;
   onSearch: (query: string) => Promise<SearchResult[]>;
-  onGotoCfi: (cfi: string) => void;
-  onUpdateAnnotation: (id: string, note: string) => void;
+  onGotoCfi: (cfi: string, id?: string) => void;
+  onUpdateAnnotation: (id: string, note: string) => boolean;
   onDeleteAnnotation: (id: string) => void;
   onExportAnnotations: () => void;
 }
@@ -69,9 +69,7 @@ export default function ReaderLeftPanel({
       setResults(found);
       setSearched(true);
     } catch (error) {
-      setSearchError(
-        error instanceof Error ? error.message : "Search failed.",
-      );
+      setSearchError(error instanceof Error ? error.message : "Search failed.");
       setResults([]);
     } finally {
       setSearching(false);
@@ -84,19 +82,20 @@ export default function ReaderLeftPanel({
   }
 
   function saveEditing(annotation: Annotation) {
-    onUpdateAnnotation(annotation.id, noteDraft);
+    if (!onUpdateAnnotation(annotation.id, noteDraft)) return;
     setEditingId(null);
     setNoteDraft("");
   }
 
   const title =
-    panel === "toc" ? "Contents" : panel === "search" ? "Search" : "Annotations";
+    panel === "toc"
+      ? "Contents"
+      : panel === "search"
+        ? "Search"
+        : "Annotations";
 
   return (
-    <aside
-      className="reader-panel left-panel"
-      aria-label={title}
-    >
+    <aside className="reader-panel left-panel" aria-label={title}>
       <div className="reader-panel-header">
         <span className="section-label">{title}</span>
         <button
@@ -112,9 +111,7 @@ export default function ReaderLeftPanel({
       {panel === "toc" && (
         <>
           {toc.length === 0 ? (
-            <p className="panel-empty">
-              This EPUB has no table of contents.
-            </p>
+            <p className="panel-empty">This EPUB has no table of contents.</p>
           ) : (
             <nav className="toc-list" aria-label="Table of contents">
               {toc.map((entry, index) => (
@@ -135,11 +132,19 @@ export default function ReaderLeftPanel({
 
       {panel === "search" && (
         <div className="panel-body">
-          <form className="panel-search-form" onSubmit={(event) => void runSearch(event)}>
+          <form
+            className="panel-search-form"
+            onSubmit={(event) => void runSearch(event)}
+          >
             <input
               type="search"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              disabled={searching}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setSearched(false);
+                setResults([]);
+              }}
               placeholder="Search in this book"
               aria-label="Search in this book"
               autoFocus
@@ -159,20 +164,18 @@ export default function ReaderLeftPanel({
             </p>
           )}
 
-          {searching && (
-            <p className="panel-empty">Searching all chapters…</p>
-          )}
+          {searching && <p className="panel-empty">Searching all chapters…</p>}
 
           {!searching && searched && results.length === 0 && !searchError && (
-            <p className="panel-empty">
-              No matches for “{query.trim()}”.
-            </p>
+            <p className="panel-empty">No matches for “{query.trim()}”.</p>
           )}
 
           {results.length > 0 && (
             <div className="search-results">
               <span className="panel-count">
-                {results.length} {results.length === 1 ? "result" : "results"}
+                {results.length}
+                {results.length === 80 ? "+" : ""}{" "}
+                {results.length === 1 ? "result" : "results"}
               </span>
               {results.map((result, index) => (
                 <button
@@ -245,6 +248,7 @@ export default function ReaderLeftPanel({
                           value={noteDraft}
                           onChange={(event) => setNoteDraft(event.target.value)}
                           rows={3}
+                          maxLength={4000}
                           placeholder="Write a note about this passage"
                           aria-label="Edit note"
                         />
@@ -274,11 +278,11 @@ export default function ReaderLeftPanel({
                       <button
                         type="button"
                         className="button-secondary button-small"
-                        onClick={() => onGotoCfi(annotation.cfi)}
+                        onClick={() => onGotoCfi(annotation.cfi, annotation.id)}
                       >
                         Go to
                       </button>
-                      {annotation.type !== "bookmark" && !editing && (
+                      {!editing && (
                         <button
                           type="button"
                           className="button-ghost button-small"

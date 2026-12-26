@@ -2,6 +2,17 @@ export type PageId = "library" | "reader" | "chat" | "settings";
 
 export type ChatRole = "user" | "assistant";
 
+export interface OllamaOptions {
+  temperature: number;
+  topP: number;
+  numCtx: number;
+  numPredict: number;
+}
+
+export interface OllamaSettings extends OllamaOptions {
+  model: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: ChatRole;

@@ -1,4 +1,6 @@
 
+mod annotations;
+
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
@@ -305,6 +307,7 @@ pub fn run() {
         .invoke_handler(
             tauri::generate_handler![
                 greet,
+                annotations::export_annotations,
                 list_ollama_models,
                 chat_with_ollama
             ]

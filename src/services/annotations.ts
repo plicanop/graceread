@@ -1,7 +1,4 @@
-import type {
-  Annotation,
-  AnnotationType,
-} from "../types";
+import type { Annotation, AnnotationType } from "../types";
 
 const KEY_PREFIX = "graceread:annotations:v1:";
 
@@ -44,11 +41,12 @@ export function loadAnnotations(bookId: string): Annotation[] {
 export function saveAnnotations(
   bookId: string,
   annotations: Annotation[],
-): void {
+): boolean {
   try {
     localStorage.setItem(storageKey(bookId), JSON.stringify(annotations));
+    return true;
   } catch {
-    // Annotations remain available in memory if storage is unavailable.
+    return false;
   }
 }
 
@@ -66,7 +64,7 @@ export function createAnnotation(
     bookId,
     type,
     cfi,
-    text: text.replace(/\s+/g, " ").trim().slice(0, 2000),
+    text: text.trim(),
     note: note.trim().slice(0, 4000),
     chapterTitle: chapterTitle || "Unknown chapter",
     createdAt: now,
@@ -74,19 +72,10 @@ export function createAnnotation(
   };
 }
 
-export function exportAnnotationsJson(
-  bookTitle: string,
+export function annotationExport(
+  book: string,
   author: string,
   annotations: Annotation[],
-): string {
-  return JSON.stringify(
-    {
-      book: bookTitle,
-      author,
-      exportedAt: new Date().toISOString(),
-      annotations,
-    },
-    null,
-    2,
-  );
+) {
+  return { book, author, exportedAt: new Date().toISOString(), annotations };
 }
