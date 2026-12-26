@@ -1,12 +1,10 @@
 import type {
   ConversationRecord,
-  OllamaSettings,
   ReaderPreferences,
   SarvamPreferences,
 } from "../types";
 
 const READER_PREFERENCES_KEY = "graceread:reader-preferences";
-const OLLAMA_SETTINGS_KEY = "graceread:ollama-settings";
 const SARVAM_PREFERENCES_KEY = "graceread:sarvam-preferences:v1";
 const CONVERSATIONS_KEY = "graceread:conversations";
 const LAST_BOOK_KEY = "graceread:last-book";
@@ -21,43 +19,6 @@ export const defaultReaderPreferences: ReaderPreferences = {
   theme: "light",
   mode: "paginated",
 };
-
-export const defaultOllamaSettings: OllamaSettings = {
-  model: "",
-  temperature: 0.7,
-  topP: 0.9,
-  numCtx: 4096,
-  numPredict: 120,
-};
-
-export function loadOllamaSettings(): OllamaSettings {
-  const defaults = defaultOllamaSettings;
-  try {
-    const raw = localStorage.getItem(OLLAMA_SETTINGS_KEY);
-    if (!raw) return { ...defaults };
-    const saved: Partial<OllamaSettings> = JSON.parse(raw);
-    return {
-      model: typeof saved.model === "string" ? saved.model : defaults.model,
-      temperature: isFiniteNumber(saved.temperature)
-        ? clamp(saved.temperature, 0, 2) : defaults.temperature,
-      topP: isFiniteNumber(saved.topP) ? clamp(saved.topP, 0, 1) : defaults.topP,
-      numCtx: isFiniteNumber(saved.numCtx)
-        ? Math.round(clamp(saved.numCtx, 512, 32768)) : defaults.numCtx,
-      numPredict: isFiniteNumber(saved.numPredict)
-        ? Math.round(clamp(saved.numPredict, 16, 4096)) : defaults.numPredict,
-    };
-  } catch {
-    return { ...defaults };
-  }
-}
-
-export function saveOllamaSettings(settings: OllamaSettings): void {
-  try {
-    localStorage.setItem(OLLAMA_SETTINGS_KEY, JSON.stringify(settings));
-  } catch {
-    // Keep the in-memory settings if storage is unavailable.
-  }
-}
 
 export const defaultSarvamPreferences: SarvamPreferences = {
   sttLanguage: "auto",

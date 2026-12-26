@@ -191,9 +191,66 @@ async function tools() {
   icon("Annotations").click();
   await sleep(500);
 }
-async function test(url) {
+async function checkSavedKey() {
+  // Start with a real entry containing an intentionally invalid marker.
+  // A saved key bypasses onboarding. Only explicit actions contact Sarvam.
+  await until(() => button("Chat"));
+  button("Chat").click();
+  await until(() => find("#chat-input")?.disabled === false);
+  if (find(".chat-context-bar input").checked)
+    throw new Error("Context must be opt-in");
+  const input = find("#chat-input");
+  const question = "Reply OK";
+  Object.getOwnPropertyDescriptor(
+    HTMLTextAreaElement.prototype,
+    "value",
+  ).set.call(input, question);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  await until(() => !button("Send").disabled);
+  button("Send").click();
+  await until(() =>
+    find('[role="alert"]')?.textContent.includes("Sarvam rejected"),
+  );
+  if (input.value !== question || find(".conversation-item"))
+    throw new Error(
+      "Rejected chat should preserve the draft and leave history alone",
+    );
+  button("Settings").click();
+  await until(() => button("Update key"));
+  button("Remove key").click();
+  await until(() => button("Cancel"));
+  button("Cancel").click();
+  await until(() => button("Test connection"));
+  button("Remove key").click();
+  await until(() => button("Cancel"));
+  button("Remove key").click();
+  await until(() => find(".connection-state")?.textContent === "No key saved");
+}
+
+async function test(url, savedKey) {
   if (!window.__TAURI_INTERNALS__)
     throw new Error("Expected a Tauri desktop window");
+  if (savedKey) {
+    await checkSavedKey();
+  } else {
+    await until(
+      () => button("Read offline") && button("Connect")?.disabled === false,
+    );
+    if (find("input[type=password]") || !button("Connect"))
+      throw new Error("Expected secure onboarding outside the WebView");
+    button("Read offline").click();
+  }
+  await until(() => button("Chat"));
+  button("Chat").click();
+  await until(() => button("Connect Sarvam AI"));
+  if (!find("#chat-input")?.disabled || !button("Send")?.disabled)
+    throw new Error("Chat must be disabled without a saved key");
+  button("Connect Sarvam AI").click();
+  await until(
+    () =>
+      button("Connect") &&
+      find(".connection-state")?.textContent === "No key saved",
+  );
   await until(() => button("Library"));
   button("Library").click();
   await until(() => find("input[type=file]"));
@@ -306,8 +363,8 @@ async function test(url) {
   return `PASS: ${turns} turns, ${chapters.size} chapters, ${progress()}`;
 }
 
-export async function checkReader(url) {
-  const body = await test(url).catch(
+export async function checkReader(url, savedKey) {
+  const body = await test(url, savedKey).catch(
     (error) =>
       `FAIL: ${error.message} (${chapter()}, ${progress()}, ${find(".reader-toast")?.textContent}) ${error.stack}`,
   );

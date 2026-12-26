@@ -1,7 +1,8 @@
 // Linux desktop regression test. Use the text-only Project Gutenberg EPUB of
 // Alice's Adventures in Wonderland (#11). Run from the repository root:
 // node tests/reader-desktop.mjs /path/to/pg11.epub
-import { spawn } from "node:child_process";
+// Optional --saved-key exercises a rejected key against live Sarvam using secret-tool.
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import {
   mkdtempSync,
@@ -24,6 +25,17 @@ writeFileSync(
   `XDG_DOWNLOAD_DIR="${profile}"\n`,
 );
 const root = mkdtempSync("reader-test-");
+// The OS keyring is shared across XDG profiles. Use a fresh service for every run.
+const identifier = "com.graceread." + root;
+const savedKey = process.argv.includes("--saved-key");
+const attributes = [
+  "service",
+  identifier,
+  "target",
+  "default",
+  "username",
+  "sarvam",
+];
 const server = createServer((req, res) => {
   if (req.headers.origin !== "http://localhost:1420") {
     res.writeHead(403).end();
@@ -86,16 +98,28 @@ process.once("SIGINT", () => finish(130));
 process.once("SIGTERM", () => finish(143));
 
 try {
+  if (savedKey) {
+    const result = spawnSync(
+      "secret-tool",
+      ["store", "--label=GraceRead connection test", ...attributes],
+      {
+        input: "invalid-" + root,
+      },
+    );
+    if (result.status !== 0)
+      throw new Error("Could not create the isolated keyring entry");
+  }
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const url = `http://127.0.0.1:${server.address().port}/${root}`;
   const page = readFileSync("index.html", "utf8").replace(
     "</body>",
     `<script type="module">import { checkReader } from "/tests/reader-flow.js";
-      checkReader("${url}")</script></body>`,
+      checkReader("${url}", ${savedKey})</script></body>`,
   );
   writeFileSync(join(root, "index.html"), page);
   const config = {
+    identifier,
     app: {
       windows: [
         { label: "main", url: root + "/index.html", width: 1240, height: 820 },
@@ -120,6 +144,7 @@ try {
   await once(child, "exit");
 } finally {
   finish(1);
+  if (savedKey) spawnSync("secret-tool", ["clear", ...attributes]);
   // Both paths are unique temporary directories created by this test.
   rmSync(root, { recursive: true, force: true });
   rmSync(profile, { recursive: true, force: true });

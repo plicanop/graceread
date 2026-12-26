@@ -11,25 +11,23 @@ import {
   listBooks,
   updateBookProgress,
 } from "./services/library";
-import {
-  formatOllamaError,
-  listOllamaModels,
-} from "./services/ollama";
+import { Setup } from "./components/SarvamConnection";
+import { useSarvamConnection } from "./hooks/useSarvamConnection";
 import {
   loadConversations,
   loadLastBookId,
-  loadOllamaSettings,
+  loadSarvamPreferences,
   loadReaderPreferences,
   saveConversations,
   saveLastBookId,
-  saveOllamaSettings,
+  saveSarvamPreferences,
   saveReaderPreferences,
 } from "./services/storage";
 import type {
   BookMeta,
   BookProgress,
   ConversationRecord,
-  OllamaSettings,
+  SarvamPreferences,
   PageId,
   ReaderPreferences,
   ReadingContext,
@@ -55,16 +53,15 @@ export default function App() {
   const [readingContext, setReadingContext] = useState<ReadingContext | null>(
     null,
   );
-  const [ollamaSettings, setOllamaSettings] =
-    useState<OllamaSettings>(loadOllamaSettings);
-  const [models, setModels] = useState<string[]>([]);
-  const [modelsLoading, setModelsLoading] = useState(true);
-  const [modelsError, setModelsError] = useState("");
+  const connection = useSarvamConnection();
+  const [settings, setSettings] = useState<SarvamPreferences>(
+    loadSarvamPreferences,
+  );
   const [conversations, setConversations] =
     useState<ConversationRecord[]>(loadConversations);
   const [activeConversationId, setActiveConversationId] = useState<
     string | null
-  >(() => loadConversations()[0]?.id ?? null);
+  >(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,41 +105,12 @@ export default function App() {
   }, [readerPreferences]);
 
   useEffect(() => {
-    saveOllamaSettings(ollamaSettings);
-  }, [ollamaSettings]);
+    saveSarvamPreferences(settings);
+  }, [settings]);
 
   useEffect(() => {
     saveConversations(conversations);
   }, [conversations]);
-
-  const refreshModels = useCallback(async () => {
-    setModelsLoading(true);
-    setModelsError("");
-
-    try {
-      const installed = await listOllamaModels();
-      setModels(installed);
-      setOllamaSettings((current) => {
-        if (installed.length === 0) {
-          return current.model ? { ...current, model: "" } : current;
-        }
-        if (!current.model || !installed.includes(current.model)) {
-          return { ...current, model: installed[0] };
-        }
-        return current;
-      });
-    } catch (error) {
-      console.error("Could not list Ollama models:", error);
-      setModels([]);
-      setModelsError(formatOllamaError(error));
-    } finally {
-      setModelsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void refreshModels();
-  }, [refreshModels]);
 
   const activeBook = useMemo(
     () => books.find((book) => book.id === activeBookId) ?? null,
@@ -211,17 +179,13 @@ export default function App() {
   const handleSaveConversation = useCallback(
     (conversation: ConversationRecord) => {
       setConversations((current) => {
-        const exists = current.some(
-          (item) => item.id === conversation.id,
-        );
+        const exists = current.some((item) => item.id === conversation.id);
         const next = exists
           ? current.map((item) =>
               item.id === conversation.id ? conversation : item,
             )
           : [conversation, ...current];
-        return next
-          .sort((a, b) => b.updatedAt - a.updatedAt)
-          .slice(0, 30);
+        return next.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 30);
       });
       setActiveConversationId(conversation.id);
     },
@@ -236,6 +200,8 @@ export default function App() {
       current === conversationId ? null : current,
     );
   }, []);
+
+  if (connection.setup) return <Setup connection={connection} />;
 
   return (
     <div className="app-shell">
@@ -277,23 +243,17 @@ export default function App() {
             onSelectConversation={setActiveConversationId}
             onSaveConversation={handleSaveConversation}
             onDeleteConversation={handleDeleteConversation}
-            settings={ollamaSettings}
-            onSettingsChange={setOllamaSettings}
-            models={models}
-            modelsLoading={modelsLoading}
-            modelsError={modelsError}
-            onRefreshModels={() => void refreshModels()}
+            settings={settings}
+            connected={connection.saved}
+            onOpenSettings={() => setActivePage("settings")}
           />
         )}
 
         {activePage === "settings" && (
           <Settings
-            settings={ollamaSettings}
-            onSettingsChange={setOllamaSettings}
-            models={models}
-            modelsLoading={modelsLoading}
-            modelsError={modelsError}
-            onRefreshModels={() => void refreshModels()}
+            connection={connection}
+            settings={settings}
+            onSettingsChange={setSettings}
           />
         )}
       </main>

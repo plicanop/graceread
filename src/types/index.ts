@@ -2,17 +2,6 @@ export type PageId = "library" | "reader" | "chat" | "settings";
 
 export type ChatRole = "user" | "assistant";
 
-export interface OllamaOptions {
-  temperature: number;
-  topP: number;
-  numCtx: number;
-  numPredict: number;
-}
-
-export interface OllamaSettings extends OllamaOptions {
-  model: string;
-}
-
 export interface ChatMessage {
   id: string;
   role: ChatRole;
@@ -123,19 +112,9 @@ export interface SarvamPreferences {
   chatTemperature: number;
 }
 
-export interface SarvamStatus {
-  connected: boolean;
-  storageError?: string;
-}
-
-export interface SarvamChatMessage {
-  role: "system" | "user" | "assistant";
-  content: string;
-}
-
 export interface SarvamReadingContextPayload {
   bookTitle: string;
   chapterTitle: string;
   chapterText: string;
-  selectedText?: string;
+  selectedText: string;
 }
