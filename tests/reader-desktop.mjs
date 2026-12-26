@@ -19,7 +19,8 @@ if (process.platform !== "linux" || !process.argv[2]) {
   throw new Error("On Linux, supply the path to the Gutenberg #11 EPUB.");
 }
 // --companion uses live Sarvam credits for the supplied public-domain test book.
-const companion = process.argv.includes("--companion");
+const scan = process.argv.includes("--scan");
+const companion = scan || process.argv.includes("--companion");
 if (companion && process.argv.includes("--saved-key"))
   throw Error("Run connection tests separately.");
 const epub = readFileSync(process.argv[2]);
@@ -120,7 +121,7 @@ try {
   const page = readFileSync("index.html", "utf8").replace(
     "</body>",
     `<script type="module">import { checkReader } from "/tests/${companion ? "companion" : "reader"}-flow.js";
-      checkReader("${url}", ${savedKey})</script></body>`,
+      checkReader("${url}", ${savedKey}, ${scan})</script></body>`,
   );
   writeFileSync(join(root, "index.html"), page);
   const config = {
