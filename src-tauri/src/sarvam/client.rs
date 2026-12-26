@@ -1,7 +1,7 @@
 use reqwest::{Client, StatusCode, header::HeaderValue, redirect::Policy};
 use std::time::Duration;
 
-fn subscription(key: &str) -> Result<HeaderValue, &'static str> {
+pub(super) fn subscription(key: &str) -> Result<HeaderValue, &'static str> {
     if key.is_empty() || !key.bytes().all(|b| b.is_ascii_graphic()) {
         return Err("Enter a Sarvam API subscription key without spaces.");
     }
@@ -48,7 +48,7 @@ pub async fn post(
     ))
 }
 
-fn message(status: StatusCode, code: Option<&str>) -> &'static str {
+pub(super) fn message(status: StatusCode, code: Option<&str>) -> &'static str {
     match status {
         StatusCode::UNAUTHORIZED => "Sarvam rejected the key. Check your subscription key.",
         StatusCode::FORBIDDEN if code == Some("invalid_api_key_error") => {

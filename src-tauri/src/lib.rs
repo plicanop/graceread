@@ -1,6 +1,8 @@
 mod annotations;
 mod sarvam;
 
+use sarvam::voice;
+
 #[tauri::command]
 fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
@@ -9,6 +11,11 @@ fn greet(name: &str) -> String {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(voice::Session::default())
+        .on_page_load(|window, _| {
+            use tauri::Manager;
+            window.state::<voice::Session>().cancel();
+        })
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             greet,
@@ -18,6 +25,8 @@ pub fn run() {
             sarvam::sarvam_test,
             sarvam::sarvam_disconnect,
             sarvam::sarvam_chat,
+            voice::start_voice,
+            voice::control_voice,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

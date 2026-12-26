@@ -2,6 +2,7 @@ mod chat;
 mod client;
 mod credentials;
 mod prompt;
+pub mod voice;
 
 use tauri::{AppHandle, WebviewWindow};
 use tokio::sync::Mutex;
@@ -13,7 +14,7 @@ const BUSY: &str = "A connection change is in progress. Try again shortly.";
 async fn saved_key(app: &AppHandle) -> Result<credentials::Secret, &'static str> {
     credentials::load(app.config().identifier.clone())
         .await?
-        .ok_or("Connect Sarvam AI in Settings before sending a message.")
+        .ok_or("Connect Sarvam AI in Settings first.")
 }
 
 #[tauri::command]
