@@ -105,6 +105,25 @@ async function test(send) {
   find("#auto-speak").click();
   button("Chat").click();
   await until(() => button("Read aloud"));
+  const replies = () => document.querySelectorAll(".chat-markdown").length;
+  const before = replies();
+  button("Start voice").click();
+  const phase = () => find(".voice-turn strong")?.textContent;
+  await until(() => phase() === "Listening");
+  await send("sample");
+  await until(() =>
+    find(".voice-turn p")?.textContent.toLowerCase().includes("book"),
+  );
+  await until(() => phase() === "Speaking");
+  if (replies() !== before + 1)
+    throw Error("Voice reply missing or duplicated");
+  await checkOutput("speech", "voice response");
+  button("Interrupt and speak").click();
+  await until(() => phase() === "Listening");
+  await checkOutput("quiet", "interruption");
+  button("End voice").click();
+  await until(() => button("Start voice"));
+  if (replies() !== before + 1) throw Error("Stale response");
 }
 
 export async function checkVoice(url) {

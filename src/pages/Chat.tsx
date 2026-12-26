@@ -1,3 +1,4 @@
+import { useVoiceConversation } from "../hooks/useVoiceConversation";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import ReactMarkdown from "react-markdown";
@@ -65,6 +66,13 @@ export default function Chat({
   const [error, setError] = useState("");
   const [useBookContext, setUseBookContext] = useState(false);
   const speech = useSpeech(settings, setInput, setError);
+  const voice = useVoiceConversation(
+    settings,
+    useBookContext ? readingContext : null,
+    onSaveConversation,
+    setError,
+  );
+  const talking = !!voice.turn;
   const autoRead = useRef<string | null>(null);
   const { dictated } = speech;
   const messagesRef = useRef<HTMLDivElement>(null);
@@ -104,7 +112,7 @@ export default function Chat({
     event.preventDefault();
 
     const text = input.trim();
-    if (!text || isSending || !connected || speech.mic) return;
+    if (!text || isSending || !connected || speech.mic || talking) return;
     speech.stop();
 
     const context = useBookContext ? readingContext : null;
@@ -179,7 +187,7 @@ export default function Chat({
           <button
             type="button"
             className="button-secondary button-small"
-            disabled={isSending || !!speech.mic}
+            disabled={isSending || !!speech.mic || talking}
             onClick={startNewConversation}
           >
             New chat
@@ -198,7 +206,7 @@ export default function Chat({
                 <button
                   type="button"
                   className="conversation-open"
-                  disabled={isSending || !!speech.mic}
+                  disabled={isSending || !!speech.mic || talking}
                   onClick={() => {
                     speech.stop();
                     onSelectConversation(conversation.id);
@@ -219,7 +227,7 @@ export default function Chat({
                 <button
                   type="button"
                   className="conversation-delete"
-                  disabled={isSending || !!speech.mic}
+                  disabled={isSending || !!speech.mic || talking}
                   aria-label={`Delete conversation ${conversation.title}`}
                   title="Delete conversation"
                   onClick={() => {
@@ -245,13 +253,33 @@ export default function Chat({
             </span>
           </div>
 
-          <button
-            className="button-secondary button-small"
-            onClick={onOpenSettings}
-            disabled={isSending || !!speech.mic}
-          >
-            {connected ? "Settings" : "Connect Sarvam AI"}
-          </button>
+          <div className="inline-control-group">
+            <button
+              className={
+                talking
+                  ? "button-primary button-small"
+                  : "button-secondary button-small"
+              }
+              title="Voice mode sends each spoken turn automatically and reads replies aloud."
+              disabled={!connected || isSending || !!speech.mic}
+              onClick={() => {
+                if (talking) voice.stop();
+                else {
+                  speech.stop();
+                  voice.start(activeConversation);
+                }
+              }}
+            >
+              {talking ? "End voice" : "Start voice"}
+            </button>
+            <button
+              className="button-secondary button-small"
+              onClick={onOpenSettings}
+              disabled={isSending || !!speech.mic || talking}
+            >
+              {connected ? "Settings" : "Connect Sarvam AI"}
+            </button>
+          </div>
         </header>
 
         <div className="chat-messages" ref={messagesRef}>
@@ -276,7 +304,7 @@ export default function Chat({
                     {message.role === "assistant" && (
                       <ReadAloud
                         speech={speech}
-                        disabled={!connected || isSending}
+                        disabled={!connected || isSending || talking}
                         messageId={message.id}
                         getText={() => renderedText(message.id)}
                       />
@@ -329,7 +357,7 @@ export default function Chat({
             <input
               type="checkbox"
               checked={useBookContext}
-              disabled={!connected || !readingContext || isSending}
+              disabled={!connected || !readingContext || isSending || talking}
               onChange={(event) => setUseBookContext(event.target.checked)}
             />
             Share reading context
@@ -346,47 +374,72 @@ export default function Chat({
           </span>
         </div>
 
-        <DictationStatus mic={speech.mic} />
-        <form
-          className="chat-form"
-          onSubmit={(event) => void handleSubmit(event)}
-        >
-          <label className="sr-only" htmlFor="chat-input">
-            Message Grace
-          </label>
-          <textarea
-            id="chat-input"
-            className="chat-input"
-            value={input}
-            onChange={(event) => {
-              setInput(event.target.value);
-              if (!event.target.value && !speech.mic) dictated.current = false;
-            }}
-            onKeyDown={(event) => {
-              if (
-                event.key === "Enter" &&
-                !event.shiftKey &&
-                !dictated.current &&
-                !speech.mic &&
-                !event.nativeEvent.isComposing
-              ) {
-                event.preventDefault();
-                event.currentTarget.form?.requestSubmit();
-              }
-            }}
-            placeholder="Ask about the book or your reading…"
-            rows={2}
-            disabled={isSending || !connected}
-          />
-          <Microphone speech={speech} disabled={!connected || isSending} />
-          <button
-            type="submit"
-            className="button-primary"
-            disabled={isSending || !input.trim() || !connected || !!speech.mic}
-          >
-            {isSending ? "Sending…" : "Send"}
-          </button>
-        </form>
+        {voice.turn ? (
+          <div className="voice-turn">
+            <div>
+              <strong role="status">{voice.turn.phase}</strong>
+              <p>
+                {voice.turn.words ||
+                  (voice.turn.phase === "Listening"
+                    ? "Speak naturally. Each turn sends after a pause."
+                    : "Voice conversation is active.")}
+              </p>
+            </div>
+            {voice.turn.phase !== "Listening" &&
+              voice.turn.phase !== "Connecting" && (
+                <button className="button-secondary" onClick={voice.interrupt}>
+                  Interrupt and speak
+                </button>
+              )}
+          </div>
+        ) : (
+          <>
+            <DictationStatus mic={speech.mic} />
+            <form
+              className="chat-form"
+              onSubmit={(event) => void handleSubmit(event)}
+            >
+              <label className="sr-only" htmlFor="chat-input">
+                Message Grace
+              </label>
+              <textarea
+                id="chat-input"
+                className="chat-input"
+                value={input}
+                onChange={(event) => {
+                  setInput(event.target.value);
+                  if (!event.target.value && !speech.mic)
+                    dictated.current = false;
+                }}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Enter" &&
+                    !event.shiftKey &&
+                    !dictated.current &&
+                    !speech.mic &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault();
+                    event.currentTarget.form?.requestSubmit();
+                  }
+                }}
+                placeholder="Ask about the book or your reading…"
+                rows={2}
+                disabled={isSending || !connected}
+              />
+              <Microphone speech={speech} disabled={!connected || isSending} />
+              <button
+                type="submit"
+                className="button-primary"
+                disabled={
+                  isSending || !input.trim() || !connected || !!speech.mic
+                }
+              >
+                {isSending ? "Sending…" : "Send"}
+              </button>
+            </form>
+          </>
+        )}
       </section>
     </div>
   );

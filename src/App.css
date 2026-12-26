@@ -1314,3 +1314,24 @@
     max-width: 190px;
   }
 }
+
+.voice-turn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 16px 20px;
+  background: var(--surface-subtle);
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.voice-turn strong::before {
+  content: "";
+  display: inline-block;
+  margin-right: 7px;
+  width: 7px;
+  height: 7px;
+  background: #527257;
+  border-radius: 50%;
+}
+.voice-turn p {margin: 5px 0 0; line-height: 1.5; color: var(--text-soft)}
