@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "motion-design": {
+      "source": "LottieFiles/motion-design-skill",
+      "sourceType": "github",
+      "skillPath": "skills/motion-design/SKILL.md",
+      "computedHash": "6dd150df5c1e67eb78134cd8de747401d74ece8cd1c048cff2d736c74d910ae5"
+    }
+  }
+}
