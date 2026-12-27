@@ -1,0 +1,248 @@
+use super::*;
+use rusqlite::Connection;
+use std::{fmt::Write, fs};
+
+// A real, self-contained two-page PDF. Page two contains only an inline image.
+fn pdf() -> Vec<u8> {
+    let mut pdf = String::from("%PDF-1.4\n");
+    let mut offsets = Vec::new();
+    let stream = |s: &str| format!("<< /Length {} >>\nstream\n{}\nendstream", s.len(), s);
+    for object in [
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] /MediaBox [0 0 400 500] >>".to_string(),
+        "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F 5 0 R >> >> /Contents 6 0 R >>"
+            .to_string(),
+        "<< /Type /Page /Parent 2 0 R /Resources << >> /Contents 7 0 R >>".to_string(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+        stream("BT /F 15 Tf 25 450 Td (How a signal travels & returns.) Tj ET"),
+        stream(
+            "q 200 0 0 200 60 60 cm BI /W 2 /H 2 /BPC 8 /CS /DeviceGray /F /ASCIIHexDecode ID 00ffff00> EI Q",
+        ),
+        "<< /Title (Signals & Noise) >>".to_string(),
+    ] {
+        offsets.push(pdf.len());
+        writeln!(pdf, "{} 0 obj\n{object}\nendobj", offsets.len()).unwrap();
+    }
+    let start = pdf.len();
+    pdf.push_str("xref\n0 9\n0000000000 65535 f \n");
+    for n in offsets {
+        writeln!(pdf, "{n:010} 00000 n ").unwrap();
+    }
+    writeln!(
+        pdf,
+        "trailer\n<< /Size 9 /Root 1 0 R /Info 8 0 R >>\nstartxref\n{start}\n%%EOF"
+    )
+    .unwrap();
+    pdf.into_bytes()
+}
+
+#[test]
+fn source_search_annotations_and_position_survive_restart_and_duplicate_import() {
+    tauri::async_runtime::block_on(async {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().to_owned();
+        let doc = import(path.clone(), "signals.pdf".into(), pdf())
+            .await
+            .unwrap();
+        assert_eq!(doc.id, identity(&pdf()));
+        assert_eq!(doc.title, "Signals & Noise");
+        assert_eq!(doc.page_count, 2);
+        let id = &doc.id;
+        let db = Store::open(&path).unwrap();
+        let source = db.source(id, 2).unwrap();
+        assert_eq!(fs::read(&source).unwrap(), pdf());
+        assert!(pdf::render(&source, 2).await.unwrap().len() > 100);
+        let page = db.page(id, 1).unwrap();
+        assert!(!page.sparse);
+        assert_eq!(page.text(), "How a signal travels & returns.");
+        assert!(
+            page.words
+                .iter()
+                .all(|word| word.rect.iter().all(|v| (0.0..=1.).contains(v)))
+        );
+        let search = db.search(id, " SiGNAL   TRAVELs ").unwrap();
+        assert_eq!(search.hits.len(), 1);
+        let selected = search.hits[0].anchor;
+        assert_eq!(selected.range, Some([2, 4]));
+        db.save_note(id, None, selected, "First pass").unwrap();
+        db.position(id, 2, 0.75).unwrap();
+        let scan = db.page(id, 2).unwrap();
+        assert!(scan.words.is_empty() && scan.sparse && scan.transcription.is_none());
+        assert!(db.search(id, "checkerboard").unwrap().hits.is_empty());
+        drop(db);
+        let copy = import(path.clone(), "renamed.pdf".into(), pdf())
+            .await
+            .unwrap();
+        assert_eq!((copy.page, copy.offset), (2, 0.75));
+        let db = Store::open(&path).unwrap();
+        assert_eq!(db.list().unwrap().len(), 1);
+        let note = db.notes(id).unwrap().pop().unwrap();
+        assert_eq!(note.quote, "signal travels");
+        assert_eq!(note.body, "First pass");
+        assert_eq!(
+            note.anchor.quote(&db.page(id, 1).unwrap()).unwrap(),
+            note.quote
+        );
+        db.save_note(id, Some(note.id), selected, "Updated")
+            .unwrap();
+        assert_eq!(db.notes(id).unwrap()[0].body, "Updated");
+        db.delete_note(id, note.id).unwrap();
+        assert!(db.notes(id).unwrap().is_empty());
+        db.transcribe(id, 2, "A small checkerboard.").unwrap();
+        assert!(db.transcribe(id, 2, "replacement").is_err());
+        assert_eq!(
+            db.search(id, "checkerboard").unwrap().hits[0].anchor.range,
+            None
+        );
+        assert!(db.page(id, 2).unwrap().words.is_empty());
+        assert_eq!(fs::read(source).unwrap(), pdf());
+    });
+}
+
+#[test]
+fn rejects_corrupt_input_and_out_of_bounds_writes_without_losing_data() {
+    tauri::async_runtime::block_on(async {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().to_owned();
+        let doc = import(path.clone(), "book.pdf".into(), pdf())
+            .await
+            .unwrap();
+        let db = Store::open(&path).unwrap();
+        let id = &doc.id;
+        db.save_note(
+            id,
+            None,
+            Anchor {
+                page: 2,
+                range: None,
+            },
+            "Image note",
+        )
+        .unwrap();
+        for invalid in [b"not a PDF".as_slice(), b"%PDF-1.4\ntruncated"] {
+            assert!(
+                import(path.clone(), "broken.pdf".into(), invalid.to_vec())
+                    .await
+                    .is_err()
+            );
+        }
+        assert!(db.source("../other", 1).is_err());
+        assert!(db.source(id, 0).is_err());
+        assert!(db.position(id, 3, 0.).is_err());
+        assert!(db.position(id, 1, f64::NAN).is_err());
+        assert!(
+            db.save_note(
+                id,
+                None,
+                Anchor {
+                    page: 1,
+                    range: Some([1, 500])
+                },
+                "Bad"
+            )
+            .is_err()
+        );
+        assert!(
+            db.save_note(
+                id,
+                None,
+                Anchor {
+                    page: 2,
+                    range: None
+                },
+                " "
+            )
+            .is_err()
+        );
+        assert!(db.delete_note("wrong", 1).is_err());
+        assert_eq!(db.notes(id).unwrap()[0].body, "Image note");
+        assert_eq!(db.list().unwrap().len(), 1);
+        assert_eq!(fs::read_dir(path.join("sources")).unwrap().count(), 1);
+    });
+}
+
+#[test]
+fn versioned_store_refuses_downgrade() {
+    let temp = tempfile::tempdir().unwrap();
+    Store::open(temp.path()).unwrap();
+    let db = Connection::open(temp.path().join("library.sqlite3")).unwrap();
+    let version = || {
+        db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
+            .unwrap()
+    };
+    assert_eq!(version(), 1);
+    db.pragma_update(None, "user_version", 2).unwrap();
+    assert!(Store::open(temp.path()).is_err());
+    assert_eq!(version(), 2);
+}
+
+#[test]
+fn search_preserves_word_offsets_across_unicode_case_changes_and_caps_results() {
+    let mut results = Matches::default();
+    results.collect(1, "İstanbul Αθήνα data data", "data", true);
+    assert_eq!(results.hits[0].anchor.range, Some([2, 3]));
+    assert_eq!(results.hits[1].anchor.range, Some([3, 4]));
+    results.collect(2, &"x ".repeat(300), "x", true);
+    assert_eq!(results.hits.len(), 250);
+    assert!(results.truncated);
+}
+
+#[test]
+fn page_numbers_do_not_restart_at_a_parser_batch_boundary() {
+    tauri::async_runtime::block_on(async {
+        let temp = tempfile::tempdir().unwrap();
+        let part = temp.path().join("part.pdf");
+        let whole = temp.path().join("whole.pdf");
+        fs::write(&part, pdf()).unwrap();
+        let status = std::process::Command::new("/usr/bin/pdfunite")
+            .args([&part; 17])
+            .arg(&whole)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let doc = import(
+            temp.path().into(),
+            "whole.pdf".into(),
+            fs::read(whole).unwrap(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(doc.page_count, 34);
+        let db = Store::open(temp.path()).unwrap();
+        let matches = db.search(&doc.id, "travels").unwrap();
+        assert_eq!(matches.hits.len(), 17);
+        let last = matches.hits[16].anchor;
+        assert_eq!(last.page, 33);
+        assert_eq!(
+            last.quote(&db.page(&doc.id, 33).unwrap()).unwrap(),
+            "travels"
+        );
+        assert!(db.page(&doc.id, 34).unwrap().sparse);
+    });
+}
+
+#[test]
+fn conflicting_source_rolls_back_the_entire_import() {
+    tauri::async_runtime::block_on(async {
+        let temp = tempfile::tempdir().unwrap();
+        let db = Store::open(temp.path()).unwrap();
+        let target = temp
+            .path()
+            .join("sources")
+            .join(format!("{}.pdf", identity(&pdf())));
+        fs::write(&target, b"unexpected data").unwrap();
+        assert!(
+            import(temp.path().into(), "book.pdf".into(), pdf())
+                .await
+                .is_err()
+        );
+        assert_eq!(fs::read(&target).unwrap(), b"unexpected data");
+        assert!(db.list().unwrap().is_empty());
+        // Simulate a process that published the original bytes but did not commit.
+        fs::write(&target, pdf()).unwrap();
+        import(temp.path().into(), "book.pdf".into(), pdf())
+            .await
+            .unwrap();
+        assert_eq!(db.list().unwrap().len(), 1);
+    });
+}

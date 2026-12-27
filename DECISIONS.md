@@ -92,6 +92,19 @@ Keep the five papers and one essay as repeatable quality benchmarks. Require uns
 
 Check quietly on startup and manually in Settings for self-updatable bundles only. Show version and notes in a restrained glass notification. Obtain explicit consent before download, installation and restart. Respect active reading and thinking. Test rejection of invalid artifacts and upgrade continuity with populated V1 stores. Package-managed builds stay silent.
 
+## Implementation decisions
+
+### D-017 — Preserve the original PDF and index its page coordinates
+
+**2026-12-28 · Implemented in T01.** This applies D-002 through D-005 and supersedes no product decision. The Rust [PDF adapter](src-tauri/src/library/pdf.rs) runs the installed [Poppler utilities](https://poppler.freedesktop.org/) as separate processes. On Arch, install [poppler](https://archlinux.org/packages/extra/x86_64/poppler/) for `pdfinfo`, `pdftotext` and `pdftoppm`. Using the same parser and crop box keeps word coordinates and page artwork together. The reader gets structured data and PNGs. Document scripts and generated HTML never run in the webview.
+
+The Arch package supplies maintained GPL tools independently of the application. This avoids distributing another rendering engine or linking Poppler into Rust. It adds a host dependency and process startup per render. Verify this dependency on a clean machine before distribution. Revisit redistribution and licence obligations if bundling the executables. PDF.js would move parsing into JavaScript and PDFium would require distributing or locating a native library.
+
+- The source ID is the lowercase SHA-256 digest of the original bytes. The [store](src-tauri/src/library/store.rs) stages a private file, commits the immutable copy under `v1/sources/<id>.pdf` and transactionally records the index in `v1/library.sqlite3` under Tauri's local app data directory. Identical bytes retain their original notes, index and position, including under a different filename. Changed bytes identify a new source.
+- [SQLite schema 1](src-tauri/src/library/schema.sql) uses `PRAGMA user_version` and refuses newer schemas. [Document IR 1](src-tauri/src/library/ir.rs) stores a baseline per one-based source page. A word has text and a rectangle expressed as fractions of the visible page from its top left. The page text joins those words with single spaces. A location consists of a source ID, page and optional zero-based, half-open word range. Rust validates the range and derives the quoted text. Reading position stores page and fractional vertical scroll separately.
+- A sparse page can receive an explicitly requested transcription. Its text and page-level hits remain separate from the source words. Future enrichment must retain the original range boundaries or migrate anchors explicitly.
+- [rusqlite](https://docs.rs/rusqlite/) (MIT) bundles SQLite to keep version support consistent. [roxmltree](https://docs.rs/roxmltree/) parses bounded batches of Poppler XML. [sha2](https://docs.rs/sha2/) identifies sources and [tempfile](https://docs.rs/tempfile/) stages imports in the destination directory. These last three crates offer MIT or Apache-2.0 licensing.
+
 ## Candidate integrations
 
 The product obligations above are accepted. The following assignments are **proposed experiments**. The [Sarvam catalogue](https://docs.sarvam.ai/api/getting-started/models) and [Document AI results contract](https://docs.sarvam.ai/doc-ai/parse/response-format) inform the shortlist. Check support and workspace access again at evaluation time.

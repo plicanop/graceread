@@ -1,0 +1,285 @@
+use super::{Error, Result, ir::*, pdf::Import};
+use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+use tempfile::NamedTempFile;
+
+const MISSING: Error = Error("This document or page is unavailable. Reopen it from the desk.");
+const BAD_INDEX: Error =
+    Error("The saved document index could not be read. Your original PDF is unchanged.");
+const BAD_NOTE: Error = Error("Select a passage or enter a note of up to 8,000 characters.");
+
+pub struct Store {
+    db: Connection,
+    sources: PathBuf,
+}
+
+fn document(row: &Row<'_>) -> rusqlite::Result<Document> {
+    Ok(Document {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        page_count: row.get(2)?,
+        page: row.get(3)?,
+        offset: row.get(4)?,
+    })
+}
+
+impl Store {
+    pub fn open(root: &Path) -> Result<Self> {
+        let sources = root.join("sources");
+        let mut directories = fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            directories.mode(0o700);
+        }
+        directories.recursive(true).create(&sources)?;
+        let mut db = Connection::open(root.join("library.sqlite3"))?;
+        db.pragma_update(None, "foreign_keys", true)?;
+        let version =
+            |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0));
+        if version(&db)? == 0 {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            if version(&tx)? == 0 {
+                tx.execute_batch(include_str!("schema.sql"))?;
+            }
+            tx.commit()?;
+        }
+        if version(&db)? != 1 {
+            return Err(Error(
+                "This library needs a newer GraceRead. Update the app to open it.",
+            ));
+        }
+        Ok(Self { db, sources })
+    }
+
+    fn path(&self, id: &str) -> Result<PathBuf> {
+        if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(MISSING);
+        }
+        Ok(self.sources.join(format!("{id}.pdf")))
+    }
+
+    pub fn source(&self, id: &str, page: u32) -> Result<PathBuf> {
+        let available: bool = self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM documents WHERE id=? AND ? BETWEEN 1 AND page_count)",
+            (id, page),
+            |row| row.get(0),
+        )?;
+        if !available {
+            return Err(MISSING);
+        }
+        self.path(id)
+    }
+
+    pub fn list(&self) -> Result<Vec<Document>> {
+        let mut stmt = self.db.prepare(
+            "SELECT id,title,page_count,page,offset FROM documents ORDER BY opened DESC",
+        )?;
+        Ok(stmt
+            .query_map([], document)?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn find(&self, id: &str) -> Result<Option<Document>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT id,title,page_count,page,offset FROM documents WHERE id=?",
+                [id],
+                document,
+            )
+            .optional()?)
+    }
+
+    pub fn stage(&self, bytes: &[u8]) -> Result<NamedTempFile> {
+        use std::io::Write;
+        let mut temp = NamedTempFile::new_in(&self.sources)?;
+        temp.write_all(bytes)?;
+        temp.as_file().sync_all()?;
+        Ok(temp)
+    }
+
+    pub fn insert(
+        &mut self,
+        id: &str,
+        fallback: &str,
+        temp: NamedTempFile,
+        import: Import,
+    ) -> Result<Document> {
+        let target = self.path(id)?;
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let added = tx.execute(
+            "INSERT INTO documents(id,title,ir_version,page_count,opened)
+             VALUES(?,?,?,?,(SELECT coalesce(max(opened),0)+1 FROM documents))
+             ON CONFLICT(id) DO NOTHING",
+            params![
+                id,
+                import.title.as_deref().unwrap_or(fallback),
+                IR_VERSION,
+                import.pages.len() as u32
+            ],
+        )?;
+        if added == 1 {
+            let mut insert =
+                tx.prepare("INSERT INTO pages(document,page,baseline,text) VALUES(?,?,?,?)")?;
+            for (i, page) in import.pages.iter().enumerate() {
+                let json = serde_json::to_string(page).map_err(|_| BAD_INDEX)?;
+                insert.execute(params![id, (i + 1) as u32, json, page.text()])?;
+            }
+        }
+        // Publish only complete, synced bytes before committing the reference.
+        // An orphan after a crash is safe to reuse on an identical import.
+        if target.exists() {
+            let metadata = target.symlink_metadata()?;
+            if !metadata.is_file()
+                || metadata.len() > super::pdf::MAX_BYTES as u64
+                || super::identity(&fs::read(&target)?) != id
+            {
+                return Err(Error(
+                    "The stored source has changed. Restore the original PDF before continuing.",
+                ));
+            }
+        } else {
+            temp.persist_noclobber(&target).map_err(|e| e.error)?;
+            #[cfg(unix)]
+            fs::File::open(&self.sources)?.sync_all()?;
+        }
+        tx.commit()?;
+        self.find(id)?.ok_or(MISSING)
+    }
+
+    pub fn position(&self, id: &str, page: u32, offset: f64) -> Result<()> {
+        if !(0.0..=1.0).contains(&offset) {
+            return Err(MISSING);
+        }
+        if self.db.execute(
+            "UPDATE documents SET page=?1,offset=?2,opened=(SELECT max(opened)+1 FROM documents)
+            WHERE id=?3 AND ?1 BETWEEN 1 AND page_count",
+            (page, offset, id),
+        )? != 1
+        {
+            return Err(MISSING);
+        }
+        Ok(())
+    }
+
+    pub fn page(&self, id: &str, page: u32) -> Result<Page> {
+        let (json, transcript): (String, Option<String>) = self
+            .db
+            .query_row(
+                "SELECT baseline,transcription FROM pages JOIN documents ON document=id
+             WHERE id=? AND pages.page=? AND ir_version=?",
+                (id, page, IR_VERSION),
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?
+            .ok_or(MISSING)?;
+        let mut data: Page = serde_json::from_str(&json).map_err(|_| BAD_INDEX)?;
+        data.transcription = transcript;
+        Ok(data)
+    }
+
+    pub fn transcribe(&self, id: &str, page: u32, text: &str) -> Result<()> {
+        if text.trim().is_empty() || text.len() > 1024 * 1024 {
+            return Err(Error("No usable transcription was returned."));
+        }
+        if self.db.execute(
+            "UPDATE pages SET transcription=? WHERE document=? AND page=? AND transcription IS NULL",
+            (text, id, page),
+        )? != 1 {
+            return Err(MISSING);
+        }
+        Ok(())
+    }
+
+    pub fn search(&self, id: &str, query: &str) -> Result<Matches> {
+        let query = query
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        if query.is_empty() || query.len() > 1024 {
+            return Err(Error("Enter a shorter search phrase."));
+        }
+        let mut stmt = self
+            .db
+            .prepare("SELECT page,text,transcription FROM pages WHERE document=? ORDER BY page")?;
+        let mut rows = stmt.query([id])?;
+        let mut result = Matches::default();
+        while let Some(row) = rows.next()? {
+            let page = row.get(0)?;
+            result.collect(page, &row.get::<_, String>(1)?, &query, true);
+            if let Some(text) = row.get::<_, Option<String>>(2)? {
+                result.collect(page, &text, &query, false);
+            }
+            if result.truncated {
+                break;
+            }
+        }
+        Ok(result)
+    }
+
+    pub fn notes(&self, id: &str) -> Result<Vec<Note>> {
+        let mut stmt = self.db.prepare("SELECT id,page,start,end,quote,body FROM notes WHERE document=? ORDER BY page,start,id")?;
+        let records = stmt.query_map([id], |row| {
+            let start: Option<u32> = row.get(2)?;
+            let end: Option<u32> = row.get(3)?;
+            Ok(Note {
+                id: row.get(0)?,
+                anchor: Anchor {
+                    page: row.get(1)?,
+                    range: start.zip(end).map(|(a, b)| [a, b]),
+                },
+                quote: row.get(4)?,
+                body: row.get(5)?,
+            })
+        })?;
+        Ok(records.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn save_note(
+        &self,
+        id: &str,
+        note_id: Option<i64>,
+        anchor: Anchor,
+        body: &str,
+    ) -> Result<()> {
+        let body = body.trim();
+        if (anchor.range.is_none() && body.is_empty()) || body.chars().count() > 8000 {
+            return Err(BAD_NOTE);
+        }
+        let quote = anchor.quote(&self.page(id, anchor.page)?).ok_or(BAD_NOTE)?;
+        let start = anchor.range.map(|r| r[0]);
+        let end = anchor.range.map(|r| r[1]);
+        if let Some(note_id) = note_id {
+            if self.db.execute(
+                "UPDATE notes SET body=? WHERE document=? AND id=? AND page=? AND start IS ? AND end IS ?",
+                params![body,id,note_id,anchor.page,start,end],
+            )? != 1 {return Err(BAD_NOTE);}
+        } else {
+            self.db.execute(
+                "INSERT INTO notes(document,page,start,end,quote,body) VALUES(?,?,?,?,?,?)",
+                params![id, anchor.page, start, end, quote, body],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn delete_note(&self, id: &str, note_id: i64) -> Result<()> {
+        if self
+            .db
+            .execute("DELETE FROM notes WHERE document=? AND id=?", (id, note_id))?
+            != 1
+        {
+            return Err(Error(
+                "Could not find this note. Reopen the document to refresh.",
+            ));
+        }
+        Ok(())
+    }
+}

@@ -1,26 +1,25 @@
 # GraceRead V1 — Tasks and verification
 
-**2026-12-28 · Concept confirmed · Implementation pending.** This is the handoff for [the V1 contract](PROJECT.md). The product owner confirmed [D-001 through D-016](DECISIONS.md#accepted-decisions). The order below is a proposed engineering sequence. It does not reduce the release scope.
+**2026-12-28 · Concept confirmed · Local PDF reading implemented.** This is the handoff for [the V1 contract](PROJECT.md). The product owner confirmed [D-001 through D-016](DECISIONS.md#accepted-decisions). The order below is a proposed engineering sequence. It does not reduce the release scope.
 
 ## Current state
 
-Repository inspection at `fd84cb3` on `feature/HomePage` found the previous application. The commit subject mentions v0.2.0, while the [frontend](package.json), [Rust](src-tauri/Cargo.toml) and [Tauri](src-tauri/tauri.conf.json) manifests all specify 0.1.0. Align release versions before testing updates.
+T01 introduces the V1 entry point on `feature/HomePage` after the concept check at `c9122eb`. The [frontend](package.json), [Rust](src-tauri/Cargo.toml) and [Tauri](src-tauri/tauri.conf.json) manifests still specify 0.1.0. Align release versions before testing updates.
 
 | Area | What exists | V1 gap |
 | --- | --- | --- |
-| Frontend | [App shell](src/App.tsx), [EPUB reader](src/hooks/useReader.ts), [library](src/services/library.ts), reader companion and chat | EPUB-only import, first-run connection screen and sidebar. Replace with headquarters, general source reading and composed publications. |
-| Persistence | IndexedDB for books, web storage for [settings and chats](src/services/storage.ts), [annotations](src/services/annotations.ts) and [cards](src/services/memory.ts) | Move new records to Rust, SQLite and structured files. No legacy browser migration. |
-| Intelligence | [Native credentials](src-tauri/src/sarvam/credentials.rs), [Sarvam services](src-tauri/src/sarvam/mod.rs), speech, scanning, translation and [passive hints](src/components/reader/ReadingHint.tsx) | Preserve keyring identity. Retire passive calls and transcript persistence. Build explicit scope controls and evidence-preserving orchestration. |
+| Frontend | [App shell](src/App.tsx), [desk](src/direct/Desk.tsx), [direct reader](src/direct/Reader.tsx) and [typed client](src/direct/library.ts) | Local PDF first. Integrate additional adapters in T04, including reuse of the [EPUB engine](src/hooks/useReader.ts). Complete headquarters in T05. |
+| Persistence | [Rust library](src-tauri/src/library/mod.rs), [schema 1](src-tauri/src/library/schema.sql) and [baseline IR](src-tauri/src/library/ir.rs) | Add new entity types and forward migrations. Legacy webview stores remain untouched. |
+| Intelligence | [Native credentials](src-tauri/src/sarvam/credentials.rs), [Sarvam services](src-tauri/src/sarvam/mod.rs) and [explicit single-page extraction](src/direct/Scan.tsx). Passive hint trigger removed. | Verify live OCR, provider scope, job recovery and settings in T06. Legacy chat and voice UI are outside the V1 entry point. |
 | Desktop | [Tauri configuration](src-tauri/tauri.conf.json), [Rust entry point](src-tauri/src/lib.rs), [GitHub release workflow](.github/workflows/release.yml) | One primary window, no V1 overlay or signed in-app updater. Linux and Windows builds currently share a matrix. |
-| Tests | [Existing desktop checks](tests/README.md) cover legacy reader and voice flows. | No V1 qualification evidence. Adapt useful test techniques and isolate all test data. |
+| Tests | [Direct reading checks](tests/README.md) exercise the native webview, Rust and storage. | Build the five-paper and essay evaluation harness in T02. |
 
 - [x] **Discovery** — Owner confirmed the V1 concept on 2026-12-28, with pins, model selection and numerical thresholds open.
 - [x] **Baseline inspection** — Checked Git, manifests, source entry points, keyring lookup and current distribution workflow.
-- No application work is in progress. No product decision blocks the first task.
 
-## Next task
+## Direct reading milestone
 
-- [ ] **T01 — Prove local direct reading end to end** · F01–F03, J01, J10, D-002 through D-005
+- [x] **T01 — Prove local direct reading end to end** · F01–F03, J01, J10, D-002 through D-005
 
   Start with a real, text-bearing PDF on Arch KDE Wayland in an isolated profile. Establish a small typed Rust/TypeScript boundary, versioned SQLite and file storage, a local adapter, stable source anchors and a minimal usable direct reader. Choose maintained parsers after checking fidelity, licence and packaging fit. Carry this path into later milestones.
 
@@ -87,14 +86,23 @@ Run the entire [J01–J10 journey](PROJECT.md#the-ten-step-release-journey) acro
 
 ### Verification status and handoff
 
-Only repository and specification checks apply to this planning pass. V1 builds, AI experiments, hardware tests and signed upgrades remain **unverified**. The current repository commands below are a starting point. Add new harness commands here when implemented.
+See [D-017](DECISIONS.md#d-017--preserve-the-original-pdf-and-index-its-page-coordinates) for identity, IR, source storage and parser selection. The [test instructions](tests/README.md) record fixture identity, host tools and profile isolation.
+
+- The frontend build, formatting and strict Clippy checks passed. The Rust suite passed 13 tests. Six tests are opt-in. The local keyring round trip, unavailable keyring and masked native prompt checks also passed when run separately. Live provider checks were excluded.
+- Rust coverage includes UTF-8 search, range validation, duplicate sources, database version refusal, rollback on conflicting bytes and recovery of a complete orphaned file. A 34-page PDF verified anchors across the 32-page extraction boundary.
+- On 2026-12-28 the [desktop runner](tests/direct-desktop.py) passed all four combinations of host or loopback-only networking and absent or populated test keyring, each with an actual process restart. It launched Tauri on an isolated Arch Linux virtual KWin Wayland display with Poppler 26.12.0. All eight app launches together made **zero external IP attempts** under `strace`. Only the local test server received traffic.
+- Each run imported the 12-page IJS specification, annotated three words on page 2, searched across pages, backtracked twice and waited 93 seconds with legacy hints enabled. Restart restored page 4 and the vertical offset. Following and editing the note recovered its exact quote. The image-only copy offered extraction without a request. Corrupt input left the library intact. The test detected no browser persistence changes. Visual inspection with the 42-page Ghostscript colour management manual also verified search highlights and the corrected result list.
+- Built a local unsigned AppImage and verified offline launch with the populated test library. This host had Poppler installed. The isolated display lacked the AT-SPI registry, so assistive technology verification remains open. The full reading checks ran through `npm run tauri dev` and the built frontend. The package check covered launch and library display.
+- T01 limits inputs to 128 MiB and 5,000 pages. Poppler output is bounded per batch and across the source. Local search lists the first 250 matches. A page with fewer than 12 alphanumeric characters offers a separate extraction action. This heuristic can include a sparse title page. Extracted text is page-anchored and separate from embedded words.
+- T01 does not certify mixed-layout extraction, arbitrary rotations, OCR quality, composition, voice, desktop overlay or signed updates. Keep the full release gates open.
 
 ```sh
 npm run build
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
 cargo test --manifest-path src-tauri/Cargo.toml --locked
-npm run tauri dev
+python3 tests/direct-desktop.py
+npm run tauri build -- --bundles appimage
 ```
 
-For the next implementation session, inspect the entry points above and start T01. Keep application changes separate from this documentation handoff. [Open decisions](DECISIONS.md#open-decisions) have named evaluation points. Full-book processing, ambient awareness, direct photo markup and platform expansion remain deferred.
+**Next task — T02.** Start the evaluation harness with repeatable extraction and source-anchor checks against the real corpus. [Open decisions](DECISIONS.md#open-decisions) have named evaluation points. Full-book processing, ambient awareness, direct photo markup and platform expansion remain deferred.

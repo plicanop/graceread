@@ -1,36 +1,10 @@
 use super::{client, saved_key};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 use tauri::AppHandle;
 
 const BAD: &str = "Sarvam returned an incomplete reading analysis. Try again.";
 type Result<T> = std::result::Result<T, &'static str>;
-
-#[tauri::command]
-pub async fn reading_hint(
-    app: AppHandle,
-    seconds: u32,
-    revisits: u32,
-    words: u32,
-) -> Result<String> {
-    classify(&saved_key(&app).await?, seconds, revisits, words).await
-}
-
-async fn classify(key: &str, seconds: u32, revisits: u32, words: u32) -> Result<String> {
-    let response:Value=client::post("v2/systemone",key,&json!({
- "model":"sarvam-prism",
- "state":{"seconds_on_page":seconds,"backward_turns":revisits,"visible_word_count":words},
- "questions":{"reading":{"type":"choice","instructions":"Which reading state best fits these rough signals? Prefer FLOW when uncertain.","criteria":{
- "FLOW":"Normal reading, including a pause appropriate for the length",
- "CONFUSED":"Repeated backtracking or a long pause on a dense page",
- "BORED":"Skimming with little engagement",
- "FATIGUED":"Long inactivity on a short page"
- }}}})).await?.json().await.map_err(|_|BAD)?;
-    match response["answers"]["reading"]["choice"].as_str() {
-        Some(state @ ("FLOW" | "CONFUSED" | "BORED" | "FATIGUED")) => Ok(state.to_owned()),
-        _ => Err(BAD),
-    }
-}
 
 #[derive(Deserialize)]
 pub struct Entry {
@@ -140,7 +114,6 @@ mod tests {
                 text: t.into(),
             });
             assert_eq!(links(&key, &entries).await.unwrap()[0], 1);
-            assert!(!classify(&key, 90, 2, 140).await.unwrap().is_empty());
         });
     }
 }

@@ -1,0 +1,167 @@
+"""Run the local reader in an isolated native Tauri profile on KDE Wayland."""
+import argparse
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import signal
+import socket
+import sqlite3
+import subprocess as sp
+import sys
+import tempfile
+import threading
+
+SAMPLE = Path("/usr/share/doc/ijs/ijs_spec.pdf")
+HOST = "127.0.0.1"
+
+
+def files():
+    png = sp.check_output(["pdftoppm", "-f", "1", "-l", "1", "-scale-to", "640",
+                           "-png", "-singlefile", SAMPLE])
+    return {
+        "/sample": SAMPLE.read_bytes(),
+        "/image": sp.check_output(["magick", "png:-", "pdf:-"], input=png),
+        "/broken": b"%PDF-1.4\ntruncated",
+        "/check.js": Path("tests/direct-flow.js").read_bytes(),
+        **{"/assets/" + asset.name: asset.read_bytes() for asset in Path("dist/assets").iterdir()
+           if asset.suffix in (".js", ".css")},
+    }
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        data = self.server.files.get(self.path)
+        if data is None:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        mime = {".js": "text/javascript", ".css": "text/css", "": "text/html"}
+        self.send_header("Content-Type", mime[Path(self.path).suffix])
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self):
+        if self.path != "/result":
+            self.send_error(404)
+            return
+        self.server.result = self.rfile.read(int(self.headers["Content-Length"])).decode()
+        self.send_response(200)
+        self.end_headers()
+
+
+def check_trace(trace, port):
+    # Count every attempted IP connection/datagram, including failures, across
+    # Rust, Poppler and WebKit. Only the exact loopback test server is allowed.
+    inet = [line for line in trace.read_text().splitlines()
+            if re.search(r"(?:sa_family=AF_INET|sin6?_port=)", line)]
+    unexpected = [line for line in inet if f"htons({port})" not in line or HOST not in line]
+    if unexpected or not inet:
+        raise RuntimeError(f"External socket attempts: {len(unexpected)}. Traced IP calls: {len(inet)}. "
+                           + " ".join(unexpected[:2]))
+    print(f"  {len(inet)} loopback socket calls, zero external attempts", flush=True)
+
+
+def launch(server, folder, identifier, saved, restart, idle, build):
+    params = dict(saved=saved, restart=restart, idle=idle, identifier=identifier)
+    bootstrap = """
+    <script>
+    localStorage.setItem("graceread:reader-preferences",'{"adaptive":true}');
+    const openDb = indexedDB.open.bind(indexedDB);
+    indexedDB.open = (...args) => { window.storageOpened = true; return openDb(...args); };
+    window.directTest = %s;
+    </script>""" % json.dumps(params)
+    index = Path("dist/index.html").read_text().replace("<head>", "<head>" + bootstrap)
+    server.files["/"] = index.replace("</body>", '<script type="module" src="/check.js"></script></body>').encode()
+    server.result = None
+    trace = folder / "trace"
+    port = server.server_port
+    runner = folder / "runner"
+    runner.write_text('#!/bin/sh\nexec strace -s 0 -f -e trace=connect,sendto,sendmsg,sendmmsg '
+                      '-o "$TEST_TRACE" -- "$@"\n')
+    runner.chmod(0o700)
+    config = {"identifier": identifier, "build": {"devUrl": f"http://{HOST}:{port}", "beforeDevCommand": ""}}
+    env = dict(os.environ, XDG_DATA_HOME=str(folder), XDG_CONFIG_HOME=str(folder), XDG_CACHE_HOME=str(folder),
+               GDK_BACKEND="wayland", WEBKIT_DISABLE_DMABUF_RENDERER="1", TEST_TRACE=str(trace),
+               CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER=str(runner))
+    cmd = (["npm", "run", "tauri", "dev", "--", "--no-watch", "-c", json.dumps(config)]
+           if build else [runner, "src-tauri/target/debug/graceread"])
+    child = sp.Popen(cmd, env=env, start_new_session=True)
+    try:
+        status = child.wait(timeout=180 + idle/1000)
+        if status or server.result != "PASS":
+            raise RuntimeError(f"Desktop exit {status}, result {server.result}")
+    finally:
+        if child.poll() is None:
+            os.killpg(child.pid, signal.SIGTERM)
+            child.wait(timeout=10)
+    check_trace(trace, port)
+
+
+def run(folder, identifier, port, saved, quick, build):
+    with ThreadingHTTPServer((HOST, port), Handler) as server:
+        server.files = files()
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            launch(server, folder, identifier, saved, False, 3200 if quick else 93000, build)
+            launch(server, folder, identifier, saved, True, 3200, False)
+        finally:
+            server.shutdown()
+    root = folder / identifier / "v1"
+    with sqlite3.connect(root / "library.sqlite3") as db:
+        assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert db.execute("PRAGMA user_version").fetchone() == (1,)
+        assert db.execute("SELECT count(*) FROM documents").fetchone() == (2,)
+        assert db.execute("SELECT count(transcription) FROM pages").fetchone() == (0,)
+        assert db.execute("SELECT page,quote,body FROM notes").fetchone() == (
+            2, "IJS Protocol Specification", "Updated locally")
+    original = SAMPLE.read_bytes()
+    name = hashlib.sha256(original).hexdigest() + ".pdf"
+    assert (root / "sources" / name).read_bytes() == original
+    print("PASS  import, search, annotation, backtracking, idle, scan, damage, restart and storage", flush=True)
+
+
+def matrix(quick):
+    identifier = "com.graceread.test" + secrets.token_hex(10)
+    attrs = ["service", identifier, "target", "default", "username", "sarvam"]
+    with socket.socket() as sock:
+        sock.bind((HOST, 0))
+        port = sock.getsockname()[1]
+    for saved in [False, True]:
+        if saved:
+            sp.run(["secret-tool", "store", "--label=GraceRead isolated test", *attrs],
+                   input=secrets.token_hex(24).encode(), check=True)
+        try:
+            for offline in [False, True]:
+                print(f"Keyring entry {saved}, offline {offline}", flush=True)
+                with tempfile.TemporaryDirectory(prefix="graceread-direct-") as name:
+                    if offline:
+                        sp.run(["unshare", "-cn", "--keep-caps", sys.executable, __file__, "--isolated",
+                                name, identifier, str(port), str(int(saved)), str(int(quick))], check=True)
+                    else:
+                        run(Path(name), identifier, port, saved, quick, not saved)
+        finally:
+            if saved:
+                sp.run(["secret-tool", "clear", *attrs], check=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--quick", action="store_true", help="omit the 90 second idle regression")
+    parser.add_argument("--isolated", nargs=5, help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if args.isolated:
+        name, ident, port, saved, quick = args.isolated
+        sp.run(["ip", "link", "set", "lo", "up"], check=True)
+        assert [name for _, name in socket.if_nameindex()] == ["lo"]
+        assert not sp.check_output(["ip", "route"])
+        run(Path(name), ident, int(port), bool(int(saved)), bool(int(quick)), False)
+    else:
+        matrix(args.quick)

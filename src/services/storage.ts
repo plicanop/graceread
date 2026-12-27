@@ -55,7 +55,6 @@ export function loadReaderPreferences(): ReaderPreferences {
 
     return {
       spotlight: parsed.spotlight === true,
-      adaptive: parsed.adaptive === true,
       fontFamily:
         typeof parsed.fontFamily === "string" && parsed.fontFamily.trim()
           ? parsed.fontFamily

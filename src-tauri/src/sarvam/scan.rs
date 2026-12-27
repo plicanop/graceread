@@ -5,21 +5,14 @@ use reqwest::{
 };
 use serde_json::Value;
 use std::io::Read;
-use tauri::{
-    AppHandle,
-    ipc::{InvokeBody, Request},
-};
+use tauri::AppHandle;
 use tokio::time::{Duration, sleep};
 
 const INVALID: &str = "Use a JPEG or PNG page photo up to 6 MB.";
 const FAILED: &str = "Sarvam could not read the page. Try a clearer photo.";
 const JOB: &str = "doc-ai/v1/job";
 
-#[tauri::command]
-pub async fn scan_page(app: AppHandle, request: Request<'_>) -> Result<String, &'static str> {
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err(INVALID);
-    };
+pub async fn scan_page(app: AppHandle, bytes: Vec<u8>) -> Result<String, &'static str> {
     let (name, mime) = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         ("page.png", "image/png")
     } else if bytes.starts_with(&[255, 216, 255]) {
@@ -31,7 +24,7 @@ pub async fn scan_page(app: AppHandle, request: Request<'_>) -> Result<String, &
         return Err(INVALID);
     }
     let key = saved_key(&app).await?;
-    let photo = Part::bytes(bytes.to_vec())
+    let photo = Part::bytes(bytes)
         .file_name(name)
         .mime_str(mime)
         .map_err(|_| INVALID)?;

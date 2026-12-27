@@ -75,21 +75,6 @@ export default function ReaderAppearancePanel({
           <input type="checkbox" checked={ambient} onChange={toggleAmbient} />{" "}
           Soft background noise
         </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={!!preferences.adaptive}
-            onChange={(e) =>
-              onChange({ ...preferences, adaptive: e.target.checked })
-            }
-          />{" "}
-          Reading suggestions
-          <div className="hint-text">
-            When connected, send pause duration, back turns and word count to
-            Sarvam Prism after a long pause or repeated backtracking. Uses API
-            credits.
-          </div>
-        </label>
         <div className="control-field">
           <span className="control-label">Reading mode</span>
           <div className="theme-options two-options">

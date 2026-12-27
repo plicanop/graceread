@@ -1,4 +1,3 @@
-import ReadingHint from "../components/reader/ReadingHint";
 import { invoke } from "@tauri-apps/api/core";
 import { Spotlight, PassageAudio } from "../components/reader/ReadingAids";
 import { minutesKey } from "../services/memory";
@@ -99,7 +98,6 @@ function OpenBook({
   const notes = useAnnotations(book, rendition, preferences, hit, notify);
   const chapterTitle = chapter?.title;
   const [ambient, setAmbient] = useState(false);
-  const [words, setWords] = useState(0);
   const [minutes, setMinutes] = useState(0);
   useEffect(
     () => () => {
@@ -119,7 +117,6 @@ function OpenBook({
         position,
         null,
       );
-      setWords(info.view.match(/\S+/g)?.length ?? 0);
       setMinutes(info.minutes);
       localStorage.setItem(minutesKey(book.id), String(info.minutes));
     } catch {
@@ -437,22 +434,6 @@ function OpenBook({
               save={notes.add}
             />
           )}
-          <ReadingHint
-            enabled={
-              !!preferences.adaptive &&
-              companion.connected &&
-              !panel &&
-              !dock &&
-              !selection &&
-              !message &&
-              !loading &&
-              !error
-            }
-            position={position}
-            words={words}
-            ask={() => openTool("Ask")}
-            notify={notify}
-          />
           {message && (
             <div className="reader-toast" role="status">
               {message}

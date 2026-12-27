@@ -120,8 +120,3 @@
 .memory-card button {
   justify-self: start;
 }
-.reading-hint {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
