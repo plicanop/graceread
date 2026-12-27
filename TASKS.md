@@ -1,0 +1,100 @@
+# GraceRead V1 — Tasks and verification
+
+**2026-12-28 · Concept confirmed · Implementation pending.** This is the handoff for [the V1 contract](PROJECT.md). The product owner confirmed [D-001 through D-016](DECISIONS.md#accepted-decisions). The order below is a proposed engineering sequence. It does not reduce the release scope.
+
+## Current state
+
+Repository inspection at `fd84cb3` on `feature/HomePage` found the previous application. The commit subject mentions v0.2.0, while the [frontend](package.json), [Rust](src-tauri/Cargo.toml) and [Tauri](src-tauri/tauri.conf.json) manifests all specify 0.1.0. Align release versions before testing updates.
+
+| Area | What exists | V1 gap |
+| --- | --- | --- |
+| Frontend | [App shell](src/App.tsx), [EPUB reader](src/hooks/useReader.ts), [library](src/services/library.ts), reader companion and chat | EPUB-only import, first-run connection screen and sidebar. Replace with headquarters, general source reading and composed publications. |
+| Persistence | IndexedDB for books, web storage for [settings and chats](src/services/storage.ts), [annotations](src/services/annotations.ts) and [cards](src/services/memory.ts) | Move new records to Rust, SQLite and structured files. No legacy browser migration. |
+| Intelligence | [Native credentials](src-tauri/src/sarvam/credentials.rs), [Sarvam services](src-tauri/src/sarvam/mod.rs), speech, scanning, translation and [passive hints](src/components/reader/ReadingHint.tsx) | Preserve keyring identity. Retire passive calls and transcript persistence. Build explicit scope controls and evidence-preserving orchestration. |
+| Desktop | [Tauri configuration](src-tauri/tauri.conf.json), [Rust entry point](src-tauri/src/lib.rs), [GitHub release workflow](.github/workflows/release.yml) | One primary window, no V1 overlay or signed in-app updater. Linux and Windows builds currently share a matrix. |
+| Tests | [Existing desktop checks](tests/README.md) cover legacy reader and voice flows. | No V1 qualification evidence. Adapt useful test techniques and isolate all test data. |
+
+- [x] **Discovery** — Owner confirmed the V1 concept on 2026-12-28, with pins, model selection and numerical thresholds open.
+- [x] **Baseline inspection** — Checked Git, manifests, source entry points, keyring lookup and current distribution workflow.
+- No application work is in progress. No product decision blocks the first task.
+
+## Next task
+
+- [ ] **T01 — Prove local direct reading end to end** · F01–F03, J01, J10, D-002 through D-005
+
+  Start with a real, text-bearing PDF on Arch KDE Wayland in an isolated profile. Establish a small typed Rust/TypeScript boundary, versioned SQLite and file storage, a local adapter, stable source anchors and a minimal usable direct reader. Choose maintained parsers after checking fidelity, licence and packaging fit. Carry this path into later milestones.
+
+  **Acceptance**
+
+  - A fresh installation opens locally without key setup. Import, search, navigate, annotate, close, restart and return to the saved position and anchored annotation offline.
+  - Run with both absent and existing keyring entries. Remove the passive trigger. Instrument outbound attempts with network access available as well as offline. Assert zero AI requests during import, reading, waiting, backtracking, search and reopen, including with an old enabled hint preference.
+  - A scan stays local and offers explicit extraction. A corrupt input reports a useful failure without damaging the library. No V1 state is persisted by the webview.
+  - Record the local source identity, IR contract, storage version, test commands and observed results. Leave legacy stores untouched.
+
+## Build sequence
+
+Each item needs automated unit and integration coverage plus an actual desktop check where relevant. Capture failures and limits in this file as work progresses.
+
+### Source reading and foundations
+
+- [ ] **T02 — Establish the evaluation harness early** · D-014. Implement the [validation suite](#validation-suite) as a reproducible repository tool. Begin with extraction and anchor checks. Add each new capability to the same runner as it lands. Make live runs explicit and distinct from local tests.
+- [ ] **T03 — Validate platform constraints** · F12–F13, D-015. Test global shortcuts, portal capture, top-edge anchoring, always-on-top, focus, resizing, blur, permission denial and microphone access on real Plasma Wayland. Prove both surfaces read one Rust store with headquarters minimised. Document platform choices and evaluate O-01.
+- [ ] **T04 — Complete source adapters and eligibility** · F01–F03. Exercise PDF, arXiv, technical EPUB, Markdown and clean web snapshots. Verify local search, position, source fidelity, offline assets, author figures, math, code and tables. Try a short technical EPUB and a long PDF. Test chapter selection where separable, missing text, incomplete pages and unsupported widgets.
+- [ ] **T05 — Build headquarters and direct reading** · F06, F13. Verify On the Desk, archive, real SVG and typographic plates, Kept, capsule import, drag/drop, direct reading and restoration. Check metadata parity by pointer and keyboard, state transitions, sizing, contrast and reduced motion.
+- [ ] **T06 — Enforce permission and job boundaries** · F02–F03. Preserve native credential lookup and test missing, invalid, locked, replaced and removed keys. Verify action-specific input scope, external status, chapter isolation, explicit OCR, local diagnostics, cancellation, restart and resumption. Never silently replay a chargeable request with uncertain completion.
+
+### Publication and thinking
+
+- [ ] **T07 — Compose and verify** · J01–J04, F03–F07. Compare the candidate pipelines in D-014. Build a live evidence-linked blueprint, enrich the IR and generate an intention-specific publication. Verify original anchors, claim types, source-first figures, fallback behaviour and labelled uncertainty. Reject unsupported output without losing the source.
+- [ ] **T08 — Read and revisit a durable edition** · J03–J05, J10. Render isolated interactive modules, reversible beats, precise source jumps, progressive depth and snoozable guidance. Verify the uninterrupted reading test and offline reopening without recomposition. Recompose deliberately and recover both versions with their own history.
+- [ ] **T09 — Narrate and think aloud** · J05–J06, F08–F09. Test spoken language independent of prose, reverse seeking, eyes-away intelligibility, explicit sessions, live context, hands-free retrieval, clarification, silence and yielding to speech. Verify using physical microphone and headphones. Check rapid turn changes, duplicate actions and stale audio.
+- [ ] **T10 — Reconstruct and critique** · J07, F10. Run real sketch photos plus speech through extraction, clarification, source-grounded comparison and visual reconstruction. Include ambiguous shorthand, intentional abstractions, omitted arrows, wrong links, groups and cycles. Trace every critique to the source.
+- [ ] **T11 — Explore externally** · J08, F05, F12. Operate all four overlay states over the browser. Verify selection, clipboard and manual capture, outside clicks, escape, explicit dismissal and scope isolation. Test requested MCP research, citations and unavailable external sources. No background search.
+- [ ] **T12 — Keep only deliberate memory** · J09–J10, F04, F11–F12. Verify closing card, dismiss-without-saving, local cleanup including interruption, both Known Ground policies, corrections and independent Kept cards. Test unrelated open documents, missing URLs, grouping and optional attachment. Reopen offline and check exact beat, saved artifacts and provenance.
+
+### Release
+
+- [ ] **T13 — Package, update and qualify** · D-015 and D-016. Produce a signed GitHub Release AppImage and static updater manifest. Verify the [release gates](#release-gates) on Arch KDE Wayland. Complete O-02 and O-03 using measured evidence. Windows preview must never block release.
+
+## Validation suite
+
+Run the entire [J01–J10 journey](PROJECT.md#the-ten-step-release-journey) across the five papers in headquarters. Use the appropriate source entry and the actual mathematical or visual argument of each work. Exercise the sixth work in both headquarters and a separate browser. Never add document-specific branches to production code.
+
+| Input | Test emphasis |
+| --- | --- |
+| [Bitcoin — A Peer-to-Peer Electronic Cash System](https://bitcoin.org/en/bitcoin-paper) | Direct PDF import, sparse source diagrams, faithful presentation of the paper's probability mathematics and a reconstructed system sketch. |
+| [LocateAnything](https://arxiv.org/abs/2605.27365) | Dense architecture figures, figure-region anchors, parallel decoding and speech-assisted reconstruction of component relationships. |
+| [Observation of Gravitational Waves from a Binary Black Hole Merger](https://arxiv.org/abs/1602.03837) | Waveform annotation, measured evidence, uncertainty and statistical meaning in multilingual speech. |
+| [Robust circadian clocks from coupled protein modification and transcription-translation cycles](https://arxiv.org/pdf/1004.2821) | Coupled feedback loops, direction and cyclic dependencies. Check that comparison preserves cycles. |
+| [Navier-Stokes lost in translation](https://arxiv.org/abs/2610.08144) | Precise notation and the difference between a formal statement and the natural-language claim it purports to verify. |
+| [Olah — Calculus on Computational Graphs](https://colah.github.io/posts/2015-08-Backprop/) | Import the article for composition and direct offline reading. Independently capture Factoring Paths in the browser through selection, clipboard and region capture. Check the same relationship in compact and expanded views. |
+
+### Harness contract
+
+1. Keep a versioned fixture manifest with source URL, edition or revision, content digest, test intention, anchor references, human-reviewed expectations and uncertainty. Isolate benchmarks from production logic. Add held-out papers, damaged PDFs, scans, missing figures and unfamiliar subject matter.
+2. Separate deterministic local checks, explicitly authorised live evaluations and end-to-end desktop runs. Instrument provider calls and requested scope. Require real provider results for live claims. Use disposable profiles and consented test material. Keep private data and secrets out of test reports and fixtures.
+3. Record repeatable run metadata, including build, environment, model and prompt versions, configuration, latency distributions, resource usage, request counts, available cost data and failure reasons. Report pass, fail or blocked for each stage and journey step. Preserve a sanitised report for comparison.
+4. Score reading order and anchor accuracy, IR coverage, blueprint relationships, supported versus unsupported claims, graph differences, false critiques, visual fidelity, audio alignment and multilingual preservation of evidence. Include human inspection of diagrams, narration and a reader's independent explanation. Compare configurations on the same inputs.
+5. Stress long sessions, rapid interaction, cancellation, rate limiting, dropped connections, permission changes and repeated reopen/update cycles. Measure the 3–5 minute and 5–10 second targets. Calibrate O-03 before qualification. Averages cannot excuse a fabricated finding, an unauthorised call or data loss.
+
+## Release gates
+
+- [ ] **Build and boundaries.** Strict TypeScript, Rust formatting and lint, unit and integration suites, typed command validation and actual packaged desktop launch. Verify source content cannot execute scripts or invoke privileged operations.
+- [ ] **Editorial acceptance.** Run J01–J10, both Olah surfaces and held-out works. Check the complete zero-click reading path, keyboard-only operation, reduced motion, source retrieval and language fidelity. Record human review alongside the automated reports.
+- [ ] **Privacy and recovery.** Verify zero AI for direct reading, bounded disclosure, native keyring failure, no unselected session material in durable files or logs, and clean recovery from interruption. Exercise denied portal and audio permissions, network loss, invalid credentials, throttling and storage failures.
+- [ ] **Upgrade continuity.** With populated V1 data, test a valid signed AppImage update and an invalid signature. Check consent, active-session deferral, manual and startup checks and package-manager exclusion. Compare source files, edition content, anchors, personal artifacts, Known Ground and positions before and after forward migration. Test interrupted migration recovery.
+- [ ] **Release evidence.** Link build IDs, target environment, current harness results, live experiments, unresolved failures and upgrade evidence here. Review all required gates before declaring V1 ready.
+
+### Verification status and handoff
+
+Only repository and specification checks apply to this planning pass. V1 builds, AI experiments, hardware tests and signed upgrades remain **unverified**. The current repository commands below are a starting point. Add new harness commands here when implemented.
+
+```sh
+npm run build
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml --locked
+npm run tauri dev
+```
+
+For the next implementation session, inspect the entry points above and start T01. Keep application changes separate from this documentation handoff. [Open decisions](DECISIONS.md#open-decisions) have named evaluation points. Full-book processing, ambient awareness, direct photo markup and platform expansion remain deferred.
