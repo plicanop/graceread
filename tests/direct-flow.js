@@ -45,7 +45,7 @@ async function page(n) {
 async function upload(path, name, drop = false) {
   const blob = await (await fetch(path)).blob();
   const transfer = new DataTransfer();
-  transfer.items.add(new File([blob], name, { type: "application/pdf" }));
+  transfer.items.add(new File([blob], name, { type: path === "/sample" ? "application/pdf" : "" }));
   if (drop)
     $(".desk").dispatchEvent(
       new DragEvent("drop", {
@@ -59,12 +59,53 @@ async function upload(path, name, drop = false) {
     input.files = transfer.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
   }
+  await click("Read Directly");
 }
+
+async function headquarters() {
+  await until(() => $(".empty") || $(".plate"), "headquarters");
+  const input = $("input[type=file]");
+  check(input.accept === ".pdf,.epub,.md,.markdown,.html,.htm", "chooser filters");
+  if (!restart) {
+    await click("+ Add");
+    type("input[type=url]", "https://example.invalid/article");
+    await until(() => $(".drawer").innerText.includes("URL fetching"), "offline guidance");
+    check(button("Read Directly").disabled && button("Compose Edition").disabled, "URL action");
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await click("Kept");
+    check($(".empty h1").innerText === "Kept", "empty Kept");
+    await click("Desk");
+    for (const [path, ext] of [["sample","pdf"], ["epub","epub"], ["markdown","md"],
+      ["markdown","markdown"], ["html","html"], ["html","htm"]]) {
+      for (const drop of [false, true]) {
+        await upload("/" + path, "work." + ext, drop);
+        await until(() => $(".reader"), "reader handoff " + ext);
+        await click("← Desk");
+        await until(() => $(".plate") && !$(".notice"), "return to Desk");
+      }
+    }
+  }
+  const docs = await invoke("list_documents");
+  check(docs.map(d => d.format).sort().join() === "epub,html,markdown,pdf", "deduplicated formats");
+  check(docs.every(d => !d.origin && d.eligibility), "private metadata");
+  check(document.querySelectorAll(".archive .plate").length === 3, "archive");
+  await click("Library");
+  check(document.querySelectorAll(".archive .plate").length === 4, "library");
+  $(".plate").focus();
+  await sleep(320);
+  check(getComputedStyle($(".plate-meta")).opacity === "1", "focus reveal");
+  check(!$(".plate-meta").textContent.match(/undefined|null/), "missing metadata");
+  await click("Settings");
+  $(".drawer input").click();
+  await until(() => $(".opaque"), "solid controls");
+}
+
 async function verify() {
   check(
     (await invoke("plugin:app|identifier")) === identifier,
     "Incorrect test profile",
   );
+  if (window.directTest.headquarters) return headquarters();
   check((await invoke("sarvam_status")) === saved, "Unexpected keyring state");
   await until(() => $(".plate") || $(".empty"), "local desk");
   check(!!$(".plate") === restart, "Unexpected starting library");

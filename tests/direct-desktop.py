@@ -24,6 +24,9 @@ def files():
                            "-png", "-singlefile", SAMPLE])
     return {
         "/sample": SAMPLE.read_bytes(),
+        "/epub": Path("tests/fixtures/t04/epub/technical-sample.epub").read_bytes(),
+        "/markdown": Path("tests/fixtures/t04/markdown/gradient-accumulation.md").read_bytes(),
+        "/html": Path("tests/fixtures/t04/web/sparse-attention.html").read_bytes(),
         "/image": sp.check_output(["magick", "png:-", "pdf:-"], input=png),
         "/broken": b"%PDF-1.4\ntruncated",
         "/check.js": Path("tests/direct-flow.js").read_bytes(),
@@ -69,8 +72,8 @@ def check_trace(trace, port):
     print(f"  {len(inet)} loopback socket calls, zero external attempts", flush=True)
 
 
-def launch(server, folder, identifier, saved, restart, idle, build):
-    params = dict(saved=saved, restart=restart, idle=idle, identifier=identifier)
+def launch(server, folder, identifier, saved, restart, idle, build, headquarters=False):
+    params = dict(headquarters=headquarters, saved=saved, restart=restart, idle=idle, identifier=identifier)
     bootstrap = """
     <script>
     localStorage.setItem("graceread:reader-preferences",'{"adaptive":true}');
@@ -89,7 +92,7 @@ def launch(server, folder, identifier, saved, restart, idle, build):
     runner.chmod(0o700)
     config = {"identifier": identifier, "build": {"devUrl": f"http://{HOST}:{port}", "beforeDevCommand": ""}}
     env = dict(os.environ, XDG_DATA_HOME=str(folder), XDG_CONFIG_HOME=str(folder), XDG_CACHE_HOME=str(folder),
-               GDK_BACKEND="wayland", WEBKIT_DISABLE_DMABUF_RENDERER="1", TEST_TRACE=str(trace),
+               GDK_BACKEND="wayland", TEST_TRACE=str(trace),
                CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER=str(runner))
     cmd = (["npm", "run", "tauri", "dev", "--", "--no-watch", "-c", json.dumps(config)]
            if build else [runner, "src-tauri/target/debug/graceread"])
@@ -117,7 +120,7 @@ def run(folder, identifier, port, saved, quick, build):
     root = folder / identifier / "v1"
     with sqlite3.connect(root / "library.sqlite3") as db:
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
-        assert db.execute("PRAGMA user_version").fetchone() == (1,)
+        assert db.execute("PRAGMA user_version").fetchone() == (2,)
         assert db.execute("SELECT count(*) FROM documents").fetchone() == (2,)
         assert db.execute("SELECT count(transcription) FROM pages").fetchone() == (0,)
         assert db.execute("SELECT page,quote,body FROM notes").fetchone() == (
@@ -154,10 +157,22 @@ def matrix(quick):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--headquarters", action="store_true", help="exercise the local import capsule and plates")
     parser.add_argument("--quick", action="store_true", help="omit the 90 second idle regression")
     parser.add_argument("--isolated", nargs=5, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.isolated:
+    if args.headquarters:
+        with tempfile.TemporaryDirectory(prefix="graceread-desk-") as folder, ThreadingHTTPServer((HOST, 0), Handler) as server:
+            server.files = files()
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            identifier = "com.graceread.test" + secrets.token_hex(10)
+            try:
+                for restart in (False, True):
+                    launch(server, Path(folder), identifier, False, restart, 0, not restart, True)
+            finally:
+                server.shutdown()
+        print("PASS  headquarters, import and restart")
+    elif args.isolated:
         name, ident, port, saved, quick = args.isolated
         sp.run(["ip", "link", "set", "lo", "up"], check=True)
         assert [name for _, name in socket.if_nameindex()] == ["lo"]

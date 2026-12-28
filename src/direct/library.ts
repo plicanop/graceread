@@ -32,12 +32,14 @@ export type Matches = {
 };
 
 export const list = () => invoke<Source[]>("list_documents");
-export async function importPdf(file: File) {
+export const extensions = ".pdf,.epub,.md,.markdown,.html,.htm";
+
+export async function importDocument(file: File) {
   if (!file.size || file.size > 128 * 1024 * 1024)
-    throw new Error("Choose a non-empty PDF up to 128 MB.");
-  const name = btoa(
-    String.fromCharCode(...new TextEncoder().encode(file.name)),
-  );
+    throw new Error("Choose a non-empty document up to 128 MiB.");
+  const bytes = new TextEncoder().encode(file.name);
+  if (bytes.length > 1536) throw new Error("Choose a shorter file name.");
+  const name = btoa(String.fromCharCode(...bytes));
   return invoke<Source>("import_pdf", await file.arrayBuffer(), {
     headers: { "x-source-name": name },
   });

@@ -1,15 +1,11 @@
 :root {
-  --paper: #f7f5ef;
-  --ink: #232820;
-  --muted: #62685e;
-  --line: #c9c9bf;
-  --accent: #a14a29;
-  --tint: #eae8df;
-  font:
-    15px/1.55 "Adwaita Sans",
-    "Inter",
-    system-ui,
-    sans-serif;
+  --paper: var(--gr-paper);
+  --ink: var(--gr-ink);
+  --muted: var(--gr-ink-muted);
+  --line: var(--gr-ink-rule);
+  --accent: var(--gr-ink-accent);
+  --tint: var(--gr-paper-tint);
+  font: var(--gr-type-body);
   color: var(--ink);
   background: var(--paper);
   font-synthesis: none;
@@ -31,7 +27,7 @@ input {
 }
 button {
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--gr-radius-pill);
   background: transparent;
   padding: 6px 12px;
   cursor: pointer;
@@ -49,15 +45,15 @@ button:disabled {
   cursor: default;
 }
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: var(--gr-focus-ring);
+  outline-offset: var(--gr-focus-offset);
 }
 button.solid {
   color: var(--paper);
   background: var(--ink);
 }
 button.solid:hover:not(:disabled) {
-  background: #40483e;
+  background: var(--gr-ink-muted);
 }
 input,
 textarea {
@@ -79,18 +75,19 @@ h1 {
 h2 {
   font-size: 26px;
 }
-.glass,
-.plate-meta {
+.glass {
   display: flex;
   align-items: center;
-  background: rgba(250, 249, 244, 0.85);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(43, 45, 34, 0.18);
-}
-.glass {
-  border-radius: 999px;
+  background: var(--gr-glass);
+  border: var(--gr-glass-border);
+  border-radius: var(--gr-radius-pill);
   padding: 4px;
-  box-shadow: 0 3px 15px #181e1010;
+}
+.opaque, .opaque .glass {
+  --gr-glass: var(--gr-glass-fallback);
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root { --gr-glass: var(--gr-glass-fallback); }
 }
 .divider {
   width: 1px;
@@ -123,120 +120,9 @@ h2 {
   white-space: nowrap;
   color: var(--accent);
 }
-.desk {
-  min-height: 100vh;
-  padding: 0 6vw 8vh;
-}
-.mast {
-  height: 92px;
-  display: grid;
-  align-items: center;
-  grid-template-columns: 1fr auto 1fr;
-}
-.brand {
-  font-size: 20px;
-}
-.mast .glass > span:first-child {
-  padding-inline: 16px;
-  font-size: 14px;
-}
-.empty {
-  min-height: calc(91vh - 92px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-}
-.empty svg {
-  width: 190px;
-  margin-bottom: 34px;
-}
-.empty p {
-  color: var(--muted);
-  margin: 12px 0 26px;
-}
-.empty button {
-  padding: 9px 18px;
-}
-.empty button span {
-  margin-left: 12px;
-}
-.collection {
-  margin: 6vh auto;
-  max-width: 1400px;
-}
-.collection h1,
-.collection h2 {
-  margin-bottom: 26px;
-}
-.collection section {
-  margin-top: 70px;
-}
-.archive {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 28px;
-}
-button.plate {
-  width: 100%;
-  position: relative;
-  background: transparent;
-  border-radius: 0;
-  border: 1px solid var(--line);
-  text-align: left;
-  padding: 26px;
-  min-height: 230px;
-  display: flex;
-  align-items: start;
-}
-button.plate:hover:not(:disabled),
-button.plate:focus-visible {
-  background: #fdfbf6;
-}
-.plate-title {
-  font-size: 25px;
-  font-weight: 450;
-  line-height: 1.18;
-  letter-spacing: -0.035em;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.collection > .plate {
-  min-height: clamp(235px, 36vh, 380px);
-  padding: 40px 4vw;
-}
-.collection > .plate .plate-title {
-  font-size: clamp(32px, 3.4vw, 56px);
-  max-width: 28ch;
-}
-.plate-meta {
-  position: absolute;
-  inset: auto 0 0;
-  justify-content: space-between;
-  font-size: 13px;
-  gap: 10px;
-  padding: 10px 16px;
-  border-width: 1px 0 0;
-  opacity: 0;
-  transform: translateY(4px);
-  transition:
-    opacity 100ms,
-    transform 100ms;
-}
-.plate-meta span,
 small {
-  font:
-    12px "Adwaita Mono",
-    monospace;
+  font: var(--gr-type-meta);
   color: var(--muted);
-}
-.plate:is(:hover, :focus-visible) .plate-meta {
-  opacity: 1;
-  transform: none;
-  transition-duration: 150ms;
 }
 .progress {
   position: absolute;
@@ -244,18 +130,6 @@ small {
   height: 1px;
   background: var(--accent);
   left: 0;
-}
-.drop {
-  position: fixed;
-  inset: 14px;
-  background: #f7f5efe6;
-  border: 1px solid var(--ink);
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-}
-.drop .glass {
-  padding: 10px 21px;
 }
 .reader {
   display: grid;
@@ -488,12 +362,5 @@ textarea {
   color: #88331d;
 }
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition: none !important;
-  }
-  .plate-meta {
-    transform: none;
-  }
+  button { transition: none; }
 }
