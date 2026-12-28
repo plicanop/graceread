@@ -167,7 +167,10 @@ def summary(report):
         pages, words, anchors, ip = [str(m.get(k, "—")) for k in counts]
         if "expected_anchors" in m:
             anchors += "/" + str(m["expected_anchors"])
-        lines.append(f"{row['id']:21} {row['status']:8} {row['ms']:8} {pages:8} {words:8} {anchors:10} {ip}")
+        lines.append(f"{row['id']:21} {row['status']:8} {row['ms']:8} {pages:>8} {words:>8} {anchors:>10} {ip:>14}")
+        if m.get("replacement_chars") or m.get("unlocated_words"):
+            lines.append(f"  Replacement characters {m['replacement_chars']} · "
+                         f"Words without usable boxes {m['unlocated_words']}")
         if row.get("reason"):
             failed = [k for k, v in row.get("checks", {}).items() if v == "fail"]
             lines.append("  " + " · ".join([row["reason"], *failed]))

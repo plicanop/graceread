@@ -1,6 +1,6 @@
 # GraceRead V1 — Tasks and verification
 
-**2026-12-28 · Concept confirmed · Local PDF reading implemented.** This is the handoff for [the V1 contract](PROJECT.md). The product owner confirmed [D-001 through D-016](DECISIONS.md#accepted-decisions). The order below is a proposed engineering sequence. It does not reduce the release scope.
+**2026-12-28 · Concept confirmed · Local PDF reading and evaluation harness implemented.** This is the handoff for [the V1 contract](PROJECT.md). The product owner confirmed [D-001 through D-016](DECISIONS.md#accepted-decisions). The order below is a proposed engineering sequence. It does not reduce the release scope.
 
 ## Current state
 
@@ -118,6 +118,22 @@ python3 -m unittest discover -s tests/evaluation -v
 ```
 
 On 2026-12-28 all six public files matched manifest `2026-12-28.1` from an empty cache. The first instrumented local run against T01 at `aaa24b0` used Poppler 26.12.0 and strace 7.4. Bitcoin (9 pages) and LocateAnything v2 (42 pages) passed all ten sampled anchors together. LIGO v1, Circadian Clocks v1 and Navier–Stokes v1 failed ingestion. Their Poppler XML contained control characters. Downstream checks on rejected inputs were blocked. All three synthetic cases passed, including image-only detection and safe rejection of truncated bytes. There were zero attempted IP calls across the eight PDF cases. Nine runner tests passed.
+
+The [PDF adapter](src-tauri/src/library/pdf.rs) now retries XML parsing only on an invalid XML character. It marks each forbidden glyph with U+FFFD in the text index and keeps the original PDF, word position and rectangle. The regression test failed before this fix and passed afterwards. Malformed XML and invalid UTF-8 still fail. The Poppler dependency is unchanged.
+
+The rerun used the same manifest, pinned input bytes and expectations. **Eight passed, zero failed and one blocked.** Across the five papers, 114 of 114 pages matched their reference word counts and 25 of 25 ordered landmarks survived annotation, reopen and duplicate import. Visual inspection confirmed that the 25 sample locations matched the rendered source regions. Independent human review of extraction quality remains open.
+
+| PDF | Pages | Indexed words | Restored anchors | Observed time | Fidelity limits observed |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Bitcoin | 9 | 3,582 | 5/5 | 4,250 ms | No flagged glyphs or boxes |
+| LocateAnything v2 | 42 | 18,802 | 5/5 | 13,195 ms | No flagged glyphs or boxes |
+| LIGO GW150914 v1 | 16 | 12,556 | 5/5 | 8,119 ms | 3 replacement characters |
+| Robust Circadian Clocks v1 | 22 | 16,085 | 5/5 | 7,895 ms | 2 replacement characters |
+| Navier–Stokes Lost in Translation v1 | 25 | 16,000 | 5/5 | 5,457 ms | 4 replacement characters and 7 words without usable boxes |
+
+These times include tracing, search, selected page rendering and reimport. They are single observations. The eight PDF probes recorded zero IP attempts. The [local reports](tests/evaluation/README.md) are written under `tests/evaluation/reports/` as `local.json` and `local.txt`. Downloaded sources and reports are ignored by Git.
+
+All ten runner tests passed after adding text report coverage for fidelity warnings. Three deliberate changes to the synthetic control in memory confirmed the probe fails on reversed reading order, wrong word counts and a missing anchor. The frontend build, Rust formatting, strict Clippy, 14 default Rust tests and three additional native credential and prompt tests passed. The unsigned AppImage launched offline and initialised schema 1 on a temporary KWin Wayland display with host Poppler installed.
 
 Olah's HTML digest passed. Web ingestion and overlay checks remain blocked on T04 and T11. Blueprint generation, edition rendering, multilingual narration, sketch critique, Keep and the complete journey remain pending. The separate `python3 tests/evaluation/run.py --live sarvam` command sends a single fixed synthetic prompt and may use credits. It was not run.
 

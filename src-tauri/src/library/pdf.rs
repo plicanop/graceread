@@ -147,8 +147,20 @@ fn number(node: Node<'_, '_>, key: &str) -> Result<f32> {
 fn append(import: &mut Import, xml: &[u8]) -> Result<()> {
     let data = std::str::from_utf8(xml).map_err(|_| INVALID)?;
     // Discard Poppler's HTML doctype. No entity resolver or webview HTML.
-    let tree = roxmltree::Document::parse(&data[data.find("<html").ok_or(INVALID)?..])
-        .map_err(|_| INVALID)?;
+    let html = &data[data.find("<html").ok_or(INVALID)?..];
+    let repaired;
+    let tree = match roxmltree::Document::parse(html) {
+        // Poppler can emit raw glyph codes forbidden by XML 1.0. Mark each
+        // unknown glyph in the text index without dropping its word or box.
+        Err(roxmltree::Error::NonXmlChar(..)) => {
+            repaired = html.replace(
+                |c| matches!(c, '\0'..='\x08' | '\x0b' | '\x0c' | '\x0e'..='\x1f' | '\u{fffe}' | '\u{ffff}'),
+                "\u{fffd}",
+            );
+            roxmltree::Document::parse(&repaired)
+        }
+        result => result,
+    }.map_err(|_| INVALID)?;
     if import.pages.is_empty() {
         import.title = tree
             .descendants()
@@ -192,4 +204,28 @@ fn append(import: &mut Import, xml: &[u8]) -> Result<()> {
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unmapped_glyphs_keep_their_place_without_relaxing_xml_validation() {
+        let mut import = Import {
+            title: None,
+            pages: vec![],
+        };
+        let xml = b"<html><page width='100' height='100'>\
+            <word xMin='10' yMin='20' xMax='20' yMax='30'>A&amp;B</word>\
+            <word xMin='20' yMin='20' xMax='30' yMax='30'>\x01</word>\
+            <word xMin='30' yMin='20' xMax='40' yMax='30'>C\x10D</word>\
+            </page></html>";
+        append(&mut import, xml).unwrap();
+        let page = &import.pages[0];
+        assert_eq!(page.text(), "A&B \u{fffd} C\u{fffd}D");
+        assert_eq!(page.words[1].rect[0], 0.2);
+        assert!(append(&mut import, b"<html><page>\x01</html>").is_err());
+        assert!(append(&mut import, b"<html>\xff</html>").is_err());
+    }
 }

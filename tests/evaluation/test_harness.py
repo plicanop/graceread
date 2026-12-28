@@ -87,6 +87,18 @@ class Contract(unittest.TestCase):
             self.assertEqual(row["status"], "blocked")
             self.assertEqual(row["checks"]["digest"], "pass")
 
+    def test_text_report_surfaces_fidelity_limits_on_a_pass(self):
+        report = {
+            "mode": "local", "manifest": self.spec["revision"], "utc": "2026-12-28",
+            "environment": dict(commit="test", os="Linux", arch="x86_64", poppler="26"),
+            "provider": {"requests": 0}, "totals": {"pass": 1},
+            "results": [dict(id="control", status="pass", ms=1,
+                             metrics=dict(replacement_chars=2, unlocated_words=1))],
+        }
+        text = run.summary(report)
+        self.assertIn("Replacement characters 2", text)
+        self.assertIn("Words without usable boxes 1", text)
+
     def test_network_regression_fails_the_fixture(self):
         with patch.object(execution, "local", return_value={
                 "checks": {"zero_network": "fail"}, "metrics": {"ip_attempts": 1}}):
