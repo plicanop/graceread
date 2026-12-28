@@ -91,5 +91,5 @@ resource captions. The Rust tests additionally cover oversized budget inputs.
   cost, routing preference or human comprehension; D-014 and O-02/O-03 remain
   open. Any live provider comparison requires separate approval, real provider
   results and sanitised run metadata.
-- Other tracks' base failures (jobs/editions/publication) are outside this
-  branch and were not touched.
+- On the integrated branch all active tests pass, including the previously
+  failing jobs, editions and publication base tests.
