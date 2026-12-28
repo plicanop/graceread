@@ -1,0 +1,70 @@
+/* DESIGN.md · Shared values only. Each surface owns its selectors. */
+:root {
+  --gr-paper: #f7f5ef;
+  --gr-paper-raised: #fdfbf6;
+  --gr-paper-tint: #eae8df;
+  --gr-ink: #232820;
+  --gr-ink-muted: #62685e;
+  --gr-ink-rule: #c9c9bf;
+  --gr-ink-accent: #a14a29;
+  --gr-ink-focus: var(--gr-ink-accent);
+  --gr-glass: rgb(250 249 244 / 85%);
+  --gr-glass-edge: rgb(43 45 34 / 18%);
+  --gr-glass-blur: 16px;
+  --gr-glass-fallback: var(--gr-paper-raised);
+
+  --gr-font-sans: "Futura", "Avenir Next", "Inter", "Adwaita Sans", system-ui, sans-serif;
+  --gr-font-math: "STIX Two Math", "Latin Modern Math", "Cambria Math", math, serif;
+  --gr-font-mono: "Adwaita Mono", "Noto Sans Mono", ui-monospace, monospace;
+  --gr-type-title: 500 clamp(2rem, 3.4vw, 3.5rem) / 1.18 var(--gr-font-sans);
+  --gr-type-body: 400 1rem / 1.55 var(--gr-font-sans);
+  --gr-type-control: 500 0.875rem / 1.4 var(--gr-font-sans);
+  --gr-type-math: 400 1em / 1.5 var(--gr-font-math);
+  --gr-type-meta: 400 0.75rem / 1.5 var(--gr-font-mono);
+
+  --gr-hairline: 1px;
+  --gr-rule: var(--gr-hairline) solid var(--gr-ink-rule);
+  --gr-glass-border: var(--gr-hairline) solid var(--gr-glass-edge);
+  --gr-focus-ring: 2px solid var(--gr-ink-focus);
+  --gr-focus-offset: 2px;
+  --gr-radius-frame: 0px;
+  --gr-radius-pill: 9999px;
+
+  /* Stacking within each webview. Native window order is separate. */
+  --gr-z-paper: 0;
+  --gr-z-annotation: 10;
+  --gr-z-metadata: 20;
+  --gr-z-controls: 30;
+  --gr-z-capsule: 40;
+  --gr-z-overlay: 50;
+  --gr-z-capture: 60;
+
+  --gr-motion-properties: transform, opacity;
+  --gr-motion-blueprint-property: stroke-dashoffset;
+  --gr-motion-reveal: 150ms;
+  --gr-motion-dismiss: 100ms;
+  --gr-motion-capsule: 260ms;
+  --gr-motion-edition: 325ms;
+  --gr-motion-blueprint: 300ms;
+  --gr-motion-crossfade: 120ms;
+  --gr-motion-ease: cubic-bezier(0.2, 0, 0.2, 1);
+  /* Sample a critically damped spring. Retarget from the current value. */
+  --gr-motion-spring: linear(
+    0, 0.062 5%, 0.192 10%, 0.338 15%, 0.476 20%, 0.596 25%,
+    0.694 30%, 0.831 40%, 0.911 50%, 0.955 60%, 0.978 70%, 0.991 80%, 1
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --gr-motion-properties: opacity;
+    --gr-motion-blueprint-property: opacity;
+    --gr-motion-reveal: var(--gr-motion-crossfade);
+    --gr-motion-dismiss: var(--gr-motion-crossfade);
+    --gr-motion-capsule: var(--gr-motion-crossfade);
+    --gr-motion-edition: var(--gr-motion-crossfade);
+    --gr-motion-blueprint: var(--gr-motion-crossfade);
+    --gr-motion-ease: linear;
+    --gr-motion-spring: linear;
+  }
+}

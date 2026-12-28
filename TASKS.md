@@ -39,7 +39,7 @@ Each item needs automated unit and integration coverage plus an actual desktop c
 - [x] **T02 — Establish the evaluation harness early** · D-014. The [runner](tests/evaluation/run.py) and [versioned manifest](tests/evaluation/manifest.json) cover source integrity and T01 extraction, reading order, anchors, scan detection, damaged files and network isolation. See the [baseline](#t02-evaluation-baseline).
 - [ ] **T03 — Validate platform constraints** · F12–F13, D-015. Test global shortcuts, portal capture, top-edge anchoring, always-on-top, focus, resizing, blur, permission denial and microphone access on real Plasma Wayland. Prove both surfaces read one Rust store with headquarters minimised. Document platform choices and evaluate O-01.
 - [ ] **T04 — Complete source adapters and eligibility** · F01–F03. Exercise PDF, arXiv, technical EPUB, Markdown and clean web snapshots. Verify local search, position, source fidelity, offline assets, author figures, math, code and tables. Try a short technical EPUB and a long PDF. Test chapter selection where separable, missing text, incomplete pages and unsupported widgets.
-- [ ] **T05 — Build headquarters and direct reading** · F06, F13. Verify On the Desk, archive, real SVG and typographic plates, Kept, capsule import, drag/drop, direct reading and restoration. Check metadata parity by pointer and keyboard, state transitions, sizing, contrast and reduced motion.
+- [ ] **T05 — Build headquarters and direct reading** · F06, F13. Follow [DESIGN.md](DESIGN.md) and use the [shared tokens](src/styles/tokens.css). Verify On the Desk, archive, real SVG and typographic plates, Kept, capsule import, drag/drop, direct reading and restoration. Check metadata parity by pointer and keyboard, state transitions, sizing, contrast and reduced motion.
 - [ ] **T06 — Enforce permission and job boundaries** · F02–F03. Preserve native credential lookup and test missing, invalid, locked, replaced and removed keys. Verify action-specific input scope, external status, chapter isolation, explicit OCR, local diagnostics, cancellation, restart and resumption. Never silently replay a chargeable request with uncertain completion.
 
 ### Publication and thinking
@@ -88,6 +88,16 @@ Run the entire [J01–J10 journey](PROJECT.md#the-ten-step-release-journey) acro
 
 ### Verification status and handoff
 
+#### Host prerequisites (Arch Linux)
+
+- `strace`, `python` and `poppler` for local PDF evaluation. Cache the locked Cargo dependencies first. Only the optional public fixture download needs `curl`.
+- `nodejs`, `npm`, `base-devel`, stable Rust via `rust` or `rustup`, `webkit2gtk-4.1`, `gtk3`, `wayland` and `alsa-lib` for the [application build](README.md#run-on-arch-linux-with-kde-plasma-wayland).
+- `imagemagick`, `libsecret`, `iproute2`, `util-linux` and `ijs` for the [desktop checks](tests/README.md#t01-local-pdf-reader) on KDE Plasma Wayland.
+
+**Use real system packages.** If a required host package is missing during a build, desktop integration or verification, pause and ask the user to install it via `pacman`. Verify the installed path and package ownership before continuing. Do not download, vendor or run temporary binaries or libraries to bypass missing packages. Only non-essential checks with explicit user approval may use a temporary workaround.
+
+#### T01 direct reading
+
 See [D-017](DECISIONS.md#d-017--preserve-the-original-pdf-and-index-its-page-coordinates) for identity, IR, source storage and parser selection. The [test instructions](tests/README.md) record fixture identity, host tools and profile isolation.
 
 - The frontend build, formatting and strict Clippy checks passed. The Rust suite passed 13 tests. Six tests are opt-in. The local keyring round trip, unavailable keyring and masked native prompt checks also passed when run separately. Live provider checks were excluded.
@@ -123,13 +133,15 @@ The [PDF adapter](src-tauri/src/library/pdf.rs) now retries XML parsing only on 
 
 The rerun used the same manifest, pinned input bytes and expectations. **Eight passed, zero failed and one blocked.** Across the five papers, 114 of 114 pages matched their reference word counts and 25 of 25 ordered landmarks survived annotation, reopen and duplicate import. Visual inspection confirmed that the 25 sample locations matched the rendered source regions. Independent human review of extraction quality remains open.
 
-| PDF | Pages | Indexed words | Restored anchors | Observed time | Fidelity limits observed |
+**Host verification · 2026-12-28.** `which strace` resolved to `/usr/bin/strace` and `pacman -Qo /usr/bin/strace` confirmed `strace 7.4-1`. The offline run at `3f35184` passed the socket guard’s positive control and reproduced all fixture results in 20.932 seconds, with zero provider requests. `npm run build` also passed with the shared tokens loaded.
+
+| PDF | Pages | Indexed words | Restored anchors | Host run | Fidelity limits observed |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Bitcoin | 9 | 3,582 | 5/5 | 4,250 ms | No flagged glyphs or boxes |
-| LocateAnything v2 | 42 | 18,802 | 5/5 | 13,195 ms | No flagged glyphs or boxes |
-| LIGO GW150914 v1 | 16 | 12,556 | 5/5 | 8,119 ms | 3 replacement characters |
-| Robust Circadian Clocks v1 | 22 | 16,085 | 5/5 | 7,895 ms | 2 replacement characters |
-| Navier–Stokes Lost in Translation v1 | 25 | 16,000 | 5/5 | 5,457 ms | 4 replacement characters and 7 words without usable boxes |
+| Bitcoin | 9 | 3,582 | 5/5 | 2,123 ms | No flagged glyphs or boxes |
+| LocateAnything v2 | 42 | 18,802 | 5/5 | 6,735 ms | No flagged glyphs or boxes |
+| LIGO GW150914 v1 | 16 | 12,556 | 5/5 | 4,203 ms | 3 replacement characters |
+| Robust Circadian Clocks v1 | 22 | 16,085 | 5/5 | 3,945 ms | 2 replacement characters |
+| Navier–Stokes Lost in Translation v1 | 25 | 16,000 | 5/5 | 2,785 ms | 4 replacement characters and 7 words without usable boxes |
 
 These times include tracing, search, selected page rendering and reimport. They are single observations. The eight PDF probes recorded zero IP attempts. The [local reports](tests/evaluation/README.md) are written under `tests/evaluation/reports/` as `local.json` and `local.txt`. Downloaded sources and reports are ignored by Git.
 
