@@ -1,3 +1,4 @@
+import { Activity, Credentials } from "./Activity";
 import { useEffect, useRef, useState } from "react";
 import { extensions, type Source } from "./library";
 import { Plate } from "./Plates";
@@ -144,6 +145,8 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
               </div>
               {panel === "Settings" ? (
                 <>
+                <Credentials />
+                <Activity />
                 <label><input type="checkbox" checked={opaque} onChange={e => setOpaque(e.target.checked)} /> Reduce transparency for this session</label>
                 <label><input type="checkbox" checked={reduce} onChange={e => setReduce(e.target.checked)} /> Reduce motion for this session</label>
                 </>
@@ -163,7 +166,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
                       onClick={() => file && void upload(file)}>Read Directly</button>
                     <button disabled>Compose Edition</button>
                   </div>
-                  <p>Direct reading stays on this device. Composition is unavailable. Your intention won’t be saved.</p>
+                  <p>Direct reading stays on this device. Composition is unavailable until edition generation ships in T07. Your intention won’t be saved.</p>
                   {warning && <p role="alert">{warning}</p>}
                 </>
               )}
@@ -174,6 +177,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
       <div className="canvas" inert={!!busy || !!panel}>
         {view === "Kept" || (!latest && !busy) ? (
           <section className="empty">
+            {view === "Desk" && <Activity />}
             <h1>{view === "Kept" ? "Kept" : view === "Desk" ? "On the Desk" : "Library"}</h1>
             {view === "Kept" ? <p>Discoveries you choose to keep will appear here.</p> : <>
               <p>Open a paper, manuscript or technical essay to read locally.</p>
@@ -183,6 +187,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
         ) : latest && (
           <>
             <h1>{view === "Desk" ? "On the Desk" : "Library"}</h1>
+            {view === "Desk" && <Activity />}
             {view === "Desk" && <Plate doc={latest} open={open} />}
             {view === "Desk" && archive.length > 0 && <h2>The Archive</h2>}
             <div className="archive">

@@ -288,6 +288,124 @@ async function positionRecovery() {
   check(Math.abs($(".viewport").scrollTop - 155) < 4, "retried position did not reopen");
 }
 
+async function capture(name) {
+  if (!window.directTest.capture) return;
+  await sleep(400);
+  check((await fetch("/" + name, {method: "POST"})).ok, "virtual display capture");
+}
+
+async function credentials() {
+  const original = window.testInvoke;
+  window.testInvoke = (command, ...rest) => command === "sarvam_status"
+    ? Promise.reject("private diagnostic") : original(command, ...rest);
+  await click("Settings");
+  await until(() => button("Check again"), "locked keyring");
+  check(!document.body.innerText.includes("private diagnostic"), "raw keyring diagnostic");
+  window.testInvoke = original;
+  await click("Check again");
+  await until(() => button(saved ? "Replace" : "Connect"), "native key state");
+  check(!!button("Remove") === saved, "remove availability");
+  if (saved && !restart) {
+    await capture("settings");
+    await click("Test connection · may use credits");
+    await until(() => button("Send test"), "test preview");
+    check($(".invitation").innerText.includes("No document content"), "synthetic scope");
+    await click("Back");
+  }
+  let prompt = 0;
+  window.testInvoke = (command, ...rest) => {
+    if (command === "sarvam_connect") {
+      prompt++;
+      return Promise.resolve(false);
+    }
+    return original(command, ...rest);
+  };
+  await click(saved ? "Replace" : "Connect");
+  await until(() => $(".credentials").innerText.includes("unchanged"), "cancelled prompt");
+  check(prompt === 1 && !!button("Remove") === saved, "prompt changed key");
+  window.testInvoke = original;
+  await click("Close");
+}
+
+async function checkpoints() {
+  await until(() => $(".canvas .activity summary"), "startup journal");
+  $(".canvas .activity summary").click();
+  await until(() => button("Resume"), "acknowledged checkpoint");
+  check(!$('[data-state=uncertain] button') &&
+    $('[data-state=uncertain]').innerText.includes("May already have been charged"), "unsafe recovery");
+  check($('[data-state=failed]').innerText.includes("replace"), "typed error");
+  await capture("activity");
+  const original = window.testInvoke;
+  let attempts = 0;
+  window.testInvoke = (command, args, options) => {
+    if (command === "resume_job" && args.jobId === "checkpoint") {
+      attempts++;
+      return Promise.reject({code: "offline", message: "private diagnostic"});
+    }
+    return original(command, args, options);
+  };
+  await click("Resume");
+  await until(() => $(".activity [role=alert]")?.innerText.includes("unavailable"), "resume error");
+  check(attempts === 1, "automatic resume");
+  window.testInvoke = original;
+  await click("Cancel");
+  await until(() => $('[data-state=cancelled]'), "durable cancel");
+  check(!button("Resume"), "cancelled checkpoint resumable");
+}
+
+async function scanPreview() {
+  const original = window.testInvoke;
+  let grant;
+  let job;
+  let completed = false;
+  window.testInvoke = async (command, args, options) => {
+    if (command === "preview_action") {
+      const preview = await original(command, args, options);
+      grant = preview.grantId;
+      job = {id: "ui-only", state: "queued", scope: preview.scope, version: 1,
+        errorCode: null, externalActive: false};
+      return preview;
+    }
+    if (command === "start_job" && grant && args.grantId === grant) {
+      grant = null;
+      return job;
+    }
+    const result = await original(command, args, options);
+    if (completed && command === "read_page" && args.id === job.scope.documentId && args.page === 1)
+      return {...result, transcription: "Offline refresh control"};
+    return result;
+  };
+  await click("Extract with Sarvam Vision");
+  if (saved) {
+    await until(() => button("Send page"), "OCR preview");
+    check($(".scan").innerText.includes("Only page 1 goes to Sarvam Vision. Uses API credits."), "scope");
+    await capture("preview");
+    await click("Send page");
+    await until(() => $(".reader-head [role=status]")?.innerText.includes("active"), "queued activity");
+    $(".reader-head [role=status]").click();
+    await until(() => $("aside [data-state=queued]"), "reader journal");
+    const emit = (state, version) => window.__TAURI_INTERNALS__.runCallback(window.jobHandler,
+      {event: "job_changed", payload: {...job, state, version, externalActive: state !== "completed"}});
+    emit("sending", 2);
+    await until(() => $("aside [data-state=sending]"), "live send");
+    await click("Close panel");
+    await click("Find");
+    await until(() => $(".find input"), "reading during extraction");
+    await click("Close panel");
+    emit("fetching", 4);
+    emit("submitted", 3);
+    completed = true;
+    emit("completed", 5);
+    emit("sending", 2);
+    await until(() => $(".transcription")?.innerText.includes("Offline refresh control"), "completion refresh");
+    check($(".reader-head [role=status]").innerText === "completed", "stale event");
+  } else {
+    await until(() => button("Connect"), "invited local setup");
+    check(!grant, "missing key preview");
+  }
+  window.testInvoke = original;
+}
+
 async function verify() {
   check(
     (await invoke("plugin:app|identifier")) === identifier,
@@ -297,6 +415,8 @@ async function verify() {
   check((await invoke("sarvam_status")) === saved, "Unexpected keyring state");
   await until(() => $(".plate") || $(".empty"), "local desk");
   check(!!$(".plate") === restart, "Unexpected starting library");
+  await credentials();
+  if (restart) await checkpoints();
   if (!restart) {
     await upload("/sample", "IJS · résumé.pdf");
     await page(1);
@@ -341,6 +461,7 @@ async function verify() {
       button("Extract with Sarvam Vision") && !$(".words span"),
       "scan requires explicit extraction",
     );
+    await scanPreview();
     await click("← Desk");
     await until(() => $(".plate"), "desk after scan");
     await upload("/sample", "duplicate.pdf", true);

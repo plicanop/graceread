@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { readPage, render, type Anchor, type Note, type Page, type Source } from "./library";
+import { localError, readPage, render, type Anchor, type Note, type Page, type Source } from "./library";
 import { Scan } from "./Scan";
 
 type Props = {
@@ -11,7 +11,6 @@ type Props = {
   target?: Anchor;
   select: (anchor: Anchor | null) => void;
   remember: (offset: number) => void;
-  processing: (busy: boolean) => void;
 };
 
 function includes(range: Anchor["range"], index: number) {
@@ -27,7 +26,6 @@ export function SourcePage({
   target,
   select,
   remember,
-  processing,
 }: Props) {
   const { id, format, eligibility } = source;
   const pdf = format === "pdf";
@@ -51,7 +49,7 @@ export function SourcePage({
         setImage(url);
       })
       .catch((error) => {
-        if (active) setError(String(error));
+        if (active) setError(localError(error));
       });
     return () => {
       active = false;
@@ -161,8 +159,6 @@ export function SourcePage({
               id={id}
               page={page}
               data={data}
-              processing={processing}
-              update={(transcription) => setData({ ...data, transcription })}
             />
           )}
           <div

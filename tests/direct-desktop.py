@@ -54,6 +54,15 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self):
+        if self.path in ("/settings", "/preview", "/activity") and self.server.capture:
+            folder = self.server.capture
+            env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=(folder / "bus").read_text().strip(),
+                       XDG_CONFIG_HOME=str(folder / "config"), XDG_DATA_HOME=str(folder / "data"))
+            sp.run(["spectacle", "-b", "-n", "-f", "-o", folder / (self.path[1:] + ".png")],
+                   env=env, check=True, timeout=15)
+            self.send_response(200)
+            self.end_headers()
+            return
         if self.path != "/result":
             self.send_error(404)
             return
@@ -69,13 +78,18 @@ def check_trace(trace, port):
             if re.search(r"(?:sa_family=AF_INET|sin6?_port=)", line)]
     unexpected = [line for line in inet if f"htons({port})" not in line or HOST not in line]
     if unexpected or not inet:
-        raise RuntimeError(f"External socket attempts: {len(unexpected)}. Traced IP calls: {len(inet)}. "
-                           + " ".join(unexpected[:2]))
+        raise RuntimeError(f"External socket attempts: {len(unexpected)}. Traced IP calls: {len(inet)}.")
     print(f"  {len(inet)} loopback socket calls, zero external attempts", flush=True)
 
 
 def launch(server, folder, identifier, saved, restart, idle, build, headquarters=False):
-    params = dict(headquarters=headquarters, saved=saved, restart=restart, idle=idle, identifier=identifier)
+    # Capture only on an explicitly designated virtual display and private KWin bus.
+    folder_name = os.getenv("T06_DIR")
+    capture = Path(folder_name) if folder_name and saved and build is False else None
+    if capture:
+        assert os.environ["WAYLAND_DISPLAY"] == "wayland-" + capture.name
+    server.capture = capture
+    params = dict(capture=bool(capture), headquarters=headquarters, saved=saved, restart=restart, idle=idle, identifier=identifier)
     settings = folder / "gtk-3.0"
     settings.mkdir(exist_ok=True)
     (settings / "settings.ini").write_text("[Settings]\ngtk-enable-animations=false\n")
@@ -87,7 +101,10 @@ def launch(server, folder, identifier, saved, restart, idle, build, headquarters
     window.directTest = %s;
     window.forbidden = [];
     window.testInvoke = (command, args, options) => {
-      if ((window.linear && command === "render_page") || command === "extract_page") {
+      if (command === "plugin:event|listen" && args.event === "job_changed")
+        window.jobHandler = args.handler;
+      if ((window.linear && command === "render_page") ||
+          ["start_job", "resume_job", "extract_page", "sarvam_test", "sarvam_connect", "sarvam_disconnect"].includes(command)) {
         window.forbidden.push(command);
         return Promise.reject("Forbidden reader command");
       }
@@ -133,13 +150,26 @@ def run(folder, identifier, port, saved, quick, build):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             launch(server, folder, identifier, saved, False, 3200 if quick else 93000, build)
+            # Real SQLite checkpoints, no key, grant, prompt or page image in the journal.
+            with sqlite3.connect(folder / identifier / "v1/library.sqlite3") as db:
+                assert db.execute("SELECT count(*) FROM jobs").fetchone() == (0,)
+                scan, = db.execute("SELECT id FROM documents WHERE title='scan'").fetchone()
+                db.executemany("""INSERT INTO jobs
+                    (id, kind, document, page, state, version, provider_job_id, error_code, created_at, updated_at)
+                    VALUES (?,?,?,?,?,3,?,?,1,1)""", [
+                    ("checkpoint", "ocr", scan, 1, "submitted", "offline-checkpoint", None),
+                    ("interrupted", "test", None, None, "uncertain", None, "unknownOutcome"),
+                    ("rejected", "test", None, None, "failed", None, "invalidKey"),
+                ])
             launch(server, folder, identifier, saved, True, 3200, False)
         finally:
             server.shutdown()
     root = folder / identifier / "v1"
     with sqlite3.connect(root / "library.sqlite3") as db:
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
-        assert db.execute("PRAGMA user_version").fetchone() == (2,)
+        assert db.execute("PRAGMA user_version").fetchone() == (3,)
+        assert dict(db.execute("SELECT id,state FROM jobs")) == {
+            "checkpoint": "cancelled", "interrupted": "uncertain", "rejected": "failed"}
         assert db.execute("SELECT count(*) FROM documents").fetchone() == (7,)
         assert db.execute("SELECT count(transcription) FROM pages").fetchone() == (0,)
         assert db.execute("SELECT page,quote,body FROM notes").fetchone() == (

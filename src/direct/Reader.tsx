@@ -1,6 +1,7 @@
+import { Activity, active, useActivity } from "./Activity";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  extensions,
+  localError, extensions,
   notes as loadNotes,
   save,
   remove,
@@ -12,7 +13,7 @@ import {
 import { SourcePage } from "./SourcePage";
 import { Editor, Notes, Search, type Draft } from "./Tools";
 
-type Panel = "Find" | "Notes";
+type Panel = "External activity" | "Find" | "Notes";
 
 export function Reader({
   source,
@@ -30,7 +31,8 @@ export function Reader({
   const [draft, setDraft] = useState<Draft>();
   const [notes, setNotes] = useState<Note[]>([]);
   const [error, setError] = useState("");
-  const [processing, setProcessing] = useState(false);
+  const {jobs, warning} = useActivity();
+  const running = jobs.filter(active).length;
   const [exit, setExit] = useState<{ input?: File | string; failed: boolean }>();
   const leaving = !!exit;
   const [saveFailed, setSaveFailed] = useState(false);
@@ -44,7 +46,7 @@ export function Reader({
     try {
       setNotes(await loadNotes(id));
     } catch (error) {
-      setError(String(error));
+      setError(localError(error));
     }
   }, [id]);
   useEffect(() => {
@@ -76,7 +78,6 @@ export function Reader({
   const go = useCallback(
     (next: number, anchor?: Anchor) => {
       if (
-        processing ||
         leaving ||
         draft ||
         !Number.isInteger(next) ||
@@ -89,7 +90,7 @@ export function Reader({
       setTarget(anchor ? { ...anchor } : undefined);
       setPage(next);
     },
-    [processing, leaving, draft, pageCount],
+    [leaving, draft, pageCount],
   );
 
   async function flushAndClose(input?: File | string) {
@@ -105,7 +106,7 @@ export function Reader({
   }
 
   async function leave(input?: File | string) {
-    if (draft || processing || leaving) return;
+    if (draft || leaving) return;
     setExit({ input, failed: false });
     await flushAndClose(input);
   }
@@ -129,10 +130,10 @@ export function Reader({
     const keyboard = (event: KeyboardEvent) => {
       if (event.ctrlKey && event.key.toLowerCase() === "o") {
         event.preventDefault();
-        if (!draft && !processing && !leaving) chooser.current?.click();
+        if (!draft && !leaving) chooser.current?.click();
         return;
       }
-      if (draft || processing || leaving || event.defaultPrevented) return;
+      if (draft || leaving || event.defaultPrevented) return;
       if (event.ctrlKey && event.key === "f") {
         event.preventDefault();
         setPanel("Find");
@@ -157,7 +158,7 @@ export function Reader({
     };
     window.addEventListener("keydown", keyboard);
     return () => window.removeEventListener("keydown", keyboard);
-  }, [page, go, draft, processing, leaving]);
+  }, [page, go, draft, leaving]);
 
   const jump = (anchor: Anchor) => go(anchor.page, anchor);
   const annotate = (anchor: Anchor) => {
@@ -183,7 +184,7 @@ export function Reader({
       className="reader"
       onDragOver={event => {
         event.preventDefault();
-        if (!draft && !processing && event.dataTransfer.types.includes("Files")) setDragging(true);
+        if (!draft && event.dataTransfer.types.includes("Files")) setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
       onDrop={event => {
@@ -204,7 +205,7 @@ export function Reader({
       }}
     >
       {dragging && <div className="drop"><span>Drop to open or compose</span></div>}
-      <input hidden type="file" ref={chooser} accept={extensions} disabled={!!draft || processing || leaving}
+      <input hidden type="file" ref={chooser} accept={extensions} disabled={!!draft || leaving}
         onChange={event => {
           const file = event.currentTarget.files?.[0];
           if (file) void leave(file);
@@ -212,7 +213,7 @@ export function Reader({
         }} />
       <header className="reader-head" inert={leaving}>
         <button
-          disabled={!!draft || processing || leaving}
+          disabled={!!draft || leaving}
           onClick={() => void leave()}
         >
           ← Desk
@@ -220,7 +221,6 @@ export function Reader({
         <h1 title={title}>{title}</h1>
         <nav aria-label="Reading tools">
           <button
-            disabled={processing}
             aria-pressed={panel === "Find"}
             onClick={() => {
               setPanel(panel === "Find" ? null : "Find");
@@ -230,7 +230,6 @@ export function Reader({
             Find
           </button>
           <button
-            disabled={processing}
             aria-pressed={panel === "Notes"}
             onClick={() => {
               setPanel(panel === "Notes" ? null : "Notes");
@@ -241,11 +240,14 @@ export function Reader({
           </button>
           <button
             className={selection ? "solid" : ""}
-            disabled={processing}
             onClick={() => annotate(selection ?? { page, range: null })}
           >
             {selection ? "Annotate" : "Add note"}
           </button>
+          {(jobs.length > 0 || warning) && <button aria-pressed={panel === "External activity"}
+            onClick={() => setPanel(panel === "External activity" ? null : "External activity")}>
+            Activity <span role="status">{running ? running + " active" : jobs[0]?.state}</span>
+          </button>}
         </nav>
         <span
           className="progress"
@@ -264,7 +266,6 @@ export function Reader({
             notes={notes}
             select={setSelection}
             remember={remember}
-            processing={setProcessing}
           />
           <div
             className="glass pager"
@@ -273,7 +274,7 @@ export function Reader({
           >
             <button
               aria-label="Previous page"
-              disabled={page === 1 || processing}
+              disabled={page === 1}
               onClick={() => go(page - 1)}
             >
               ←
@@ -294,7 +295,6 @@ export function Reader({
                 defaultValue={page}
                 required
                 aria-label="Page number"
-                disabled={processing}
                 onFocus={(e) => e.currentTarget.select()}
                 onBlur={(e) => {
                   e.currentTarget.value = String(page);
@@ -304,7 +304,7 @@ export function Reader({
             </form>
             <button
               aria-label="Next page"
-              disabled={page === pageCount || processing}
+              disabled={page === pageCount}
               onClick={() => go(page + 1)}
             >
               →
@@ -330,7 +330,7 @@ export function Reader({
           </div>
         </div>
         {panel && (
-          <aside aria-label={panel} inert={processing}>
+          <aside aria-label={panel}>
             <div className="tools-head">
               <h2>{panel}</h2>
               <button
@@ -340,7 +340,7 @@ export function Reader({
                 ×
               </button>
             </div>
-            {panel === "Find" ? (
+            {panel === "External activity" ? <Activity expanded /> : panel === "Find" ? (
               <Search id={id} jump={jump} annotate={annotate} />
             ) : (
               <Notes

@@ -1,56 +1,36 @@
-import { useState } from "react";
-import { connect, connected, extract, type Page } from "./library";
+import { useEffect, useState } from "react";
+import { Invitation, useActivity } from "./Activity";
+import { readPage, type Page } from "./library";
 
-type Props = {
-  id: string;
-  page: number;
-  data: Page;
-  processing: (busy: boolean) => void;
-  update: (text: string) => void;
-};
+export function Scan({ id, page, data }: {id: string; page: number; data: Page}) {
+  const {jobs} = useActivity();
+  const [text, setText] = useState(data.transcription);
+  const [failed, setFailed] = useState(false);
+  const completed = jobs.some(({scope, state}) => state === "completed" &&
+    scope.kind === "ocr" && scope.documentId === id && scope.page === page);
 
-export function Scan({ id, page, data, processing, update }: Props) {
-  const [status, setStatus] = useState("");
-  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!completed || text) return;
+    let current = true;
+    void readPage(id, page).then(result => {
+      if (!current) return;
+      if (result.transcription) setText(result.transcription);
+      else setFailed(true);
+    }, () => { if (current) setFailed(true); });
+    return () => { current = false; };
+  }, [completed, text, id, page]);
 
-  async function request() {
-    processing(true);
-    setError("");
-    try {
-      setStatus("Checking your local keyring…");
-      if (!(await connected())) {
-        setStatus("Connecting to Sarvam…");
-        if (!(await connect())) return;
-      }
-      setStatus("Sarvam Vision is extracting page " + page + "…");
-      update(await extract(id, page));
-    } catch (error) {
-      setError(String(error));
-    } finally {
-      setStatus("");
-      processing(false);
-    }
-  }
-
-  if (data.transcription)
-    return (
-      <section className="transcription">
-        <strong>Sarvam Vision · Page {page}</strong>
-        <p>{data.transcription}</p>
-      </section>
-    );
+  if (text) return (
+    <section className="transcription">
+      <strong>Sarvam Vision · Page {page}</strong>
+      <p>{text}</p>
+    </section>
+  );
   return (
     <div className="scan">
-      <span>
-        {data.words.length ? "Limited embedded text." : "No embedded text."}{" "}
-        Only page {page} will be sent if you extract it. Uses API credits.
-      </span>
-      {status ? (
-        <span role="status">{status}</span>
-      ) : (
-        <button onClick={request}>Extract with Sarvam Vision</button>
-      )}
-      {error && <span role="alert">{error}</span>}
+      <span>{data.words.length ? "Limited embedded text." : "No embedded text."} Extraction uses API credits.</span>
+      {failed ? <p role="alert">Reopen this page to load the transcription.</p> :
+        <Invitation request={{kind: "ocr", documentId: id, page}} />}
     </div>
   );
 }

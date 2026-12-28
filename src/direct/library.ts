@@ -64,8 +64,14 @@ export const save = (
 export const remove = (id: string, noteId: number) =>
   invoke<void>("delete_note", { id, noteId });
 
-// These commands are reachable only from an explicit extraction request.
 export const connected = () => invoke<boolean>("sarvam_status");
 export const connect = () => invoke<boolean>("sarvam_connect");
-export const extract = (id: string, page: number) =>
-  invoke<string>("extract_page", { id, page });
+export const disconnect = () => invoke<void>("sarvam_disconnect");
+
+// Local adapter failures can include OS paths. Keep them out of notices.
+export function localError(error: unknown) {
+  const message = String(error);
+  return /\/(home|Users)\/|[a-z]:[\\/]Users[\\/]/i.test(message)
+    ? "Could not open or update local data. Check file access and free space."
+    : message;
+}

@@ -1,7 +1,8 @@
+import { ActivityProvider } from "./direct/Activity";
 import { useCallback, useEffect, useState } from "react";
 import { Desk } from "./direct/Desk";
 import { Reader } from "./direct/Reader";
-import { importDocument, list, type Source } from "./direct/library";
+import { localError, importDocument, list, type Source } from "./direct/library";
 
 export default function App() {
   const [documents, setDocuments] = useState<Source[]>([]);
@@ -19,7 +20,7 @@ export default function App() {
     try {
       setDocuments(await list());
     } catch (error) {
-      setMessage(String(error));
+      setMessage(localError(error));
     } finally {
       setBusy("");
     }
@@ -32,7 +33,7 @@ export default function App() {
     try {
       setCurrent(await importDocument(file));
     } catch (error) {
-      setMessage(String(error));
+      setMessage(localError(error));
     } finally {
       setBusy("");
     }
@@ -48,13 +49,15 @@ export default function App() {
 
   return (
     <div className={`${opaque ? "opaque" : ""} ${reduce ? "reduce" : ""}`}>
-      {current ? (
-        <Reader source={current} close={closeReader} />
-      ) : (
-        <Desk incoming={incoming} documents={documents} open={setCurrent} upload={open}
-          busy={busy} message={message} retry={refresh} resumeId={resumeId}
-          reduce={reduce} setReduce={setReduce} opaque={opaque} setOpaque={setOpaque} />
-      )}
+      <ActivityProvider documents={current ? [current, ...documents] : documents}>
+        {current ? (
+          <Reader source={current} close={closeReader} />
+        ) : (
+          <Desk incoming={incoming} documents={documents} open={setCurrent} upload={open}
+            busy={busy} message={message} retry={refresh} resumeId={resumeId}
+            reduce={reduce} setReduce={setReduce} opaque={opaque} setOpaque={setOpaque} />
+        )}
+      </ActivityProvider>
     </div>
   );
 }

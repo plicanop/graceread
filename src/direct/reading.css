@@ -114,7 +114,7 @@ h2 {
   box-shadow: 0 4px 18px #181e1012;
 }
 .notice button,
-.scan button,
+.scan button:not(.solid),
 .result-count button,
 .edit {
   white-space: nowrap;

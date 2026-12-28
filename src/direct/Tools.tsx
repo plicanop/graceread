@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { search, type Anchor, type Matches, type Note } from "./library";
+import { localError, search, type Anchor, type Matches, type Note } from "./library";
 
 type Jump = (anchor: Anchor) => void;
 
@@ -50,7 +50,7 @@ export function Search({
         jump(result.hits[0].anchor);
       }
     } catch (error) {
-      if (request.current === token) setError(String(error));
+      if (request.current === token) setError(localError(error));
     } finally {
       if (request.current === token) setPending(false);
     }
@@ -190,7 +190,7 @@ export function Editor({
     try {
       await commit(value);
     } catch (error) {
-      setError(String(error));
+      setError(localError(error));
       setBusy(false);
     }
   }

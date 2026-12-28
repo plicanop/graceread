@@ -1,0 +1,29 @@
+.credentials, .activity, .invitation {
+  font: var(--gr-type-control);
+  background: var(--gr-paper);
+  overflow-wrap: anywhere;
+}
+.credentials, .canvas .activity {
+  padding: 16px;
+  border: var(--gr-rule);
+}
+.credentials p, .activity p, .invitation p { margin: 4px 0 8px; color: var(--gr-ink-muted); }
+.credentials [role=status], .activity summary span, .job-line span, .reader-head [role=status] {
+  color: var(--gr-ink-accent);
+  font: var(--gr-type-meta);
+}
+.credentials button, .invitation button, .activity button {
+  border: var(--gr-rule);
+  margin: 3px 6px 3px 0;
+}
+.invitation:has(p) { padding: 10px 0; flex-basis: 100%; }
+.activity summary { cursor: pointer; }
+.activity summary:focus-visible { outline: var(--gr-focus-ring); outline-offset: var(--gr-focus-offset); }
+.activity summary span { margin-left: 12px; }
+.canvas .activity { margin-bottom: 18px; }
+.activity ul { list-style: none; padding: 0; margin: 0; max-height: 40vh; overflow: auto; }
+aside .activity { overflow: auto; }
+aside .activity ul { max-height: none; }
+.activity li { padding: 12px 3px; border-top: var(--gr-rule); margin-top: 8px; }
+.job-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.job-line strong { flex: 1 1 130px; }
