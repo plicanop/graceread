@@ -153,12 +153,12 @@ def run(folder, identifier, port, saved, quick, build):
             # Real SQLite checkpoints, no key, grant, prompt or page image in the journal.
             with sqlite3.connect(folder / identifier / "v1/library.sqlite3") as db:
                 assert db.execute("SELECT count(*) FROM jobs").fetchone() == (0,)
-                scan, = db.execute("SELECT id FROM documents WHERE title='scan'").fetchone()
+                scan, = db.execute("SELECT id FROM documents WHERE format='pdf' AND page_count=1").fetchone()
                 db.executemany("""INSERT INTO jobs
                     (id, kind, document, page, state, version, provider_job_id, error_code, created_at, updated_at)
                     VALUES (?,?,?,?,?,3,?,?,1,1)""", [
                     ("checkpoint", "ocr", scan, 1, "submitted", "offline-checkpoint", None),
-                    ("interrupted", "test", None, None, "uncertain", None, "unknownOutcome"),
+                    ("interrupted", "test", None, None, "sending", None, None),
                     ("rejected", "test", None, None, "failed", None, "invalidKey"),
                 ])
             launch(server, folder, identifier, saved, True, 3200, False)
