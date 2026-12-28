@@ -9,8 +9,11 @@ use super::{
     policy::{self, GrantStore},
     runner,
 };
+use crate::composition::{CompositionProgress, PROGRESS_EVENT, pipeline};
 use crate::library::job_store::SqliteJobStore;
-use crate::sarvam::{KeyringCredentialStore, scan::SarvamTransport};
+use crate::sarvam::{
+    KeyringCredentialStore, composition::SarvamCompositionTransport, scan::SarvamTransport,
+};
 use std::{collections::HashSet, path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
@@ -162,7 +165,38 @@ async fn run(app: &AppHandle, job_id: &str, resume: bool) {
     let Ok(store) = open_store(app) else {
         return;
     };
+    let Ok(Some(job)) = store.get(job_id) else {
+        return;
+    };
     let credentials = KeyringCredentialStore::new(app.config().identifier.clone());
+    if job.scope.is_composition() {
+        let transport = SarvamCompositionTransport::new();
+        let verifier = crate::composition::verification::Verifier;
+        let renderer = crate::composition::topology::Renderer;
+        let on_job = |job: Job| {
+            let _ = app.emit("job_changed", &job);
+        };
+        let on_progress = |progress: CompositionProgress| {
+            let _ = app.emit(PROGRESS_EVENT, &progress);
+        };
+        let ctx = pipeline::CompositionContext {
+            store: &store,
+            catalog: &store,
+            editions: &store,
+            credentials: &credentials,
+            transport: &transport,
+            verifier: &verifier,
+            renderer: &renderer,
+            on_job: &on_job,
+            on_progress: &on_progress,
+        };
+        let _ = if resume {
+            pipeline::resume_composition(&ctx, job_id).await
+        } else {
+            pipeline::run_composition(&ctx, job_id).await
+        };
+        return;
+    }
     let transport = SarvamTransport::new();
     let on_change = |job: Job| {
         let _ = app.emit("job_changed", &job);

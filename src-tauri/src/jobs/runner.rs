@@ -1542,4 +1542,92 @@ mod tests {
             assert_eq!(transport.result_calls(), 0);
         });
     }
+
+    #[test]
+    fn credential_replacement_during_in_flight_status_read_stops_follow_up() {
+        use tokio::sync::Notify;
+        struct GatedTransport {
+            submits: AtomicUsize,
+            statuses: AtomicUsize,
+            results: AtomicUsize,
+            status_started: Notify,
+            release_status: Notify,
+        }
+        impl ProviderTransport for GatedTransport {
+            fn submit_ocr<'a>(
+                &'a self,
+                _key: &'a str,
+                _image: Vec<u8>,
+            ) -> BoxFuture<'a, Result<String, JobError>> {
+                self.submits.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async { Ok("provider-1".into()) })
+            }
+            fn fetch_status<'a>(
+                &'a self,
+                _key: &'a str,
+                _provider_job_id: &'a str,
+            ) -> BoxFuture<'a, Result<ProviderStatus, JobError>> {
+                self.statuses.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async move {
+                    self.status_started.notify_one();
+                    self.release_status.notified().await;
+                    Ok(ProviderStatus::Completed)
+                })
+            }
+            fn fetch_results<'a>(
+                &'a self,
+                _key: &'a str,
+                _provider_job_id: &'a str,
+            ) -> BoxFuture<'a, Result<String, JobError>> {
+                self.results.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async { Ok("transcribed text".into()) })
+            }
+            fn test_connection<'a>(&'a self, _key: &'a str) -> BoxFuture<'a, Result<(), JobError>> {
+                Box::pin(async { Ok(()) })
+            }
+        }
+        tauri::async_runtime::block_on(async {
+            let store = MemoryJobStore::default();
+            let catalog = Catalog::sparse();
+            let credentials = MemoryCredentialStore::with_key("old-key");
+            let transport = GatedTransport {
+                submits: AtomicUsize::new(0),
+                statuses: AtomicUsize::new(0),
+                results: AtomicUsize::new(0),
+                status_started: Notify::new(),
+                release_status: Notify::new(),
+            };
+            let changes = Mutex::new(Vec::new());
+            let on_change = |job: Job| changes.lock().unwrap().push(job);
+            let ctx = RunnerContext {
+                store: &store,
+                catalog: &catalog,
+                renderer: &catalog,
+                credentials: &credentials,
+                transport: &transport,
+                on_change: &on_change,
+            };
+            let job = ocr_job(&store, "job-status-swap", 1);
+            let swap = async {
+                transport.status_started.notified().await;
+                credentials.set("new-key");
+                transport.release_status.notify_one();
+            };
+            let (result, ()) = tokio::join!(run_job(&ctx, &job.id), swap);
+            assert!(matches!(
+                result,
+                Err(JobError {
+                    code: JobErrorCode::Denied,
+                    ..
+                })
+            ));
+            let after = store.get(&job.id).unwrap().unwrap();
+            assert_eq!(after.state, JobState::Uncertain);
+            assert_eq!(after.error_code, Some(JobErrorCode::Denied));
+            assert_eq!(transport.submits.load(Ordering::SeqCst), 1);
+            assert_eq!(transport.statuses.load(Ordering::SeqCst), 1);
+            assert_eq!(transport.results.load(Ordering::SeqCst), 0);
+            assert_eq!(store.transcription("doc-1", 1), None);
+        });
+    }
 }

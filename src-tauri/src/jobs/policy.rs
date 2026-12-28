@@ -18,6 +18,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const GRANT_TTL: Duration = Duration::from_secs(120);
 const CHAPTER_WORD_BUDGET: usize = 30_000;
+const MAX_INTENTION_BYTES: usize = 2000;
+const MAX_COMPOSITION_PAGES: u32 = 2000;
 const MAX_CAPTURE_BYTES: usize = 1024 * 1024;
 const MAX_BEAT_ID_BYTES: usize = 256;
 const MAX_INVESTIGATION_BYTES: usize = 4096;
@@ -219,6 +221,48 @@ fn require_document(
     Ok(document)
 }
 
+fn validate_intention(intention: &Option<String>) -> Result<(), JobError> {
+    if let Some(text) = intention
+        && (text.trim().is_empty()
+            || text.len() > MAX_INTENTION_BYTES
+            || text.chars().any(char::is_control))
+    {
+        return Err(JobError::invalid_scope());
+    }
+    Ok(())
+}
+
+fn supported_composition_format(format: &str) -> bool {
+    matches!(format, "pdf" | "epub" | "markdown" | "html")
+}
+
+fn validate_chapter_budget(
+    catalog: &dyn DocumentCatalog,
+    document_id: &str,
+    first_page: u32,
+    page_count: u32,
+) -> Result<(), JobError> {
+    let text = catalog
+        .chapter_text(document_id, first_page, page_count)
+        .map_err(|_| JobError::invalid_scope())?;
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Err(JobError::invalid_scope());
+    }
+    let words = trimmed.split_whitespace().count();
+    if words == 0 || words > CHAPTER_WORD_BUDGET {
+        return Err(JobError::invalid_scope());
+    }
+    Ok(())
+}
+
+fn supported_scope(scope: &Scope) -> bool {
+    matches!(
+        scope,
+        Scope::Test | Scope::Ocr { .. } | Scope::ComposeFull { .. } | Scope::ComposeChapter { .. }
+    )
+}
+
 pub fn resolve_scope(
     catalog: &dyn DocumentCatalog,
     request: &ActionRequest,
@@ -243,7 +287,13 @@ pub fn resolve_scope(
             document_id,
             intention,
         } => {
+            validate_intention(intention)?;
             let document = require_document(catalog, document_id)?;
+            if !supported_composition_format(&document.format)
+                || document.page_count > MAX_COMPOSITION_PAGES
+            {
+                return Err(JobError::invalid_scope());
+            }
             let eligibility = document
                 .eligibility
                 .as_ref()
@@ -251,6 +301,7 @@ pub fn resolve_scope(
             if eligibility.triage != Triage::Full || !eligibility.chapters.is_empty() {
                 return Err(JobError::invalid_scope());
             }
+            validate_chapter_budget(catalog, document_id, 1, document.page_count)?;
             Ok(Scope::ComposeFull {
                 intention: intention.clone(),
                 document_id: document_id.clone(),
@@ -261,7 +312,13 @@ pub fn resolve_scope(
             document_id,
             chapter_index,
         } => {
+            validate_intention(intention)?;
             let document = require_document(catalog, document_id)?;
+            if !supported_composition_format(&document.format)
+                || document.page_count > MAX_COMPOSITION_PAGES
+            {
+                return Err(JobError::invalid_scope());
+            }
             let eligibility = document
                 .eligibility
                 .as_ref()
@@ -304,17 +361,7 @@ pub fn resolve_scope(
             }
             // Recheck readability, separability and the reasoning budget from
             // the local IR. Only the stored chapter range is ever requested.
-            let text = catalog
-                .chapter_text(document_id, first_page, page_count)
-                .map_err(|_| JobError::invalid_scope())?;
-            let trimmed = text.trim();
-            if trimmed.is_empty() {
-                return Err(JobError::invalid_scope());
-            }
-            let words = trimmed.split_whitespace().count();
-            if words == 0 || words > CHAPTER_WORD_BUDGET {
-                return Err(JobError::invalid_scope());
-            }
+            validate_chapter_budget(catalog, document_id, first_page, page_count)?;
             Ok(Scope::ComposeChapter {
                 intention: intention.clone(),
                 document_id: document_id.clone(),
@@ -408,6 +455,33 @@ fn binding_consistent(binding: &GrantBinding) -> bool {
                 page: scope_page,
             },
         ) => request_document == scope_document && request_page == scope_page,
+        (
+            ActionRequest::ComposeFull {
+                document_id: request_document,
+                intention: request_intention,
+            },
+            Scope::ComposeFull {
+                document_id: scope_document,
+                intention: scope_intention,
+            },
+        ) => request_document == scope_document && request_intention == scope_intention,
+        (
+            ActionRequest::ComposeChapter {
+                document_id: request_document,
+                intention: request_intention,
+                chapter_index: request_chapter,
+            },
+            Scope::ComposeChapter {
+                document_id: scope_document,
+                intention: scope_intention,
+                chapter_index: scope_chapter,
+                ..
+            },
+        ) => {
+            request_document == scope_document
+                && request_intention == scope_intention
+                && request_chapter == scope_chapter
+        }
         _ => false,
     }
 }
@@ -418,11 +492,14 @@ pub fn preview_action(
     window_id: &str,
     request: ActionRequest,
 ) -> Result<ActionPreview, JobError> {
-    if !matches!(request.kind(), ActionKind::Test | ActionKind::Ocr) {
+    if !matches!(
+        request.kind(),
+        ActionKind::Test | ActionKind::Ocr | ActionKind::ComposeFull | ActionKind::ComposeChapter
+    ) {
         return Err(JobError::invalid_scope());
     }
     let scope = resolve_scope(catalog, &request).map_err(sanitize_error)?;
-    if !scope.is_supported_in_t06() {
+    if !supported_scope(&scope) {
         return Err(JobError::invalid_scope());
     }
     let binding = GrantBinding {
@@ -460,7 +537,7 @@ pub fn start_job(
     grant_id: &str,
 ) -> Result<Job, JobError> {
     let binding = grants.take(grant_id, window_id).map_err(sanitize_error)?;
-    if !binding_consistent(&binding) || !binding.scope.is_supported_in_t06() {
+    if !binding_consistent(&binding) || !supported_scope(&binding.scope) {
         return Err(JobError::invalid_scope());
     }
     let key = block_on(credentials.load()).map_err(sanitize_error)?;
@@ -507,6 +584,22 @@ pub fn resume_job(
         .get(job_id)
         .map_err(sanitize_error)?
         .ok_or_else(JobError::storage)?;
+    if job.scope.is_composition() {
+        let document_id = job.scope.target_id().unwrap_or_default();
+        if document_id.is_empty() {
+            return Err(JobError::invalid_scope());
+        }
+        match job.state {
+            JobState::Completed | JobState::Cancelled => return Ok(job),
+            JobState::Uncertain => return Err(JobError::unknown_outcome()),
+            JobState::Fetching => {
+                let key = block_on(credentials.load()).map_err(sanitize_error)?;
+                let _key = validate_loaded_key(key)?;
+                return Ok(job);
+            }
+            _ => return Err(JobError::busy()),
+        }
+    }
     match &job.scope {
         Scope::Ocr { document_id, page } if !document_id.is_empty() && *page > 0 => {}
         _ => return Err(JobError::invalid_scope()),
@@ -1472,5 +1565,433 @@ mod tests {
         // Fetching is already resumable without another transition.
         let again = resume_job(&store, &credentials, &transport, &submitted.id).unwrap();
         assert_eq!(again.state, JobState::Fetching);
+    }
+
+    #[test]
+    fn composition_preview_and_start_bind_intention_and_chapter_index() {
+        let full = Catalog::full();
+        let grants = GrantStore::new();
+        let store = MemoryJobStore::default();
+        let credentials = MemoryCredentialStore::with_key("test-key");
+        let transport = NoTransport;
+        let request = ActionRequest::ComposeFull {
+            document_id: "doc-1".into(),
+            intention: Some("Trace the mechanism".into()),
+        };
+        let preview = preview_action(&full, &grants, "main", request.clone()).unwrap();
+        assert_eq!(
+            preview.scope,
+            Scope::ComposeFull {
+                document_id: "doc-1".into(),
+                intention: Some("Trace the mechanism".into()),
+            }
+        );
+        assert!(preview.may_cost);
+        let job = start_job(
+            &store,
+            &credentials,
+            &grants,
+            &transport,
+            "main",
+            &preview.grant_id,
+        )
+        .unwrap();
+        assert_eq!(job.state, JobState::Queued);
+        assert_eq!(job.scope, preview.scope);
+        assert!(
+            start_job(
+                &store,
+                &credentials,
+                &grants,
+                &transport,
+                "main",
+                &preview.grant_id,
+            )
+            .is_err()
+        );
+
+        let chapters = Catalog::chapters();
+        let request = ActionRequest::ComposeChapter {
+            document_id: "doc-1".into(),
+            intention: Some("Focus on the proof".into()),
+            chapter_index: 0,
+        };
+        let preview = preview_action(&chapters, &grants, "main", request.clone()).unwrap();
+        assert_eq!(
+            preview.scope,
+            Scope::ComposeChapter {
+                document_id: "doc-1".into(),
+                intention: Some("Focus on the proof".into()),
+                chapter_index: 0,
+                first_page: 2,
+                page_count: 2,
+            }
+        );
+        let job = start_job(
+            &store,
+            &credentials,
+            &grants,
+            &transport,
+            "main",
+            &preview.grant_id,
+        )
+        .unwrap();
+        assert_eq!(job.scope, preview.scope);
+
+        let preview = preview_action(&chapters, &grants, "main", request).unwrap();
+        assert!(
+            start_job(
+                &store,
+                &credentials,
+                &grants,
+                &transport,
+                "overlay",
+                &preview.grant_id,
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn composition_rejects_invalid_intention_and_unsafe_targets() {
+        let full = Catalog::full();
+        let chapters = Catalog::chapters();
+        let grants = GrantStore::new();
+        for intention in [
+            Some(String::new()),
+            Some("   ".into()),
+            Some("line\nbreak".into()),
+            Some("x".repeat(MAX_INTENTION_BYTES + 1)),
+        ] {
+            let request = ActionRequest::ComposeFull {
+                document_id: "doc-1".into(),
+                intention: intention.clone(),
+            };
+            assert!(matches!(
+                resolve_scope(&full, &request),
+                Err(JobError {
+                    code: JobErrorCode::InvalidScope,
+                    ..
+                })
+            ));
+            assert!(preview_action(&full, &grants, "main", request).is_err());
+            let request = ActionRequest::ComposeChapter {
+                document_id: "doc-1".into(),
+                intention,
+                chapter_index: 0,
+            };
+            assert!(resolve_scope(&chapters, &request).is_err());
+        }
+
+        let mut deferred = Catalog::full();
+        deferred.document.eligibility = Some(EligibilityInfo {
+            triage: Triage::Deferred,
+            chapters: Vec::new(),
+            observations: Vec::new(),
+        });
+        assert!(
+            resolve_scope(
+                &deferred,
+                &ActionRequest::ComposeFull {
+                    document_id: "doc-1".into(),
+                    intention: None,
+                }
+            )
+            .is_err()
+        );
+
+        let mut over_budget = Catalog::full();
+        over_budget.chapter_text = "word ".repeat(CHAPTER_WORD_BUDGET + 1);
+        assert!(
+            resolve_scope(
+                &over_budget,
+                &ActionRequest::ComposeFull {
+                    document_id: "doc-1".into(),
+                    intention: None,
+                }
+            )
+            .is_err()
+        );
+
+        let mut unreadable = Catalog::chapters();
+        unreadable.chapter_error = true;
+        assert!(
+            resolve_scope(
+                &unreadable,
+                &ActionRequest::ComposeChapter {
+                    document_id: "doc-1".into(),
+                    intention: None,
+                    chapter_index: 0,
+                }
+            )
+            .is_err()
+        );
+
+        let mut overlapping = Catalog::chapters();
+        overlapping.document.eligibility = Some(EligibilityInfo {
+            triage: Triage::Chapters,
+            chapters: vec![
+                ChapterInfo {
+                    title: "First".into(),
+                    first_page: 2,
+                    page_count: 2,
+                },
+                ChapterInfo {
+                    title: "Second".into(),
+                    first_page: 3,
+                    page_count: 2,
+                },
+            ],
+            observations: Vec::new(),
+        });
+        assert!(
+            resolve_scope(
+                &overlapping,
+                &ActionRequest::ComposeChapter {
+                    document_id: "doc-1".into(),
+                    intention: None,
+                    chapter_index: 0,
+                }
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn composition_grant_binding_mismatch_is_rejected() {
+        let store = MemoryJobStore::default();
+        let credentials = MemoryCredentialStore::with_key("test-key");
+        let transport = NoTransport;
+        let grants = GrantStore::new();
+        let scope = Scope::ComposeFull {
+            document_id: "doc-1".into(),
+            intention: Some("Trace".into()),
+        };
+        let forged = GrantBinding {
+            action: ActionKind::ComposeFull,
+            target_id: Some("doc-1".into()),
+            scope: scope.clone(),
+            params: ActionRequest::ComposeFull {
+                document_id: "doc-1".into(),
+                intention: Some("Different".into()),
+            },
+        };
+        let grant = grants.issue_for_window("main", forged).unwrap();
+        assert!(matches!(
+            start_job(&store, &credentials, &grants, &transport, "main", &grant,),
+            Err(JobError {
+                code: JobErrorCode::InvalidScope,
+                ..
+            })
+        ));
+
+        let forged = GrantBinding {
+            action: ActionKind::Ocr,
+            target_id: Some("doc-1".into()),
+            scope,
+            params: ActionRequest::Ocr {
+                document_id: "doc-1".into(),
+                page: 1,
+            },
+        };
+        let grant = grants.issue_for_window("main", forged).unwrap();
+        assert!(start_job(&store, &credentials, &grants, &transport, "main", &grant,).is_err());
+    }
+
+    #[test]
+    fn composition_resume_requires_fetching_and_refuses_uncertain() {
+        let store = MemoryJobStore::default();
+        let credentials = MemoryCredentialStore::with_key("test-key");
+        let transport = NoTransport;
+        let job = store
+            .create(NewJob {
+                id: "compose-resume".into(),
+                scope: Scope::ComposeFull {
+                    document_id: "doc-1".into(),
+                    intention: None,
+                },
+            })
+            .unwrap();
+        assert!(resume_job(&store, &credentials, &transport, &job.id).is_err());
+        let sending = store
+            .transition(
+                &job.id,
+                job.version,
+                JobTransition {
+                    state: JobState::Sending,
+                    provider_job_id: None,
+                    error_code: None,
+                },
+            )
+            .unwrap();
+        use crate::composition::{Checkpoint, CompositionProgress, EditionStore, Pass};
+        let fetching = store
+            .save_checkpoint(
+                sending.version,
+                &Checkpoint {
+                    progress: CompositionProgress {
+                        job_id: job.id.clone(),
+                        version: 1,
+                        pass: Pass::Structure,
+                        nodes: Vec::new(),
+                        edges: Vec::new(),
+                        verified: false,
+                    },
+                    draft: crate::composition::Blueprint {
+                        schema_version: crate::composition::BLUEPRINT_VERSION,
+                        title: String::new(),
+                        nodes: Vec::new(),
+                        edges: Vec::new(),
+                        claims: Vec::new(),
+                        visuals: Vec::new(),
+                        beats: Vec::new(),
+                    },
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            resume_job(&store, &credentials, &transport, &fetching.id)
+                .unwrap()
+                .state,
+            JobState::Fetching
+        );
+        let uncertain = store
+            .transition(
+                &job.id,
+                fetching.version,
+                JobTransition {
+                    state: JobState::Uncertain,
+                    provider_job_id: None,
+                    error_code: Some(JobErrorCode::UnknownOutcome),
+                },
+            )
+            .unwrap();
+        assert!(matches!(
+            resume_job(&store, &credentials, &transport, &uncertain.id),
+            Err(JobError {
+                code: JobErrorCode::UnknownOutcome,
+                ..
+            })
+        ));
+    }
+
+    const CHILD_DIR_ENV: &str = "GRACEREAD_T07_SIMULTANEOUS_START_DIR";
+    const CHILD_ID_ENV: &str = "GRACEREAD_T07_SIMULTANEOUS_START_ID";
+    const SIMULTANEOUS_DOC_ID: &str =
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    fn wait_for_file(path: &std::path::Path, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        while Instant::now() < deadline {
+            if path.exists() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        false
+    }
+
+    #[test]
+    fn simultaneous_start_child() {
+        let Ok(dir) = std::env::var(CHILD_DIR_ENV) else {
+            return;
+        };
+        let id = std::env::var(CHILD_ID_ENV).unwrap_or_else(|_| "child".into());
+        let dir = std::path::PathBuf::from(dir);
+        let _ = std::fs::write(dir.join(format!("ready-{id}")), b"ready");
+        let result = if wait_for_file(&dir.join("go"), Duration::from_secs(10)) {
+            match crate::library::job_store::SqliteJobStore::open(&dir) {
+                Ok(store) => {
+                    let grants = GrantStore::new();
+                    let credentials = MemoryCredentialStore::with_key("test-key");
+                    let transport = NoTransport;
+                    match preview_action(
+                        &store,
+                        &grants,
+                        "main",
+                        ActionRequest::Ocr {
+                            document_id: SIMULTANEOUS_DOC_ID.into(),
+                            page: 1,
+                        },
+                    ) {
+                        Ok(preview) => match start_job(
+                            &store,
+                            &credentials,
+                            &grants,
+                            &transport,
+                            "main",
+                            &preview.grant_id,
+                        ) {
+                            Ok(_) => "ok".to_owned(),
+                            Err(error) if error.code == JobErrorCode::Busy => "busy".to_owned(),
+                            Err(error) => format!("error-{}", error.code.as_str()),
+                        },
+                        Err(error) => format!("preview-{}", error.code.as_str()),
+                    }
+                }
+                Err(_) => "storage".to_owned(),
+            }
+        } else {
+            "timeout".to_owned()
+        };
+        let _ = std::fs::write(dir.join(format!("result-{id}")), result);
+        std::process::exit(0);
+    }
+
+    #[test]
+    fn separate_process_simultaneous_starts_allow_only_one_active_ocr() {
+        use std::process::{Command, Stdio};
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let store = crate::library::job_store::SqliteJobStore::open(dir).unwrap();
+        let db = rusqlite::Connection::open(dir.join("library.sqlite3")).unwrap();
+        db.execute(
+            "INSERT INTO documents(id,title,ir_version,page_count,page,offset,opened,format,origin,revision,eligibility)
+             VALUES(?,'Synthetic',1,1,1,0,1,'pdf',NULL,NULL,NULL)",
+            [SIMULTANEOUS_DOC_ID],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO pages(document,page,baseline,text) VALUES(?,1,?,'')",
+            rusqlite::params![
+                SIMULTANEOUS_DOC_ID,
+                r#"{"words":[],"sparse":true,"transcription":null}"#
+            ],
+        )
+        .unwrap();
+        drop(db);
+        drop(store);
+
+        let exe = std::env::current_exe().unwrap();
+        let spawn = |id: &str| {
+            Command::new(&exe)
+                .args([
+                    "--exact",
+                    "jobs::policy::tests::simultaneous_start_child",
+                    "--test-threads=1",
+                ])
+                .env(CHILD_DIR_ENV, dir)
+                .env(CHILD_ID_ENV, id)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap()
+        };
+        let mut first = spawn("a");
+        let mut second = spawn("b");
+        assert!(wait_for_file(&dir.join("ready-a"), Duration::from_secs(10)));
+        assert!(wait_for_file(&dir.join("ready-b"), Duration::from_secs(10)));
+        std::fs::write(dir.join("go"), b"go").unwrap();
+        assert!(first.wait().unwrap().success());
+        assert!(second.wait().unwrap().success());
+        let result_a = std::fs::read_to_string(dir.join("result-a")).unwrap();
+        let result_b = std::fs::read_to_string(dir.join("result-b")).unwrap();
+        let mut results = vec![result_a, result_b];
+        results.sort();
+        assert_eq!(results, vec!["busy".to_owned(), "ok".to_owned()]);
+        let store = crate::library::job_store::SqliteJobStore::open(dir).unwrap();
+        let jobs = store.list().unwrap();
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(jobs[0].state, JobState::Queued);
     }
 }
