@@ -100,6 +100,140 @@ async function headquarters() {
   await until(() => $(".opaque"), "solid controls");
 }
 
+async function returnDesk() {
+  await click("← Desk");
+  await until(() => $(".plate") && !$(".notice"), "desk refreshed");
+  await until(() => document.activeElement.matches(".plate"), "plate focus return");
+}
+
+async function protectDraft() {
+  const input = $(".reader input[type=file]");
+  check(input.disabled && button("← Desk").disabled, "draft controls");
+  const key = new KeyboardEvent("keydown", { key:"o", ctrlKey:true, cancelable:true });
+  window.dispatchEvent(key);
+  check(key.defaultPrevented, "Ctrl+O escaped draft");
+  const dataTransfer = new DataTransfer();
+  dataTransfer.items.add(new File(["# Lost"], "lost.md"));
+  input.files = dataTransfer.files;
+  input.dispatchEvent(new Event("change", { bubbles:true }));
+  $(".reader").dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles:true, cancelable:true }));
+  const paste = new Event("paste", { bubbles:true, cancelable:true });
+  const clipboardData = new DataTransfer();
+  clipboardData.setData("text/plain", "https://example.invalid");
+  Object.defineProperty(paste, "clipboardData", { value:clipboardData });
+  $(".reader").dispatchEvent(paste);
+  await sleep(80);
+  check($("dialog textarea")?.value === "Preserve this draft", "draft lost on import");
+}
+
+async function linearSources(pdf) {
+  await returnDesk();
+  const meta = $(".plate-meta");
+  await sleep(300);
+  check(getComputedStyle(meta).opacity === "1", "keyboard metadata");
+  // Synthetic mouse events cannot set :hover. Verify both selectors share
+  // the same live rule, then exercise the exact declaration via focus.
+  const rules = Array.from(document.styleSheets).flatMap(s => Array.from(s.cssRules));
+  check(rules.some(r => r.selectorText?.includes(".plate-meta") &&
+    r.selectorText.includes(":hover") && r.selectorText.includes(":focus-within") &&
+    r.style.opacity === "1"), "metadata pointer/keyboard parity");
+  await click("Settings");
+  $(".drawer input").click();
+  document.querySelectorAll(".drawer input")[1].click();
+  await click("Close");
+  await sleep(300);
+  check($(".reduce") &&
+    getComputedStyle(meta).transitionDuration === "0.12s" &&
+    getComputedStyle(meta).transform === "none", "reduced motion");
+  check(getComputedStyle($(".glass")).backgroundColor === "rgb(253, 251, 246)", "solid fallback");
+  window.linear = true;
+  for (const [path, ext] of [["epub","epub"],["markdown","md"],["html","htm"],["olah","html"],["hostile","html"]]) {
+    if (!restart) await upload("/" + path, path + "." + ext);
+    else {
+      const bytes = await (await fetch("/" + path)).arrayBuffer();
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+      const id = Array.from(digest, n => n.toString(16).padStart(2,"0")).join("");
+      $('[data-id="' + id + '"]').click();
+    }
+    await until(() => $(".flow"), "flow " + path);
+    if (restart && path === "olah") {
+      const viewport = $(".viewport");
+      check(Math.abs(viewport.scrollTop / (viewport.scrollHeight - viewport.clientHeight) - 0.4) < 0.005, "essay scroll restoration");
+    }
+    check(!$(".scan, .flow img, .sheet, .flow script") && !window.injected, "unsafe flow");
+    check($(".linear summary").innerText.includes("flattened"), "layout warning");
+    if (path === "olah") check($(".limitation")?.innerText.includes("MathJax"), "asset warning");
+    if (path === "hostile") {
+      check($(".flow").textContent.trim() === "Safe.", "hostile snapshot");
+      await returnDesk();
+      continue;
+    }
+    const doc = (await invoke("list_documents")).find(d => d.title === $(".reader h1").textContent);
+    const {words} = await invoke("read_page", {id:doc.id,page:1});
+    const spans = Array.from(document.querySelectorAll(".flow span"));
+    check(words.map(w => w.text).join(" ") === $(".flow").textContent, "token order");
+    const start = words.findIndex((w,i) => i > (path === "olah" ? 900 : 1) && /[.,]$/.test(w.text));
+    check(start > 0 && start+3 < words.length, "punctuated range " + path);
+    const quote = words.slice(start,start+3).map(w => w.text).join(" ");
+    function painted(kind) {
+      return Array.from(document.querySelectorAll(".flow ." + kind),s => s.textContent).join(" ") === quote &&
+        $(".flow ." + kind)?.dataset.word === String(start);
+    }
+    if (!restart) {
+      const sel = getSelection();
+      // Backward selection from the next token boundary through the preceding space.
+      sel.setBaseAndExtent(spans[start+3].firstChild,0,spans[start].previousSibling,0);
+      check(sel.toString().trim() === quote, "browser range");
+      spans[start].dispatchEvent(new MouseEvent("mouseup",{bubbles:true}));
+      await click("Annotate");
+      type("dialog textarea","Preserve this draft");
+      await protectDraft();
+      await click("Save");
+      await until(() => painted("marked"), "exact highlight");
+    } else {
+      await until(() => painted("marked"), "restored highlight");
+      await click("Notes · 1");
+    }
+    await until(() => $(".note q")?.textContent === quote, "exact quote");
+    const [note] = await invoke("list_notes",{id:doc.id});
+    check(note.anchor.range.join() === [start,start+3].join(), "half-open indices");
+    $(".note button").click();
+    await until(() => painted("match"), "note jump");
+    if (restart) {
+      await click("Edit");
+      type("dialog textarea","Edited");
+      await click("Save");
+      await until(() => ! $("dialog") && $(".note")?.textContent.includes("Edited"),"edit");
+      await click("Edit");
+      await click("Delete");
+      await click("Confirm delete");
+      await until(() => !$("dialog, .note, .marked"), "delete");
+    }
+    await click("Close panel");
+    check(document.activeElement.textContent.includes("Notes"),"panel focus return");
+    $(".viewport").scrollTop = 0;
+    window.dispatchEvent(new KeyboardEvent("keydown",{key:"f",ctrlKey:true}));
+    await until(() => $(".find input"),"find");
+    type(".find input",quote);
+    await sleep(60);
+    $(".find").requestSubmit();
+    await until(() => painted("match"),"search range " + path);
+    const rect = $(".match").getBoundingClientRect();
+    check(rect.top > 0 && rect.bottom < innerHeight,"search scroll");
+    if (!restart && path === "olah") {
+      await click("Close panel");
+      const viewport = $(".viewport");
+      viewport.scrollTop = (viewport.scrollHeight - viewport.clientHeight) * 0.4;
+      await sleep(150);
+    }
+    await returnDesk();
+  }
+  window.linear = false;
+  check(window.forbidden.length === 0, "unexpected bitmap or OCR");
+  $('[data-id="' + pdf.id + '"]').click();
+  await page(4);
+}
+
 async function verify() {
   check(
     (await invoke("plugin:app|identifier")) === identifier,
@@ -115,6 +249,7 @@ async function verify() {
     check($(".reader h1").innerText === "IJS · résumé", "UTF-8 filename");
     await click("Next page");
     await page(2);
+    check(!$(".scan"), "scan on readable PDF");
     const start = $('[data-word="0"]');
     const end = $('[data-word="2"]');
     const selected = new Range();
@@ -234,9 +369,10 @@ async function verify() {
   check(!window.storageOpened, "IndexedDB opened");
   const docs = await invoke("list_documents");
   check(
-    docs.length === 2 && docs[0].page === 4 && docs[0].offset > 0,
+    docs.length === (restart ? 7 : 2) && docs[0].page === 4 && docs[0].offset > 0,
     "Lost progress or duplicate PDF",
   );
+  await linearSources(docs[0]);
 }
 verify()
   .then(

@@ -364,3 +364,33 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }
 }
+.viewport:has(.linear) { background: var(--gr-paper); }
+.linear {
+  max-width: 690px;
+  margin: 2vh auto;
+  overflow-wrap: anywhere;
+}
+.linear header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 16px;
+  border-bottom: var(--gr-rule);
+}
+.linear details {
+  max-width: 60%;
+  color: var(--muted);
+  font: var(--gr-type-control);
+}
+.linear summary { cursor: pointer; }
+.linear details p { margin-top: 8px; }
+.limitation {
+  border-left: 2px solid var(--accent);
+  margin-top: 20px;
+  padding-left: 16px;
+  font: var(--gr-type-control);
+}
+.flow { margin-top: 26px; line-height: 1.75; user-select: text; }
+.flow .match, .flow .marked { scroll-margin-block: 90px; }
+.pager { background: var(--gr-glass-fallback); }

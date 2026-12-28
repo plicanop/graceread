@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { readPage, render, type Anchor, type Note, type Page } from "./library";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { readPage, render, type Anchor, type Note, type Page, type Source } from "./library";
 import { Scan } from "./Scan";
 
 type Props = {
-  id: string;
+  source: Source;
   page: number;
   offset: number;
   zoom: number;
@@ -19,7 +19,7 @@ function includes(range: Anchor["range"], index: number) {
 }
 
 export function SourcePage({
-  id,
+  source,
   page,
   offset,
   zoom,
@@ -29,6 +29,8 @@ export function SourcePage({
   remember,
   processing,
 }: Props) {
+  const { id, format, eligibility } = source;
+  const pdf = format === "pdf";
   const [data, setData] = useState<Page>();
   const [image, setImage] = useState("");
   const [error, setError] = useState("");
@@ -40,10 +42,11 @@ export function SourcePage({
   useEffect(() => {
     let active = true;
     let url = "";
-    Promise.all([readPage(id, page), render(id, page)])
+    Promise.all([readPage(id, page), pdf ? render(id, page) : null])
       .then(([content, blob]) => {
         if (!active) return;
-        url = URL.createObjectURL(blob);
+        if (blob) url = URL.createObjectURL(blob);
+        else setLoaded(true);
         setData(content);
         setImage(url);
       })
@@ -54,7 +57,7 @@ export function SourcePage({
       active = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [id, page]);
+  }, [id, page, pdf]);
 
   useLayoutEffect(() => {
     const view = pane.current;
@@ -77,17 +80,24 @@ export function SourcePage({
   function selection() {
     const selected = window.getSelection();
     if (!selected || selected.isCollapsed) return select(null);
-    const word = (node: Node | null) => {
-      const el = node instanceof Element ? node : node?.parentElement;
-      const span = el?.closest<HTMLElement>("[data-word]");
-      return span && pane.current?.contains(span)
-        ? Number(span.dataset.word)
-        : null;
-    };
-    const a = word(selected.anchorNode);
-    const b = word(selected.focusNode);
-    if (a === null || b === null) return select(null);
-    select({ page, range: [Math.min(a, b), Math.max(a, b) + 1] });
+    const range = selected.getRangeAt(0);
+    const body = pane.current?.querySelector(".words, .flow");
+    if (!body?.contains(range.commonAncestorContainer)) return select(null);
+
+    // Use document order even for backwards selections. Separators live
+    // outside the word spans. Touching a token boundary selects no letters.
+    let start: number | undefined;
+    let end = 0;
+    for (const span of body.querySelectorAll<HTMLElement>("[data-word]")) {
+      const text = span.firstChild;
+      if (!text || !range.intersectsNode(text)) continue;
+      if (range.startContainer === text && range.startOffset >= (text.textContent?.length ?? 0)) continue;
+      if (range.endContainer === text && range.endOffset === 0) continue;
+      const index = Number(span.dataset.word);
+      start ??= index;
+      end = index + 1;
+    }
+    select(start === undefined ? null : { page, range: [start, end] });
   }
 
   if (error)
@@ -100,6 +110,10 @@ export function SourcePage({
     .filter((n) => n.anchor.page === page)
     .map((n) => n.anchor.range);
 
+  const mark = (i: number) => includes(target?.range ?? null, i)
+    ? "match" : ranges.some(r => includes(r, i)) ? "marked" : "";
+  const observations = eligibility?.observations ?? [];
+  const missing = observations.some(item => item.includes("Remote images"));
   return (
     <div
       className="viewport"
@@ -119,7 +133,28 @@ export function SourcePage({
           Opening page {page}…
         </div>
       )}
-      {data && (
+      {data && !pdf && (
+        <article className="linear">
+          <header>
+            <small>{format === "epub" ? "EPUB · Chapter " + page :
+              format === "markdown" ? "Markdown · Section " + page : "Web snapshot"}</small>
+            <details>
+              <summary>Text view · Layout flattened</summary>
+              <p>Text follows the local index. Spacing, figures, tables and equations may differ from the original.</p>
+              {observations.map((item, i) => <p key={i}>{item}</p>)}
+            </details>
+          </header>
+          {missing && <p className="limitation">Remote images are unavailable offline, including any equations stored as MathJax images.</p>}
+          {data.sparse && <p className="limitation">Little or no text was found in this section.</p>}
+          <p className="flow" style={{ fontSize: 19 * zoom / 760 }}
+            onMouseUp={selection} onKeyUp={selection}>
+            {data.words.map(({ text }, i) => (
+              <Fragment key={i}>{i > 0 && " "}<span data-word={i} className={mark(i)}>{text}</span></Fragment>
+            ))}
+          </p>
+        </article>
+      )}
+      {pdf && data && (
         <>
           {data.sparse && (
             <Scan
@@ -149,13 +184,7 @@ export function SourcePage({
                 <span
                   key={i}
                   data-word={i}
-                  className={
-                    includes(target?.range ?? null, i)
-                      ? "match"
-                      : ranges.some((r) => includes(r, i))
-                        ? "marked"
-                        : ""
-                  }
+                  className={mark(i)}
                   style={{
                     left: x * 100 + "%",
                     top: y * 100 + "%",

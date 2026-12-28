@@ -47,7 +47,7 @@ window.preview = (state) => {
     return;
   }
   root.render(<Desk key={state} documents={state === "empty" ? [] : documents}
-    open={noop} upload={async () => {}} busy="" message="" retry={noop} resumeId="" opaque={false} setOpaque={noop}/>);
+    open={noop} upload={async () => {}} busy="" message="" retry={noop} resumeId="" reduce={false} setReduce={noop} opaque={false} setOpaque={noop}/>);
   setTimeout(() => {
     const el = (s: string) => document.querySelector<HTMLElement>(s)!;
     if (state === "library") el("nav button:nth-child(2)").click();

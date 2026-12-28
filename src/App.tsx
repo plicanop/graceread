@@ -8,7 +8,9 @@ export default function App() {
   const [current, setCurrent] = useState<Source | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("Opening your library…");
+  const [reduce, setReduce] = useState(false);
   const [opaque, setOpaque] = useState(false);
+  const [incoming, setIncoming] = useState<File | string>();
   const [resumeId, setResumeId] = useState("");
 
   const refresh = useCallback(async () => {
@@ -37,17 +39,18 @@ export default function App() {
   }
 
   return (
-    <div className={opaque ? "opaque" : undefined}>
+    <div className={`${opaque ? "opaque" : ""} ${reduce ? "reduce" : ""}`}>
       {current ? (
-        <Reader source={current} close={() => {
+        <Reader source={current} close={input => {
+          setIncoming(input);
           setResumeId(current.id);
           setCurrent(null);
           void refresh();
         }} />
       ) : (
-        <Desk documents={documents} open={setCurrent} upload={open}
+        <Desk incoming={incoming} documents={documents} open={setCurrent} upload={open}
           busy={busy} message={message} retry={refresh} resumeId={resumeId}
-          opaque={opaque} setOpaque={setOpaque} />
+          reduce={reduce} setReduce={setReduce} opaque={opaque} setOpaque={setOpaque} />
       )}
     </div>
   );

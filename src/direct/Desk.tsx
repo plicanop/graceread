@@ -4,6 +4,7 @@ import { Plate } from "./Plates";
 import "./desk.css";
 
 type Props = {
+  incoming?: File | string;
   documents: Source[];
   open: (source: Source) => void;
   upload: (file: File) => Promise<void>;
@@ -11,6 +12,8 @@ type Props = {
   message: string;
   retry: () => void;
   resumeId: string;
+  reduce: boolean;
+  setReduce: (value: boolean) => void;
   opaque: boolean;
   setOpaque: (value: boolean) => void;
 };
@@ -26,11 +29,11 @@ function Mark() {
   );
 }
 
-export function Desk({ documents, open, upload, busy, message, retry, resumeId, opaque, setOpaque }: Props) {
+export function Desk({ incoming, documents, open, upload, busy, message, retry, resumeId, reduce, setReduce, opaque, setOpaque }: Props) {
   const [view, setView] = useState<View>("Desk");
-  const [panel, setPanel] = useState<Panel>();
-  const [file, setFile] = useState<File>();
-  const [url, setUrl] = useState("");
+  const [panel, setPanel] = useState<Panel | undefined>(incoming ? "Add" : undefined);
+  const [file, setFile] = useState<File | undefined>(incoming instanceof File ? incoming : undefined);
+  const [url, setUrl] = useState(typeof incoming === "string" ? incoming : "");
   const [dragging, setDragging] = useState(false);
   const [warning, setWarning] = useState("");
   const [intention, setIntention] = useState("");
@@ -50,10 +53,18 @@ export function Desk({ documents, open, upload, busy, message, retry, resumeId, 
   }
 
   useEffect(() => {
+    if (panel) window.scrollTo(0, 0);
+  }, [panel]);
+
+  useEffect(() => {
+    if (!busy && incoming) {
+      add.current?.focus();
+      return;
+    }
     if (!busy && resumeId) document.querySelector<HTMLButtonElement>(
       `[data-id="${resumeId}"]`
     )?.focus();
-  }, [busy, resumeId]);
+  }, [busy, resumeId, incoming]);
 
   useEffect(() => {
     function key(event: KeyboardEvent) {
@@ -132,7 +143,10 @@ export function Desk({ documents, open, upload, busy, message, retry, resumeId, 
                 <button disabled={!!busy} aria-label="Close" onClick={dismiss}>×</button>
               </div>
               {panel === "Settings" ? (
+                <>
                 <label><input type="checkbox" checked={opaque} onChange={e => setOpaque(e.target.checked)} /> Reduce transparency for this session</label>
+                <label><input type="checkbox" checked={reduce} onChange={e => setReduce(e.target.checked)} /> Reduce motion for this session</label>
+                </>
               ) : (
                 <>
                   <div className="row choose">

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  extensions,
   notes as loadNotes,
   save,
   remove,
@@ -18,7 +19,7 @@ export function Reader({
   close,
 }: {
   source: Source;
-  close: () => void;
+  close: (input?: File | string) => void;
 }) {
   const { id, pageCount, title } = source;
   const [page, setPage] = useState(source.page);
@@ -31,6 +32,8 @@ export function Reader({
   const [error, setError] = useState("");
   const [processing, setProcessing] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const chooser = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
   const initial = useRef(source.offset);
   const pending = useRef<Promise<void>>(Promise.resolve());
   const revision = useRef(0);
@@ -79,8 +82,26 @@ export function Reader({
     [processing, leaving, draft, pageCount],
   );
 
+  async function leave(input?: File | string) {
+    if (draft || processing || leaving) return;
+    setLeaving(true);
+    await pending.current;
+    close(input);
+  }
+
+  function closePanel() {
+    document.querySelector<HTMLButtonElement>(".reader-head [aria-pressed=true]")?.focus();
+    setPanel(null);
+    setTarget(undefined);
+  }
+
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
+      if (event.ctrlKey && event.key.toLowerCase() === "o") {
+        event.preventDefault();
+        if (!draft && !processing && !leaving) chooser.current?.click();
+        return;
+      }
       if (draft || processing || leaving || event.defaultPrevented) return;
       if (event.ctrlKey && event.key === "f") {
         event.preventDefault();
@@ -90,8 +111,7 @@ export function Reader({
       }
       if (event.key === "Escape") {
         setSelection(null);
-        setPanel(null);
-        setTarget(undefined);
+        closePanel();
       }
       if (
         event.target instanceof HTMLInputElement ||
@@ -131,17 +151,39 @@ export function Reader({
   return (
     <main
       className="reader"
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => e.preventDefault()}
+      onDragOver={event => {
+        event.preventDefault();
+        if (!draft && !processing && event.dataTransfer.types.includes("Files")) setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={event => {
+        event.preventDefault();
+        setDragging(false);
+        if (draft) return;
+        const files = event.dataTransfer.files;
+        if (files.length === 1) void leave(files[0]);
+        else setError("Drop one document at a time.");
+      }}
+      onPaste={event => {
+        if (draft || event.target instanceof HTMLInputElement) return;
+        const url = event.clipboardData.getData("text/plain").trim();
+        if (/^https?:\/\//i.test(url)) {
+          event.preventDefault();
+          void leave(url);
+        }
+      }}
     >
+      {dragging && <div className="drop"><span>Drop to open or compose</span></div>}
+      <input hidden type="file" ref={chooser} accept={extensions} disabled={!!draft || processing || leaving}
+        onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          if (file) void leave(file);
+          event.currentTarget.value = "";
+        }} />
       <header className="reader-head">
         <button
-          disabled={processing || leaving}
-          onClick={async () => {
-            setLeaving(true);
-            await pending.current;
-            close();
-          }}
+          disabled={!!draft || processing || leaving}
+          onClick={() => void leave()}
         >
           ← Desk
         </button>
@@ -184,7 +226,7 @@ export function Reader({
         <div className="stage">
           <SourcePage
             key={page}
-            id={id}
+            source={source}
             page={page}
             offset={initial.current}
             zoom={zoom}
@@ -263,10 +305,7 @@ export function Reader({
               <h2>{panel}</h2>
               <button
                 aria-label="Close panel"
-                onClick={() => {
-                  setPanel(null);
-                  setTarget(undefined);
-                }}
+                onClick={closePanel}
               >
                 ×
               </button>

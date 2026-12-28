@@ -24,6 +24,8 @@ def files():
                            "-png", "-singlefile", SAMPLE])
     return {
         "/sample": SAMPLE.read_bytes(),
+        "/olah": Path("tests/evaluation/cache/olah.html").read_bytes(),
+        "/hostile": b'<!doctype html><html><body>Safe. <img src="https://example.invalid/a"><script>window.injected=true</script></body></html>',
         "/epub": Path("tests/fixtures/t04/epub/technical-sample.epub").read_bytes(),
         "/markdown": Path("tests/fixtures/t04/markdown/gradient-accumulation.md").read_bytes(),
         "/html": Path("tests/fixtures/t04/web/sparse-attention.html").read_bytes(),
@@ -74,13 +76,30 @@ def check_trace(trace, port):
 
 def launch(server, folder, identifier, saved, restart, idle, build, headquarters=False):
     params = dict(headquarters=headquarters, saved=saved, restart=restart, idle=idle, identifier=identifier)
+    settings = folder / "gtk-3.0"
+    settings.mkdir(exist_ok=True)
+    (settings / "settings.ini").write_text("[Settings]\ngtk-enable-animations=false\n")
     bootstrap = """
     <script>
     localStorage.setItem("graceread:reader-preferences",'{"adaptive":true}');
     const openDb = indexedDB.open.bind(indexedDB);
     indexedDB.open = (...args) => { window.storageOpened = true; return openDb(...args); };
     window.directTest = %s;
+    window.forbidden = [];
+    window.testInvoke = (command, args, options) => {
+      if ((window.linear && command === "render_page") || command === "extract_page") {
+        window.forbidden.push(command);
+        return Promise.reject("Forbidden reader command");
+      }
+      return window.__TAURI_INTERNALS__.invoke(command, args, options);
+    };
     </script>""" % json.dumps(params)
+    # Observe the application call site in the test server only. Tauri's
+    # native invoke property is immutable. Never write to the shipped bundle.
+    for path in server.files:
+        if path.startswith("/assets/") and path.endswith(".js"):
+            server.files[path] = server.files[path].replace(b"window.__TAURI_INTERNALS__.invoke(", b"window.testInvoke(")
+    assert any(b"window.testInvoke(" in data for data in server.files.values())
     index = Path("dist/index.html").read_text().replace("<head>", "<head>" + bootstrap)
     server.files["/"] = index.replace("</body>", '<script type="module" src="/check.js"></script></body>').encode()
     server.result = None
@@ -121,7 +140,7 @@ def run(folder, identifier, port, saved, quick, build):
     with sqlite3.connect(root / "library.sqlite3") as db:
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
         assert db.execute("PRAGMA user_version").fetchone() == (2,)
-        assert db.execute("SELECT count(*) FROM documents").fetchone() == (2,)
+        assert db.execute("SELECT count(*) FROM documents").fetchone() == (7,)
         assert db.execute("SELECT count(transcription) FROM pages").fetchone() == (0,)
         assert db.execute("SELECT page,quote,body FROM notes").fetchone() == (
             2, "IJS Protocol Specification", "Updated locally")

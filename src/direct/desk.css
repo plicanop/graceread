@@ -153,3 +153,8 @@ button.plate:hover:not(:disabled) { background: var(--gr-paper-raised); }
 }
 .desk:has(.drawer[data-open="true"]) .canvas { opacity: .32; }
 .drawer input::placeholder { color: var(--muted); opacity: 1; }
+.reduce .drawer, .reduce .drawer[data-open="true"] { transform: translateX(-50%); }
+.reduce .plate-meta { transform: none; }
+.reduce .drawer, .reduce .plate-meta, .reduce .canvas {
+  transition: opacity var(--gr-motion-crossfade) linear;
+}

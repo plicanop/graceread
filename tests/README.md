@@ -36,3 +36,9 @@ cargo test --manifest-path src-tauri/Cargo.toml --locked --lib native_prompt_mas
 ## Legacy checks
 
 The EPUB, companion and voice desktop scripts in this directory target the previous application shell. Their original instructions are available in Git at `fd84cb3:tests/README.md`. They do not qualify V1. Keep live tests separate and explicitly authorised because some use saved credentials and consume credits.
+
+## T05 multi-format desktop checks
+
+Use the T01 prerequisites above and the pinned offline Olah snapshot in `tests/evaluation/cache/olah.html`. Run `npm run build`, then `python3 tests/direct-desktop.py --headquarters` and `python3 tests/direct-desktop.py` in order. Keep the built assets and debug binary fixed during each run. The server loads assets at startup and each restart uses the same binary and port.
+
+The first command after the build exercises both input paths and all six file extensions. The full matrix also runs the PDF regression, a technical EPUB, Markdown, static HTML, Olah and a hostile sparse snapshot. It checks indexed browser selections, search and saved highlights, editor safety, position and quote restoration, editing and deletion. The test server instruments only its in-memory copy of the client to detect forbidden rendering or extraction requests. Normal commands reach the real Tauri handlers. The harness checks computed motion and transparency using session settings, focus return and the shared metadata CSS rule. Simulated input does not establish native chooser, physical drag or screen reader support.
