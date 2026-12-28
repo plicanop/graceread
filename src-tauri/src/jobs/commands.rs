@@ -11,9 +11,7 @@ use super::{
 };
 use crate::composition::{CompositionProgress, PROGRESS_EVENT, pipeline};
 use crate::library::job_store::SqliteJobStore;
-use crate::sarvam::{
-    KeyringCredentialStore, composition::SarvamCompositionTransport, scan::SarvamTransport,
-};
+use crate::sarvam::{KeyringCredentialStore, scan::SarvamTransport};
 use std::{collections::HashSet, path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
@@ -161,6 +159,8 @@ fn spawn_runner(app: AppHandle, job_id: String, resume: bool) {
     });
 }
 
+// The desktop harness enables this cfg only for its isolated debug build.
+#[allow(unexpected_cfgs)]
 async fn run(app: &AppHandle, job_id: &str, resume: bool) {
     let Ok(store) = open_store(app) else {
         return;
@@ -170,7 +170,10 @@ async fn run(app: &AppHandle, job_id: &str, resume: bool) {
     };
     let credentials = KeyringCredentialStore::new(app.config().identifier.clone());
     if job.scope.is_composition() {
-        let transport = SarvamCompositionTransport::new();
+        #[cfg(not(all(debug_assertions, graceread_desktop_test)))]
+        let transport = crate::sarvam::composition::SarvamCompositionTransport::new();
+        #[cfg(all(debug_assertions, graceread_desktop_test))]
+        let transport = pipeline::harness::desktop::Offline;
         let verifier = crate::composition::verification::Verifier;
         let renderer = crate::composition::topology::Renderer;
         let on_job = |job: Job| {
@@ -178,6 +181,11 @@ async fn run(app: &AppHandle, job_id: &str, resume: bool) {
         };
         let on_progress = |progress: CompositionProgress| {
             let _ = app.emit(PROGRESS_EVENT, &progress);
+            #[cfg(all(debug_assertions, graceread_desktop_test))]
+            if progress.version == 2 {
+                // Give the test time to cancel or close at a committed pass boundary.
+                std::thread::sleep(std::time::Duration::from_secs(10));
+            }
         };
         let ctx = pipeline::CompositionContext {
             store: &store,

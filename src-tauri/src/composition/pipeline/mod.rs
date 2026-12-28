@@ -20,6 +20,14 @@ use serde::Deserialize;
 use std::time::Duration;
 use tokio::time::sleep;
 
+#[allow(unexpected_cfgs)]
+pub(crate) mod harness {
+    #[cfg(all(debug_assertions, graceread_desktop_test))]
+    pub mod desktop {
+        include!("desktop.rs");
+    }
+}
+
 pub const PASSES: [Pass; 6] = [
     Pass::Structure,
     Pass::Dependencies,

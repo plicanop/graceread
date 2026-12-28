@@ -54,7 +54,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self):
-        if self.path in ("/settings", "/preview", "/activity") and self.server.capture:
+        if self.path in ("/settings", "/preview", "/activity", "/compose", "/blueprint", "/plate") and self.server.capture:
             folder = self.server.capture
             env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=(folder / "bus").read_text().strip(),
                        XDG_CONFIG_HOME=str(folder / "config"), XDG_DATA_HOME=str(folder / "data"))
@@ -82,14 +82,14 @@ def check_trace(trace, port):
     print(f"  {len(inet)} loopback socket calls, zero external attempts", flush=True)
 
 
-def launch(server, folder, identifier, saved, restart, idle, build, headquarters=False):
+def launch(server, folder, identifier, saved, restart, idle, build, headquarters=False, phase=None):
     # Capture only on an explicitly designated virtual display and private KWin bus.
-    folder_name = os.getenv("T06_DIR")
-    capture = Path(folder_name) if folder_name and saved and build is False else None
+    folder_name = os.getenv("T07_DIR" if phase else "T06_DIR")
+    capture = Path(folder_name) if folder_name and saved and (phase or build is False) else None
     if capture:
         assert os.environ["WAYLAND_DISPLAY"] == "wayland-" + capture.name
     server.capture = capture
-    params = dict(capture=bool(capture), headquarters=headquarters, saved=saved, restart=restart, idle=idle, identifier=identifier)
+    params = dict(phase=phase, capture=bool(capture), headquarters=headquarters, saved=saved, restart=restart, idle=idle, identifier=identifier)
     settings = folder / "gtk-3.0"
     settings.mkdir(exist_ok=True)
     (settings / "settings.ini").write_text("[Settings]\ngtk-enable-animations=false\n")
@@ -105,6 +105,8 @@ def launch(server, folder, identifier, saved, restart, idle, build, headquarters
         window.jobHandler = args.handler;
       if (command === "plugin:event|listen" && args.event === "composition_progress")
         window.progressHandler = args.handler;
+      if (window.directTest.phase && ["start_job", "resume_job"].includes(command))
+        return window.__TAURI_INTERNALS__.invoke(command, args, options);
       if ((window.linear && command === "render_page") ||
           ["start_job", "resume_job", "extract_page", "sarvam_test", "sarvam_connect", "sarvam_disconnect"].includes(command)) {
         window.forbidden.push(command);
@@ -132,6 +134,12 @@ def launch(server, folder, identifier, saved, restart, idle, build, headquarters
     env = dict(os.environ, XDG_DATA_HOME=str(folder), XDG_CONFIG_HOME=str(folder), XDG_CACHE_HOME=str(folder),
                GDK_BACKEND="wayland", TEST_TRACE=str(trace),
                CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER=str(runner))
+    if phase and build:
+        # Compile the offline transport only into this workspace test binary.
+        wrapper = folder / "rustc-workspace"
+        wrapper.write_text('#!/bin/sh\nexec "$@" --cfg graceread_desktop_test\n')
+        wrapper.chmod(0o700)
+        env["RUSTC_WORKSPACE_WRAPPER"] = str(wrapper)
     cmd = (["npm", "run", "tauri", "dev", "--", "--no-watch", "-c", json.dumps(config)]
            if build else [runner, "src-tauri/target/debug/graceread"])
     child = sp.Popen(cmd, env=env, start_new_session=True)
@@ -154,6 +162,7 @@ def run(folder, identifier, port, saved, quick, build):
             launch(server, folder, identifier, saved, False, 3200 if quick else 93000, build)
             # Real SQLite checkpoints, no key, grant, prompt or page image in the journal.
             with sqlite3.connect(folder / identifier / "v1/library.sqlite3") as db:
+                assert db.execute("PRAGMA user_version").fetchone() == (4,)
                 assert db.execute("SELECT count(*) FROM jobs").fetchone() == (0,)
                 scan, = db.execute("SELECT id FROM documents WHERE format='pdf' AND page_count=1").fetchone()
                 db.executemany("""INSERT INTO jobs
@@ -182,18 +191,39 @@ def run(folder, identifier, port, saved, quick, build):
     print("PASS  import, search, annotation, backtracking, idle, scan, damage, restart and storage", flush=True)
 
 
-def matrix(quick):
+def chapter_case(folder, identifier, port):
+    with ThreadingHTTPServer((HOST, port), Handler) as server:
+        server.files = files()
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            for phase in ("start", "resume", "reopen"):
+                launch(server, folder, identifier, True, phase != "start", 0,
+                       phase == "start", phase=phase)
+                with sqlite3.connect(folder / identifier / "v1/library.sqlite3") as db:
+                    assert db.execute("PRAGMA user_version").fetchone() == (4,)
+                    assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+                    expected = "fetching" if phase == "start" else "completed"
+                    assert db.execute("SELECT state,chapter_index,first_page,page_count FROM jobs "
+                                      "ORDER BY created_at").fetchall() == [
+                        ("cancelled", 1, 2, 1), (expected, 1, 2, 1)]
+                    assert db.execute("SELECT count(*) FROM editions").fetchone() == (int(phase != "start"),)
+        finally:
+            server.shutdown()
+    print("PASS  native chapter, cancellation, checkpoint resume, topology and local replay")
+
+
+def matrix(quick, chapter_only=False):
     identifier = "com.graceread.test" + secrets.token_hex(10)
     attrs = ["service", identifier, "target", "default", "username", "sarvam"]
     with socket.socket() as sock:
         sock.bind((HOST, 0))
         port = sock.getsockname()[1]
-    for saved in [False, True]:
+    for saved in ([True] if chapter_only else [False, True]):
         if saved:
             sp.run(["secret-tool", "store", "--label=GraceRead isolated test", *attrs],
                    input=secrets.token_hex(24).encode(), check=True)
         try:
-            for offline in [False, True]:
+            for offline in ([] if chapter_only else [False, True]):
                 print(f"Keyring entry {saved}, offline {offline}", flush=True)
                 with tempfile.TemporaryDirectory(prefix="graceread-direct-") as name:
                     if offline:
@@ -201,6 +231,10 @@ def matrix(quick):
                                 name, identifier, str(port), str(int(saved)), str(int(quick))], check=True)
                     else:
                         run(Path(name), identifier, port, saved, quick, not saved)
+            if saved:
+                with tempfile.TemporaryDirectory(prefix="graceread-chapter-") as name:
+                    sp.run(["unshare", "-cn", "--keep-caps", sys.executable, __file__, "--isolated",
+                            name, identifier, str(port), "1", "chapter"], check=True)
         finally:
             if saved:
                 sp.run(["secret-tool", "clear", *attrs], check=True)
@@ -249,6 +283,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--headquarters", action="store_true", help="exercise the local import capsule and plates")
     parser.add_argument("--composition-preview", action="store_true", help="run built UI with mock IPC only")
+    parser.add_argument("--chapter", action="store_true", help="only run isolated native composition")
     parser.add_argument("--quick", action="store_true", help="omit the 90 second idle regression")
     parser.add_argument("--isolated", nargs=5, help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -270,6 +305,9 @@ if __name__ == "__main__":
         sp.run(["ip", "link", "set", "lo", "up"], check=True)
         assert [name for _, name in socket.if_nameindex()] == ["lo"]
         assert not sp.check_output(["ip", "route"])
-        run(Path(name), ident, int(port), bool(int(saved)), bool(int(quick)), False)
+        if quick == "chapter":
+            chapter_case(Path(name), ident, int(port))
+        else:
+            run(Path(name), ident, int(port), bool(int(saved)), bool(int(quick)), False)
     else:
-        matrix(args.quick)
+        matrix(args.quick, args.chapter)

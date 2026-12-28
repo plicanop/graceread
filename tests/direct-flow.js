@@ -233,7 +233,16 @@ async function linearSources(pdf) {
   window.linear = false;
   if (!restart) {
     const markdown = (await invoke("list_documents")).find(doc => doc.format === "markdown");
-    await compositionFlow(markdown.id);
+    const plate = $('[data-id="' + markdown.id + '"]');
+    plate.closest(".work").querySelector(".plate-meta button:last-of-type").click();
+    await until(() => $('[aria-label="Reading intention"]'), "full composition");
+    type('[aria-label="Reading intention"]', "Trace dependencies");
+    await sleep(80);
+    await click("Compose Edition");
+    await until(() => $(".disclosure"), "full grant");
+    check(["Full document", "Trace dependencies", "Sarvam may use credits"].every(
+      s => $(".disclosure").innerText.includes(s)), "full disclosure");
+    await click("Close");
   }
   check(window.forbidden.length === 0, "unexpected bitmap or OCR");
   $('[data-id="' + pdf.id + '"]').click();
@@ -495,7 +504,7 @@ async function previewChecks() {
   await compositionFlow("short");
 }
 
-// Keep preview_action real on the native matrix. Never forward a paid start.
+// Standalone mock preview only. The native matrix uses nativeChapter.
 async function compositionFlow(id) {
   const original = window.testInvoke;
   const plate = () => document.querySelector('[data-id="' + id + '"]');
@@ -587,12 +596,78 @@ async function compositionFlow(id) {
   }
 }
 
+async function nativeChapter(phase) {
+  if (phase === "start") {
+    await until(() => $(".empty"), "isolated desk");
+    await click("+ Add");
+    const source = "# River systems\n" + "UPSTREAM ".repeat(15000) +
+      "\n# Catchments\nRain feeds streams and streams supply reservoirs.\n# Appendix\n" +
+      "DOWNSTREAM ".repeat(15000);
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([source], "River systems.md"));
+    const input = $("input[type=file]");
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", {bubbles:true}));
+    await click("Compose Edition");
+    for (const cancel of [true, false]) {
+      if (!cancel) $(".plate-meta button:last-of-type").click();
+      await until(() => $(".drawer select"), "chapter choice");
+      const select = $(".drawer select");
+      select.value = "1";
+      select.dispatchEvent(new Event("change", {bubbles:true}));
+      type('[aria-label="Reading intention"]', "Trace the flow");
+      await sleep(80);
+      await click("Compose Edition");
+      await until(() => $(".disclosure"), "native grant");
+      check(["Catchments", "Page 2", "Trace the flow", "Sarvam may use credits"].every(
+        s => $(".disclosure").innerText.includes(s)), "chapter disclosure");
+      if (!cancel) await capture("compose");
+      await click("Start composition");
+      await until(() => $('[data-state=sending]') && $(".activity").textContent.includes("Sarvam active"),
+        "sending event");
+      await until(() => $(".blueprint")?.innerText.includes("structure"), "first pass");
+      check(!$(".relationship"), "premature edges");
+      await until(() => document.querySelectorAll('[data-verified=false] [data-restored=false] path').length === 4,
+        "new provisional strokes");
+      if (cancel) {
+        $(".activity summary").click();
+        await click("Cancel");
+        await until(() => $('[data-state=cancelled]') && !$(".blueprint"), "cancel committed");
+        $(".activity summary").click();
+      } else {
+        await capture("blueprint");
+      }
+    }
+    return;
+  }
+  if (phase === "resume") {
+    await until(() => $('[data-restored=true] path'), "restored checkpoint");
+    $(".activity summary").click();
+    await until(() => button("Resume"), "explicit resume");
+    check($(".activity").innerText.includes("Sarvam may use credits"), "resume disclosure");
+    await click("Resume");
+    $(".activity summary").click();
+    await until(() => $(".blueprint")?.innerText.includes("evidence"), "next pass");
+  }
+  await until(() => $(".plate img.drawing")?.naturalWidth, "Rust topology plate");
+  $(".plate").focus();
+  if (phase === "resume") await capture("plate");
+  $(".plate").click();
+  await until(() => $(".publication .claim button"), "saved edition");
+  check($(".publication").innerText.includes("source · asserted"), "provenance");
+  $(".claim button").click();
+  await until(() => $("dialog .match"), "chapter evidence");
+  await click("Back to edition");
+  await returnDesk();
+}
+
 async function verify() {
   if (window.directTest.preview) return previewChecks();
   check(
     (await invoke("plugin:app|identifier")) === identifier,
     "Incorrect test profile",
   );
+  if (window.directTest.phase) return nativeChapter(window.directTest.phase);
   if (window.directTest.headquarters) return headquarters();
   check((await invoke("sarvam_status")) === saved, "Unexpected keyring state");
   await until(() => $(".plate") || $(".empty"), "local desk");
