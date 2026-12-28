@@ -43,7 +43,10 @@ fn emit(ctx: &RunnerContext<'_>, job: &Job) {
 }
 
 fn get_job(ctx: &RunnerContext<'_>, job_id: &str) -> Result<Job, JobError> {
-    ctx.store.get(job_id)?.ok_or_else(JobError::storage)
+    ctx.store
+        .get(job_id)
+        .map_err(super::policy::sanitize_error)?
+        .ok_or_else(JobError::storage)
 }
 
 fn cancelled_job(ctx: &RunnerContext<'_>, job_id: &str) -> Result<Option<Job>, JobError> {
@@ -69,7 +72,7 @@ fn transition_step(
             if let Some(cancelled) = cancelled_job(ctx, &job.id)? {
                 Ok(Step::Cancelled(cancelled))
             } else {
-                Err(error)
+                Err(super::policy::sanitize_error(error))
             }
         }
     }
@@ -215,6 +218,12 @@ fn valid_provider_job_id(id: &str) -> bool {
 }
 
 pub async fn run_job(ctx: &RunnerContext<'_>, job_id: &str) -> Result<Job, JobError> {
+    run_job_inner(ctx, job_id)
+        .await
+        .map_err(super::policy::sanitize_error)
+}
+
+async fn run_job_inner(ctx: &RunnerContext<'_>, job_id: &str) -> Result<Job, JobError> {
     let job = get_job(ctx, job_id)?;
     if job.state != JobState::Queued {
         return Ok(job);
@@ -419,9 +428,18 @@ async fn run_ocr(
             provider_job_id: Some(provider_job_id.clone()),
             error_code: None,
         },
-    )? {
-        Step::Updated(job) => job,
-        Step::Cancelled(job) => return Ok(job),
+    ) {
+        Ok(Step::Updated(job)) => job,
+        Ok(Step::Cancelled(job)) => return Ok(job),
+        Err(_) => {
+            // The POST may already have been charged. Never leave the job in
+            // Sending or retry the submission; record the unknown outcome.
+            let error = JobError::unknown_outcome();
+            if let Some(cancelled) = mark_uncertain(ctx, &sending, error.code)? {
+                return Ok(cancelled);
+            }
+            return Err(error);
+        }
     };
     let fetching = match transition_step(
         ctx,
@@ -435,7 +453,16 @@ async fn run_ocr(
         Step::Updated(job) => job,
         Step::Cancelled(job) => return Ok(job),
     };
-    poll_and_commit(ctx, fetching, &key, &provider_job_id, document_id, page).await
+    poll_and_commit(
+        ctx,
+        fetching,
+        &key,
+        &provider_job_id,
+        document_id,
+        page,
+        false,
+    )
+    .await
 }
 
 async fn poll_and_commit(
@@ -445,8 +472,10 @@ async fn poll_and_commit(
     provider_job_id: &str,
     document_id: String,
     page: u32,
+    single_status_attempt: bool,
 ) -> Result<Job, JobError> {
     let deadline = Instant::now() + POLL_TIMEOUT;
+    let mut status_attempts = 0usize;
     loop {
         if let Some(cancelled) = cancelled_job(ctx, &job.id)? {
             return Ok(cancelled);
@@ -458,6 +487,10 @@ async fn poll_and_commit(
             }
             return Err(error);
         }
+        if single_status_attempt && status_attempts >= 1 {
+            return Ok(job);
+        }
+        status_attempts += 1;
         let status = match race_cancel(
             ctx,
             &job.id,
@@ -470,6 +503,9 @@ async fn poll_and_commit(
         };
         match status {
             Ok(ProviderStatus::Pending) => {
+                if single_status_attempt {
+                    return Ok(job);
+                }
                 if let Some(cancelled) = sleep_or_cancel(ctx, &job.id, POLL_INTERVAL).await? {
                     return Ok(cancelled);
                 }
@@ -484,6 +520,12 @@ async fn poll_and_commit(
             }
             Err(error) => {
                 if is_transient_poll(error.code) {
+                    if single_status_attempt {
+                        if let Some(cancelled) = mark_uncertain(ctx, &job, error.code)? {
+                            return Ok(cancelled);
+                        }
+                        return Err(error);
+                    }
                     if let Some(cancelled) = sleep_or_cancel(ctx, &job.id, POLL_INTERVAL).await? {
                         return Ok(cancelled);
                     }
@@ -594,6 +636,12 @@ async fn poll_and_commit(
 }
 
 pub async fn resume_job(ctx: &RunnerContext<'_>, job_id: &str) -> Result<Job, JobError> {
+    resume_job_inner(ctx, job_id)
+        .await
+        .map_err(super::policy::sanitize_error)
+}
+
+async fn resume_job_inner(ctx: &RunnerContext<'_>, job_id: &str) -> Result<Job, JobError> {
     let job = get_job(ctx, job_id)?;
     let (document_id, page) = match &job.scope {
         Scope::Ocr { document_id, page } if !document_id.is_empty() && *page > 0 => {
@@ -608,7 +656,8 @@ pub async fn resume_job(ctx: &RunnerContext<'_>, job_id: &str) -> Result<Job, Jo
     }
     let provider_job_id = ctx
         .store
-        .provider_job_id(&job.id)?
+        .provider_job_id(&job.id)
+        .map_err(super::policy::sanitize_error)?
         .filter(|id| valid_provider_job_id(id))
         .ok_or_else(|| {
             if job.state == JobState::Uncertain {
@@ -642,11 +691,17 @@ pub async fn resume_job(ctx: &RunnerContext<'_>, job_id: &str) -> Result<Job, Jo
             return Err(error);
         }
     };
-    poll_and_commit(ctx, job, &key, &provider_job_id, document_id, page).await
+    poll_and_commit(ctx, job, &key, &provider_job_id, document_id, page, true).await
 }
 
 #[allow(dead_code)]
 pub async fn recover_jobs(ctx: &RunnerContext<'_>) -> Result<Vec<Job>, JobError> {
+    recover_jobs_inner(ctx)
+        .await
+        .map_err(super::policy::sanitize_error)
+}
+
+async fn recover_jobs_inner(ctx: &RunnerContext<'_>) -> Result<Vec<Job>, JobError> {
     let before = ctx.store.list()?;
     let recovered = ctx.store.recover()?;
     for job in &recovered {

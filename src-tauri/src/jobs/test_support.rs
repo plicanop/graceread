@@ -22,6 +22,7 @@ struct StoredJob {
 }
 
 impl MemoryJobStore {
+    #[allow(dead_code)]
     pub fn new() -> Self {
         Self::default()
     }
@@ -58,10 +59,10 @@ impl JobStore for MemoryJobStore {
         if state.jobs.contains_key(&job.id) {
             return Err(JobError::busy());
         }
-        if let Scope::Ocr { document_id, page } = &job.scope {
-            if Self::active_ocr_exists(&state, document_id, *page) {
-                return Err(JobError::busy());
-            }
+        if let Scope::Ocr { document_id, page } = &job.scope
+            && Self::active_ocr_exists(&state, document_id, *page)
+        {
+            return Err(JobError::busy());
         }
         let created = Job {
             id: job.id.clone(),
@@ -241,10 +242,12 @@ impl MemoryCredentialStore {
         }
     }
 
+    #[allow(dead_code)]
     pub fn set(&self, key: &str) {
         *self.inner.lock().unwrap() = Some(Secret::new(key.to_string()));
     }
 
+    #[allow(dead_code)]
     pub fn clear(&self) {
         *self.inner.lock().unwrap() = None;
     }

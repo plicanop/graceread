@@ -6,8 +6,8 @@
 
 use super::{
     ActionKind, ActionPreview, ActionRequest, CredentialStore, DocumentCatalog, GrantBinding, Job,
-    JobError, JobState, JobStore, JobTransition, NewJob, Provider, ProviderTransport, Scope,
-    Secret, Triage,
+    JobError, JobErrorCode, JobState, JobStore, JobTransition, NewJob, Provider, ProviderTransport,
+    Scope, Secret, Triage,
 };
 use std::collections::HashMap;
 use std::future::Future;
@@ -184,6 +184,27 @@ fn validate_loaded_key(key: Option<Secret>) -> Result<Secret, JobError> {
     Ok(key)
 }
 
+/// Replace any provider, catalog, credential or store message with a fixed
+/// safe message while preserving the typed error code. Never echo raw
+/// messages, secrets, document text, paths, provider IDs or payloads.
+pub(crate) fn sanitize_error(error: JobError) -> JobError {
+    match error.code {
+        JobErrorCode::MissingKey => JobError::missing_key(),
+        JobErrorCode::Keyring => JobError::keyring(),
+        JobErrorCode::InvalidKey => JobError::invalid_key(),
+        JobErrorCode::Denied => JobError::denied(),
+        JobErrorCode::Credits => JobError::credits(),
+        JobErrorCode::RateLimited => JobError::rate_limited(),
+        JobErrorCode::Offline => JobError::offline(),
+        JobErrorCode::Timeout => JobError::timeout(),
+        JobErrorCode::Incomplete => JobError::incomplete(),
+        JobErrorCode::InvalidScope => JobError::invalid_scope(),
+        JobErrorCode::Busy => JobError::busy(),
+        JobErrorCode::Storage => JobError::storage(),
+        JobErrorCode::UnknownOutcome => JobError::unknown_outcome(),
+    }
+}
+
 fn require_document(
     catalog: &dyn DocumentCatalog,
     document_id: &str,
@@ -191,7 +212,7 @@ fn require_document(
     if document_id.is_empty() {
         return Err(JobError::invalid_scope());
     }
-    let document = catalog.document(document_id)?;
+    let document = catalog.document(document_id).map_err(sanitize_error)?;
     if document.id != document_id || document.page_count == 0 {
         return Err(JobError::invalid_scope());
     }
@@ -209,7 +230,7 @@ pub fn resolve_scope(
             if document.format != "pdf" || *page == 0 || *page > document.page_count {
                 return Err(JobError::invalid_scope());
             }
-            let page_info = catalog.page(document_id, *page)?;
+            let page_info = catalog.page(document_id, *page).map_err(sanitize_error)?;
             if !page_info.sparse || page_info.transcription.is_some() {
                 return Err(JobError::invalid_scope());
             }
@@ -224,7 +245,7 @@ pub fn resolve_scope(
                 .eligibility
                 .as_ref()
                 .ok_or_else(JobError::invalid_scope)?;
-            if eligibility.triage != Triage::Full {
+            if eligibility.triage != Triage::Full || !eligibility.chapters.is_empty() {
                 return Err(JobError::invalid_scope());
             }
             Ok(Scope::ComposeFull {
@@ -243,9 +264,10 @@ pub fn resolve_scope(
             if eligibility.triage != Triage::Chapters {
                 return Err(JobError::invalid_scope());
             }
+            let chapter_position = *chapter_index as usize;
             let chapter = eligibility
                 .chapters
-                .get(*chapter_index as usize)
+                .get(chapter_position)
                 .ok_or_else(JobError::invalid_scope)?;
             let first_page = chapter.first_page;
             let page_count = chapter.page_count;
@@ -258,9 +280,28 @@ pub fn resolve_scope(
             if last_page > document.page_count {
                 return Err(JobError::invalid_scope());
             }
+            // Chapters must be cleanly separable: no stored chapter range may
+            // overlap another stored chapter range.
+            for (index, other) in eligibility.chapters.iter().enumerate() {
+                if index == chapter_position {
+                    continue;
+                }
+                if other.first_page == 0 || other.page_count == 0 {
+                    return Err(JobError::invalid_scope());
+                }
+                let other_last = other
+                    .first_page
+                    .checked_add(other.page_count - 1)
+                    .ok_or_else(JobError::invalid_scope)?;
+                if first_page <= other_last && other.first_page <= last_page {
+                    return Err(JobError::invalid_scope());
+                }
+            }
             // Recheck readability, separability and the reasoning budget from
             // the local IR. Only the stored chapter range is ever requested.
-            let text = catalog.chapter_text(document_id, first_page, page_count)?;
+            let text = catalog
+                .chapter_text(document_id, first_page, page_count)
+                .map_err(|_| JobError::invalid_scope())?;
             let trimmed = text.trim();
             if trimmed.is_empty() {
                 return Err(JobError::invalid_scope());
@@ -285,7 +326,7 @@ pub fn resolve_scope(
             if *page == 0 || *page > document.page_count {
                 return Err(JobError::invalid_scope());
             }
-            let page_info = catalog.page(document_id, *page)?;
+            let page_info = catalog.page(document_id, *page).map_err(sanitize_error)?;
             if let Some([start, end]) = range
                 && (start >= end || *end as usize > page_info.word_count)
             {
@@ -374,7 +415,7 @@ pub fn preview_action(
     if !matches!(request.kind(), ActionKind::Test | ActionKind::Ocr) {
         return Err(JobError::invalid_scope());
     }
-    let scope = resolve_scope(catalog, &request)?;
+    let scope = resolve_scope(catalog, &request).map_err(sanitize_error)?;
     if !scope.is_supported_in_t06() {
         return Err(JobError::invalid_scope());
     }
@@ -384,7 +425,9 @@ pub fn preview_action(
         scope: scope.clone(),
         params: request,
     };
-    let grant_id = grants.issue_for_window(window_id, binding)?;
+    let grant_id = grants
+        .issue_for_window(window_id, binding)
+        .map_err(sanitize_error)?;
     Ok(ActionPreview {
         grant_id,
         scope,
@@ -410,35 +453,42 @@ pub fn start_job(
     window_id: &str,
     grant_id: &str,
 ) -> Result<Job, JobError> {
-    let binding = grants.take(grant_id, window_id)?;
+    let binding = grants.take(grant_id, window_id).map_err(sanitize_error)?;
     if !binding_consistent(&binding) || !binding.scope.is_supported_in_t06() {
         return Err(JobError::invalid_scope());
     }
-    let key = block_on(credentials.load())?;
+    let key = block_on(credentials.load()).map_err(sanitize_error)?;
     let _key = validate_loaded_key(key)?;
-    store.create(NewJob {
-        id: new_job_id(),
-        scope: binding.scope,
-    })
+    store
+        .create(NewJob {
+            id: new_job_id(),
+            scope: binding.scope,
+        })
+        .map_err(sanitize_error)
 }
 
 pub fn cancel_job(store: &dyn JobStore, job_id: &str) -> Result<Job, JobError> {
-    let job = store.get(job_id)?.ok_or_else(JobError::storage)?;
+    let job = store
+        .get(job_id)
+        .map_err(sanitize_error)?
+        .ok_or_else(JobError::storage)?;
     if job.state == JobState::Cancelled {
         return Ok(job);
     }
     if job.state.is_terminal() {
         return Err(JobError::busy());
     }
-    store.transition(
-        job_id,
-        job.version,
-        JobTransition {
-            state: JobState::Cancelled,
-            provider_job_id: None,
-            error_code: None,
-        },
-    )
+    store
+        .transition(
+            job_id,
+            job.version,
+            JobTransition {
+                state: JobState::Cancelled,
+                provider_job_id: None,
+                error_code: None,
+            },
+        )
+        .map_err(sanitize_error)
 }
 
 pub fn resume_job(
@@ -447,12 +497,15 @@ pub fn resume_job(
     _transport: &dyn ProviderTransport,
     job_id: &str,
 ) -> Result<Job, JobError> {
-    let job = store.get(job_id)?.ok_or_else(JobError::storage)?;
+    let job = store
+        .get(job_id)
+        .map_err(sanitize_error)?
+        .ok_or_else(JobError::storage)?;
     match &job.scope {
         Scope::Ocr { document_id, page } if !document_id.is_empty() && *page > 0 => {}
         _ => return Err(JobError::invalid_scope()),
     }
-    let provider_job_id = store.provider_job_id(job_id)?;
+    let provider_job_id = store.provider_job_id(job_id).map_err(sanitize_error)?;
     let has_handle = provider_job_id
         .as_deref()
         .is_some_and(|id| !id.is_empty() && id.len() <= 256 && id != "." && id != "..");
@@ -469,20 +522,22 @@ pub fn resume_job(
         }
         _ => return Err(JobError::busy()),
     }
-    let key = block_on(credentials.load())?;
+    let key = block_on(credentials.load()).map_err(sanitize_error)?;
     let _key = validate_loaded_key(key)?;
     if job.state == JobState::Fetching {
         return Ok(job);
     }
-    store.transition(
-        job_id,
-        job.version,
-        JobTransition {
-            state: JobState::Fetching,
-            provider_job_id: None,
-            error_code: None,
-        },
-    )
+    store
+        .transition(
+            job_id,
+            job.version,
+            JobTransition {
+                state: JobState::Fetching,
+                provider_job_id: None,
+                error_code: None,
+            },
+        )
+        .map_err(sanitize_error)
 }
 
 #[allow(dead_code)]

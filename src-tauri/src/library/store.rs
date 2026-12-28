@@ -269,6 +269,7 @@ impl Store {
         Ok(data)
     }
 
+    #[allow(dead_code)]
     pub fn transcribe(&self, id: &str, page: u32, text: &str) -> Result<()> {
         if text.trim().is_empty() || text.len() > 1024 * 1024 {
             return Err(Error("No usable transcription was returned."));

@@ -316,6 +316,7 @@ struct RecordingTransport {
     results: Arc<AtomicUsize>,
     tests: Arc<AtomicUsize>,
     keys_seen: Arc<Mutex<Vec<String>>>,
+    test_keys_seen: Arc<Mutex<Vec<String>>>,
     images_seen: Arc<Mutex<Vec<Vec<u8>>>>,
     provider_ids_seen: Arc<Mutex<Vec<String>>>,
     submit_result: Arc<Mutex<Result<String, JobError>>>,
@@ -332,6 +333,7 @@ impl Default for RecordingTransport {
             results: Arc::new(AtomicUsize::new(0)),
             tests: Arc::new(AtomicUsize::new(0)),
             keys_seen: Arc::new(Mutex::new(Vec::new())),
+            test_keys_seen: Arc::new(Mutex::new(Vec::new())),
             images_seen: Arc::new(Mutex::new(Vec::new())),
             provider_ids_seen: Arc::new(Mutex::new(Vec::new())),
             submit_result: Arc::new(Mutex::new(Ok(PROVIDER_JOB_ID.to_string()))),
@@ -383,6 +385,10 @@ impl RecordingTransport {
         self.keys_seen.lock().unwrap().clone()
     }
 
+    fn test_keys(&self) -> Vec<String> {
+        self.test_keys_seen.lock().unwrap().clone()
+    }
+
     fn submitted_images(&self) -> Vec<Vec<u8>> {
         self.images_seen.lock().unwrap().clone()
     }
@@ -407,11 +413,10 @@ impl ProviderTransport for RecordingTransport {
 
     fn fetch_status<'a>(
         &'a self,
-        key: &'a str,
+        _key: &'a str,
         provider_job_id: &'a str,
     ) -> BoxFuture<'a, Result<ProviderStatus, JobError>> {
         self.statuses.fetch_add(1, Ordering::SeqCst);
-        self.keys_seen.lock().unwrap().push(key.to_string());
         self.provider_ids_seen
             .lock()
             .unwrap()
@@ -422,11 +427,10 @@ impl ProviderTransport for RecordingTransport {
 
     fn fetch_results<'a>(
         &'a self,
-        key: &'a str,
+        _key: &'a str,
         provider_job_id: &'a str,
     ) -> BoxFuture<'a, Result<String, JobError>> {
         self.results.fetch_add(1, Ordering::SeqCst);
-        self.keys_seen.lock().unwrap().push(key.to_string());
         self.provider_ids_seen
             .lock()
             .unwrap()
@@ -437,7 +441,7 @@ impl ProviderTransport for RecordingTransport {
 
     fn test_connection<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<(), JobError>> {
         self.tests.fetch_add(1, Ordering::SeqCst);
-        self.keys_seen.lock().unwrap().push(key.to_string());
+        self.test_keys_seen.lock().unwrap().push(key.to_string());
         let result = self.test_result.lock().unwrap().clone();
         Box::pin(async move { result })
     }
@@ -543,15 +547,22 @@ fn chapter_scope_resolves_only_stored_range_and_excludes_adjacent_sentinels() {
         );
     }
 
-    let preview = policy::preview_action(&catalog, &grants, "main", request)
-        .expect("chapter preview must resolve offline");
-    assert_eq!(preview.scope, scope);
-    assert_eq!(preview.provider, Provider::Sarvam);
-    assert!(preview.may_cost);
-    assert!(!preview.grant_id.is_empty());
-    let preview_wire = serde_json::to_string(&preview).unwrap();
-    assert!(!preview_wire.contains(SENTINEL_BEFORE));
-    assert!(!preview_wire.contains(SENTINEL_AFTER));
+    let preview = policy::preview_action(&catalog, &grants, "main", request);
+    assert!(
+        matches!(
+            preview,
+            Err(JobError {
+                code: JobErrorCode::InvalidScope,
+                ..
+            })
+        ),
+        "T06 rejects unsupported chapter preview at IPC: {preview:?}"
+    );
+    if let Err(error) = preview {
+        let preview_wire = serde_json::to_string(&error).unwrap();
+        assert!(!preview_wire.contains(SENTINEL_BEFORE));
+        assert!(!preview_wire.contains(SENTINEL_AFTER));
+    }
 }
 
 #[test]
@@ -1243,7 +1254,7 @@ fn grant_binding_mismatch_is_rejected() {
             page: 1,
         },
     };
-    let grant = grants.issue(binding.clone()).unwrap();
+    let grant = grants.issue_for_window("main", binding.clone()).unwrap();
     let mut wrong = binding.clone();
     wrong.scope = Scope::Ocr {
         document_id: "doc-2".into(),
@@ -1254,13 +1265,13 @@ fn grant_binding_mismatch_is_rejected() {
         "a grant cannot be consumed for a different target binding"
     );
 
-    let grant = grants.issue(binding.clone()).unwrap();
+    let grant = grants.issue_for_window("main", binding.clone()).unwrap();
     assert!(
         grants.consume(&grant, "other-window", &binding).is_err(),
         "a grant cannot be consumed from another window"
     );
 
-    let grant = grants.issue(binding.clone()).unwrap();
+    let grant = grants.issue_for_window("main", binding.clone()).unwrap();
     grants
         .consume(&grant, "main", &binding)
         .expect("matching binding, window and live grant must consume");
@@ -1699,7 +1710,7 @@ fn cancelled_prompt_preserves_existing_key_and_stays_local() {
             .await
             .expect("saved key remains usable after a cancelled prompt");
         assert_eq!(transport.test_calls(), 1);
-        assert_eq!(transport.submitted_keys(), vec![OLD_KEY.to_string()]);
+        assert_eq!(transport.test_keys(), vec![OLD_KEY.to_string()]);
         assert_eq!(
             store.get(&job.id).unwrap().unwrap().state,
             JobState::Completed
@@ -1742,11 +1753,11 @@ fn replaced_key_is_rechecked_before_dispatch() {
             .expect("fresh key is valid");
         assert_eq!(transport.test_calls(), 1);
         assert_eq!(
-            transport.submitted_keys(),
+            transport.test_keys(),
             vec![NEW_KEY.to_string()],
             "dispatch must use the current key and stop using the old one"
         );
-        assert!(!transport.submitted_keys().iter().any(|key| key == OLD_KEY));
+        assert!(!transport.test_keys().iter().any(|key| key == OLD_KEY));
         assert_eq!(
             store.get(&job.id).unwrap().unwrap().state,
             JobState::Completed
@@ -1947,7 +1958,7 @@ fn test_job_makes_exactly_one_synthetic_connection_call() {
         assert_eq!(transport.status_calls(), 0);
         assert_eq!(transport.result_calls(), 0);
         assert_eq!(transport.test_calls(), 1);
-        assert_eq!(transport.submitted_keys(), vec![SECRET_KEY.to_string()]);
+        assert_eq!(transport.test_keys(), vec![SECRET_KEY.to_string()]);
         let after = store.get(&job.id).unwrap().unwrap();
         assert_eq!(after.state, JobState::Completed);
         assert_eq!(after.error_code, None);

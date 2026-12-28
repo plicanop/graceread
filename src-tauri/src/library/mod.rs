@@ -192,6 +192,7 @@ pub async fn delete_note(app: AppHandle, id: String, note_id: i64) -> Result<()>
     local(root(&app)?, move |db| db.delete_note(&id, note_id)).await
 }
 
+#[allow(dead_code)]
 fn require_scan(format: Format, page: &Page) -> Result<()> {
     if format != Format::Pdf || !page.sparse || page.transcription.is_some() {
         return Err(Error(
@@ -203,6 +204,7 @@ fn require_scan(format: Format, page: &Page) -> Result<()> {
 
 // Only the separate, deliberate extraction action can cross this boundary.
 // Resolve the selected page in Rust. No document or arbitrary path is sent to the provider.
+#[allow(dead_code)]
 #[tauri::command]
 pub async fn extract_page(app: AppHandle, id: String, page: u32) -> Result<String> {
     let selected = id.clone();

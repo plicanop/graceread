@@ -71,6 +71,7 @@ impl JobState {
         )
     }
 
+    #[allow(dead_code)]
     pub fn is_active(self) -> bool {
         !self.is_terminal()
     }
@@ -298,6 +299,7 @@ pub enum ActionKind {
 }
 
 impl ActionKind {
+    #[allow(dead_code)]
     pub fn as_str(self) -> &'static str {
         match self {
             ActionKind::Test => "test",
@@ -313,7 +315,7 @@ impl ActionKind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ActionRequest {
     Test,
@@ -355,6 +357,101 @@ pub enum ActionRequest {
     Investigation {
         query: String,
     },
+}
+
+/// Deserialization mirror that rejects unknown fields on every variant,
+/// including the unit `test` action (serde's internally tagged unit variants
+/// otherwise ignore extra map keys).
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum ActionRequestDe {
+    Test {},
+    #[serde(rename_all = "camelCase")]
+    Ocr {
+        document_id: String,
+        page: u32,
+    },
+    #[serde(rename_all = "camelCase")]
+    ComposeFull {
+        document_id: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    ComposeChapter {
+        document_id: String,
+        chapter_index: u32,
+    },
+    #[serde(rename_all = "camelCase")]
+    Question {
+        document_id: String,
+        page: u32,
+        range: Option<[u32; 2]>,
+    },
+    #[serde(rename_all = "camelCase")]
+    Capture {
+        supplied: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Narration {
+        document_id: String,
+        beat_id: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Thinking {
+        document_id: String,
+        beat_id: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Investigation {
+        query: String,
+    },
+}
+
+impl<'de> Deserialize<'de> for ActionRequest {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let request = ActionRequestDe::deserialize(deserializer)?;
+        Ok(match request {
+            ActionRequestDe::Test {} => ActionRequest::Test,
+            ActionRequestDe::Ocr { document_id, page } => ActionRequest::Ocr { document_id, page },
+            ActionRequestDe::ComposeFull { document_id } => {
+                ActionRequest::ComposeFull { document_id }
+            }
+            ActionRequestDe::ComposeChapter {
+                document_id,
+                chapter_index,
+            } => ActionRequest::ComposeChapter {
+                document_id,
+                chapter_index,
+            },
+            ActionRequestDe::Question {
+                document_id,
+                page,
+                range,
+            } => ActionRequest::Question {
+                document_id,
+                page,
+                range,
+            },
+            ActionRequestDe::Capture { supplied } => ActionRequest::Capture { supplied },
+            ActionRequestDe::Narration {
+                document_id,
+                beat_id,
+            } => ActionRequest::Narration {
+                document_id,
+                beat_id,
+            },
+            ActionRequestDe::Thinking {
+                document_id,
+                beat_id,
+            } => ActionRequest::Thinking {
+                document_id,
+                beat_id,
+            },
+            ActionRequestDe::Investigation { query } => ActionRequest::Investigation { query },
+        })
+    }
 }
 
 impl ActionRequest {
@@ -595,7 +692,9 @@ pub trait PageRenderer: Send + Sync {
 
 pub trait CredentialStore: Send + Sync {
     fn load<'a>(&'a self) -> BoxFuture<'a, Result<Option<Secret>, JobError>>;
+    #[allow(dead_code)]
     fn save<'a>(&'a self, key: Secret) -> BoxFuture<'a, Result<(), JobError>>;
+    #[allow(dead_code)]
     fn delete<'a>(&'a self) -> BoxFuture<'a, Result<(), JobError>>;
 }
 
