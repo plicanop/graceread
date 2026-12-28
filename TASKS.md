@@ -1,6 +1,6 @@
 # GraceRead V1 — Tasks and verification
 
-**2026-12-28 · Concept confirmed · Local PDF reading and evaluation harness implemented.** This is the handoff for [the V1 contract](PROJECT.md). The product owner confirmed [D-001 through D-016](DECISIONS.md#accepted-decisions). The order below is a proposed engineering sequence. It does not reduce the release scope.
+**2026-12-28 · Concept confirmed · Headquarters and four-format direct reading complete through T05.** This is the handoff for [the V1 contract](PROJECT.md). The product owner confirmed [D-001 through D-016](DECISIONS.md#accepted-decisions). The order below is a proposed engineering sequence. It does not reduce the release scope.
 
 ## Current state
 
@@ -8,7 +8,7 @@ T01 introduces the V1 entry point on `feature/HomePage` after the concept check 
 
 | Area | What exists | V1 gap |
 | --- | --- | --- |
-| Frontend | [App shell](src/App.tsx), [desk](src/direct/Desk.tsx), [direct reader](src/direct/Reader.tsx) and [typed client](src/direct/library.ts) | Multi-format chooser and non-PDF rendering in T05. Complete headquarters in T05. |
+| Frontend | [App shell](src/App.tsx), [desk](src/direct/Desk.tsx), [direct reader](src/direct/Reader.tsx) and [typed client](src/direct/library.ts) | See [T05 verification and handoffs](#t05-headquarters-and-direct-reading). |
 | Persistence | [Rust library](src-tauri/src/library/mod.rs), [schema 2](src-tauri/src/library/schema.sql) and [baseline IR](src-tauri/src/library/ir.rs) | Schema 1→2 forward migration landed. Add new entity types and forward migrations. Legacy webview stores remain untouched. |
 | Intelligence | [Native credentials](src-tauri/src/sarvam/credentials.rs), [Sarvam services](src-tauri/src/sarvam/mod.rs) and [explicit single-page extraction](src/direct/Scan.tsx). Passive hint trigger removed. | Verify live OCR, provider scope, job recovery and settings in T06. Legacy chat and voice UI are outside the V1 entry point. |
 | Desktop | [Tauri configuration](src-tauri/tauri.conf.json), [Rust entry point](src-tauri/src/lib.rs), [GitHub release workflow](.github/workflows/release.yml) | One primary window, no V1 overlay or signed in-app updater. Linux and Windows builds currently share a matrix. |
@@ -39,7 +39,7 @@ Each item needs automated unit and integration coverage plus an actual desktop c
 - [x] **T02 — Establish the evaluation harness early** · D-014. The [runner](tests/evaluation/run.py) and [versioned manifest](tests/evaluation/manifest.json) cover source integrity and T01 extraction, reading order, anchors, scan detection, damaged files and network isolation. See the [baseline](#t02-evaluation-baseline).
 - [x] **T03 — Validate platform constraints** · F12–F13, D-015. Complete at `28c1da5`. The [KDE Plasma Wayland validation](docs/t03-wayland-validation.md) and [isolated probe](src-tauri/examples/t03/main.rs) demonstrated solid top-centre surfaces, shared Rust state with the desk minimised and portal shortcuts. Zero Sarvam calls, zero credits and no system package changes. T09, T11 and T13 own the remaining checks. [O-01](DECISIONS.md#closed-decisions) is deferred beyond V1.
 - [x] **T04 — Complete source adapters and eligibility** · F01–F03. Merged at `05272a5`. Exercise PDF, arXiv, technical EPUB, Markdown and clean web snapshots. Verify local search, position, source fidelity, offline assets, author figures, math, code and tables. Try a short technical EPUB and a long PDF. Test chapter selection where separable, missing text, incomplete pages and unsupported widgets. See the [T04 record](#t04-source-adapters-and-evaluation).
-- [ ] **T05 — Build headquarters and direct reading** · F06, F13. Follow [DESIGN.md](DESIGN.md) and use the [shared tokens](src/styles/tokens.css). Verify On the Desk, archive, real SVG and typographic plates, Kept, capsule import, drag/drop, direct reading and restoration. Check metadata parity by pointer and keyboard, state transitions, sizing, contrast and reduced motion.
+- [x] **T05 — Build headquarters and direct reading** · F06, F13. Merged on `main` with verified code `0d7560e` and documentation-only evidence `2b48524`. See the [brief](docs/t05-brief.md), [review evidence](docs/t05-review/README.md) and [handoffs](#t05-headquarters-and-direct-reading).
 - [ ] **T06 — Enforce permission and job boundaries** · F02–F03. Preserve native credential lookup and test missing, invalid, locked, replaced and removed keys. Verify action-specific input scope, external status, chapter isolation, explicit OCR, local diagnostics, cancellation, restart and resumption. Never silently replay a chargeable request with uncertain completion.
 
 ### Publication and thinking
@@ -169,6 +169,15 @@ Merged on `main` at `05272a5`. The shared seam, per-format contracts and recorde
 - **Schema 1→2 forward migration landed** with a migration test, adding per-document `format`, `origin`, `revision` and `eligibility` columns. Legacy stores remain untouched.
 - **Checks green:** all 38 Rust tests, 11 evaluation runner tests, strict Clippy, `cargo fmt --check` and `npm run build`.
 - **T13 Poppler portability recommendation:** T02's 9 replacement glyphs are per-font TeX encoding artifacts (embedded CFF fonts), not CMap gaps, so `poppler-data` would not clear them. Bundle minimal custom Poppler CLI tools plus `poppler-data` (~25–30 MiB), invoked strictly as separate subprocesses, never linking `libpoppler` directly if the application stays closed-source, with GPL source and licence notices. Keep the host `/usr/bin` fallback and record PDFium as the permissive alternative.
-- **Binding T04→T05 handoff:** non-PDF direct reading is Rust-verified but not yet user-visible. The desk file chooser still accepts PDFs only and `render_page` has no bitmap rendering for EPUB, Markdown or HTML; those formats keep their full word index, search, notes and position, and the T05 reader must present their text directly.
+- T05 completed the multi-format chooser and text rendering handoff below.
 
-**Next task — T05.** Build headquarters and direct reading. [Open decisions](DECISIONS.md#open-decisions) have named evaluation points. Full-book processing, ambient awareness, direct photo markup and platform expansion remain deferred.
+### T05 headquarters and direct reading
+
+- **Headquarters** includes On the Desk, The Archive, Library/Kept switching, the expanded **+ Add** capsule, a drag-over drop state, matching hover and keyboard focus metadata, solid Paper and `--gr-glass-fallback`. SVG and populated Kept examples were test-only.
+- **Direct Reader** retains the PDF bitmap and selectable overlay. EPUB, Markdown and static web snapshots flow as React text spans from `read_page` with zero HTML injection and zero remote requests. Indexed text can lose original layout. A failed position save keeps the reader open with **Retry** and **Leave without saving**.
+- **Verified at `0d7560e`** on 2026-12-28. Rust passed 42 tests with 8 ignored, formatting and strict all-target Clippy passed, and `npm run build`, 11 harness tests and 12/12 offline fixtures passed. The full Tauri matrix passed 4/4 on virtual KWin Wayland with host and loopback-only networking, absent and populated test keys, 93 seconds idle and restart. All eight launches recorded zero external socket attempts. Zero live Sarvam requests and zero credits.
+- **Separate release check** ran the compiled release binary twice offline on virtual KWin Wayland with zero IP attempts. SQLite integrity, seven positions and five notes survived. The interaction matrix used Tauri dev with built assets.
+- **T06–T08** own live composition jobs and editions. **T11** owns live URL retrieval and the Olah browser/overlay half. **T12** owns live Kept captures.
+- **T13** owns AppImage verification. Release compilation succeeded in 1m 49s, then the bundler stalled downloading `AppRun-x86_64` from GitHub. Native OS chooser interaction, physical drag, AT-SPI and GTK `prefers-reduced-motion` propagation remain open for T13.
+
+**Next task — T06.** Enforce permission and job boundaries. [Open decisions](DECISIONS.md#open-decisions) have named evaluation points. Full-book processing, ambient awareness, direct photo markup and platform expansion remain deferred.
