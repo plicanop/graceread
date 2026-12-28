@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { cancelJob, listJobs, onJobChanged, previewAction, resumeJob, startJob,
   type ActionPreview, type ActionRequest, type Job, type JobErrorCode } from "./jobs";
 import { connect, connected, disconnect, type Source } from "./library";
+import { composition, scopeLabel } from "./scope";
 import "./activity.css";
 
 const errors: Record<JobErrorCode, string> = {
@@ -13,7 +14,7 @@ const errors: Record<JobErrorCode, string> = {
   busy: "The job changed or is already running.", storage: "Check local storage.",
   unknownOutcome: "Sarvam did not confirm the outcome.",
 };
-function explain(error: unknown) {
+export function explain(error: unknown) {
   const code = (error as {code?: JobErrorCode})?.code;
   return code && Object.prototype.hasOwnProperty.call(errors, code) ? errors[code] : "Could not complete the action.";
 }
@@ -83,10 +84,13 @@ function JobLine({job}: {job: Job}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const {scope, state} = job;
-  const resume = scope.kind === "ocr" && !job.externalActive &&
-    (state === "submitted" || state === "fetching");
-  const title = scope.kind === "ocr"
-    ? (documents.find(doc => doc.id === scope.documentId)?.title ?? "PDF") + " · Page " + scope.page
+  const pausedComposition = composition(scope) && !job.externalActive && state === "fetching";
+  const resume = pausedComposition || (scope.kind === "ocr" && !job.externalActive &&
+    (state === "submitted" || state === "fetching"));
+  const doc = "documentId" in scope ? documents.find(d => d.id === scope.documentId) : undefined;
+  const title = composition(scope) ? (doc?.title ?? "Composition") + " · " + scopeLabel(scope, doc)
+    : scope.kind === "ocr"
+    ? (doc?.title ?? "PDF") + " · Page " + scope.page
     : "Connection test";
   async function change(action: typeof cancelJob) {
     setBusy(true);
@@ -103,12 +107,14 @@ function JobLine({job}: {job: Job}) {
   return <li data-state={state}>
     <div className="job-line">
       <strong>{title}</strong>
-      <span>{state}{resume && " · paused"}</span>
+      <span>{state}{job.externalActive && " · Sarvam active"}{resume && " · paused"}</span>
       {resume && <button disabled={busy} onClick={() => change(resumeJob)}>Resume</button>}
       {(active(job) || resume) && <button disabled={busy} onClick={() => change(cancelJob)}>Cancel</button>}
     </div>
     {active(job) && <p>Cancel stops local work. Sent requests may still incur charges.</p>}
-    {resume && <p>Resume checks the existing OCR job without sending the page again.</p>}
+    {pausedComposition && <p>Resume continues from the saved pass. Sarvam may use credits.
+      {scope.intention && " Reading intention · " + scope.intention}</p>}
+    {resume && !pausedComposition && <p>Resume checks the existing OCR job without sending the page again.</p>}
     {state === "uncertain" && <p>May already have been charged. Check Sarvam before taking further action. This job won’t be resent.</p>}
     {state === "cancelled" && <p>Stopped locally. Sarvam may still process or charge for a sent request.</p>}
     {job.errorCode && state !== "uncertain" && <p>{errors[job.errorCode]}</p>}
@@ -120,7 +126,8 @@ export function Activity({expanded = false}: {expanded?: boolean}) {
   const {jobs, warning, refresh} = useActivity();
   const running = jobs.filter(active).length;
   if (!jobs.length && !warning) return null;
-  const status = running ? running + " active" : jobs[0]?.state;
+  const paused = jobs.some(job => !job.externalActive && job.state === "fetching" && composition(job.scope));
+  const status = running ? running + " active" : paused ? "Composition paused" : jobs[0]?.state;
   const content = <>
     {warning && <p role="alert">{warning} <button onClick={refresh}>Refresh</button></p>}
     <ul>{jobs.map(job => <JobLine key={job.id} job={job} />)}</ul>

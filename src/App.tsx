@@ -1,5 +1,7 @@
 import { ActivityProvider } from "./direct/Activity";
 import { useCallback, useEffect, useState } from "react";
+import { Publication } from "./direct/Publication";
+import type { Edition } from "./direct/editions";
 import { Desk } from "./direct/Desk";
 import { Reader } from "./direct/Reader";
 import { localError, importDocument, list, type Source } from "./direct/library";
@@ -7,6 +9,7 @@ import { localError, importDocument, list, type Source } from "./direct/library"
 export default function App() {
   const [documents, setDocuments] = useState<Source[]>([]);
   const [current, setCurrent] = useState<Source | null>(null);
+  const [edition, setEdition] = useState<Edition>();
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("Opening your library…");
   const [reduce, setReduce] = useState(false);
@@ -31,7 +34,9 @@ export default function App() {
     setBusy("Opening locally…");
     setMessage("");
     try {
-      setCurrent(await importDocument(file));
+      const doc = await importDocument(file);
+      setDocuments(previous => [doc, ...previous.filter(item => item.id !== doc.id)]);
+      return doc;
     } catch (error) {
       setMessage(localError(error));
     } finally {
@@ -43,6 +48,7 @@ export default function App() {
     if (!current) return;
     setIncoming(input);
     setResumeId(current.id);
+    setEdition(undefined);
     setCurrent(null);
     void refresh();
   }
@@ -50,10 +56,12 @@ export default function App() {
   return (
     <div className={`${opaque ? "opaque" : ""} ${reduce ? "reduce" : ""}`}>
       <ActivityProvider documents={current ? [current, ...documents] : documents}>
-        {current ? (
+        {current && edition ? (
+          <Publication source={current} edition={edition} close={closeReader} />
+        ) : current ? (
           <Reader source={current} close={closeReader} />
         ) : (
-          <Desk incoming={incoming} documents={documents} open={setCurrent} upload={open}
+          <Desk incoming={incoming} documents={documents} open={(doc, publication) => { setEdition(publication); setCurrent(doc); }} upload={open}
             busy={busy} message={message} retry={refresh} resumeId={resumeId}
             reduce={reduce} setReduce={setReduce} opaque={opaque} setOpaque={setOpaque} />
         )}

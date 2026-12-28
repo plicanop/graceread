@@ -103,6 +103,8 @@ def launch(server, folder, identifier, saved, restart, idle, build, headquarters
     window.testInvoke = (command, args, options) => {
       if (command === "plugin:event|listen" && args.event === "job_changed")
         window.jobHandler = args.handler;
+      if (command === "plugin:event|listen" && args.event === "composition_progress")
+        window.progressHandler = args.handler;
       if ((window.linear && command === "render_page") ||
           ["start_job", "resume_job", "extract_page", "sarvam_test", "sarvam_connect", "sarvam_disconnect"].includes(command)) {
         window.forbidden.push(command);
@@ -167,7 +169,7 @@ def run(folder, identifier, port, saved, quick, build):
     root = folder / identifier / "v1"
     with sqlite3.connect(root / "library.sqlite3") as db:
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
-        assert db.execute("PRAGMA user_version").fetchone() == (3,)
+        assert db.execute("PRAGMA user_version").fetchone() == (4,)
         assert dict(db.execute("SELECT id,state FROM jobs")) == {
             "checkpoint": "cancelled", "interrupted": "uncertain", "rejected": "failed"}
         assert db.execute("SELECT count(*) FROM documents").fetchone() == (7,)
@@ -204,13 +206,55 @@ def matrix(quick):
                 sp.run(["secret-tool", "clear", *attrs], check=True)
 
 
+def composition_preview():
+    """Exercise the built frontend in ephemeral WebKit with no native command bridge."""
+    import gi
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("WebKit2", "4.1")
+    from gi.repository import Gtk, GLib, WebKit2
+
+    with ThreadingHTTPServer((HOST, 0), Handler) as server:
+        server.capture = None
+        server.result = None
+        server.files = {"/assets/" + path.name: path.read_bytes()
+                        for path in Path("dist/assets").iterdir() if path.suffix in (".js", ".css")}
+        server.files["/check.js"] = Path("tests/direct-flow.js").read_bytes()
+        bootstrap = '<script>window.directTest={preview:true}</script><script src="/check.js"></script>'
+        server.files["/"] = Path("dist/index.html").read_text().replace("<head>", "<head>" + bootstrap).encode()
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        view = WebKit2.WebView.new_with_context(WebKit2.WebContext.new_ephemeral())
+        window = Gtk.Window(title="GraceRead · Offline composition preview")
+        window.set_default_size(1100, 820)
+        window.add(view)
+        window.show_all()
+        view.load_uri(f"http://{HOST}:{server.server_port}/")
+
+        def done():
+            if server.result is None:
+                return True
+            Gtk.main_quit()
+            return False
+
+        GLib.timeout_add(100, done)
+        GLib.timeout_add_seconds(40, Gtk.main_quit)
+        Gtk.main()
+        window.destroy()
+        server.shutdown()
+        if server.result != "PASS":
+            raise RuntimeError(f"Composition preview result {server.result}")
+        print("PASS  offline WebKit composition preview with mock IPC")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--headquarters", action="store_true", help="exercise the local import capsule and plates")
+    parser.add_argument("--composition-preview", action="store_true", help="run built UI with mock IPC only")
     parser.add_argument("--quick", action="store_true", help="omit the 90 second idle regression")
     parser.add_argument("--isolated", nargs=5, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.headquarters:
+    if args.composition_preview:
+        composition_preview()
+    elif args.headquarters:
         with tempfile.TemporaryDirectory(prefix="graceread-desk-") as folder, ThreadingHTTPServer((HOST, 0), Handler) as server:
             server.files = files()
             threading.Thread(target=server.serve_forever, daemon=True).start()

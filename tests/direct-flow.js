@@ -1,5 +1,6 @@
 // Served only by the isolated desktop test, never bundled into the application.
 const { saved, restart, idle, identifier } = window.directTest;
+if (window.directTest.preview) previewBridge();
 const invoke = window.__TAURI_INTERNALS__.invoke;
 const $ = (s) => document.querySelector(s);
 const buttons = () => Array.from(document.querySelectorAll("button"));
@@ -59,6 +60,7 @@ async function upload(path, name, drop = false) {
     input.files = transfer.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
   }
+  await until(() => $(".drawer button.solid:not(:disabled)"), "local import");
   await click("Read Directly");
 }
 
@@ -229,6 +231,10 @@ async function linearSources(pdf) {
     await returnDesk();
   }
   window.linear = false;
+  if (!restart) {
+    const markdown = (await invoke("list_documents")).find(doc => doc.format === "markdown");
+    await compositionFlow(markdown.id);
+  }
   check(window.forbidden.length === 0, "unexpected bitmap or OCR");
   $('[data-id="' + pdf.id + '"]').click();
   await page(4);
@@ -406,7 +412,183 @@ async function scanPreview() {
   window.testInvoke = original;
 }
 
+function previewBridge() {
+  const base = {pageCount: 6, page: 1, offset: 0, format: "markdown", origin: null, revision: null};
+  const chapters = [{title: "Opening", first_page: 1, page_count: 2},
+    {title: "Mechanism", first_page: 3, page_count: 4}];
+  const docs = [
+    {...base, id: "short", title: "Field notes", eligibility: {triage: "full", chapters: [], observations: []}},
+    {...base, id: "long", title: "Collected notes", eligibility: {triage: "chapters", chapters, observations: []}},
+    {...base, id: "scan", title: "Scan", eligibility: {triage: "deferred", chapters: [], observations: ["Missing text"]}},
+  ];
+  window.forbidden = [];
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {unregisterListener() {}};
+  window.testInvoke = async (command, args) => {
+    switch (command) {
+      case "plugin:event|listen":
+        if (args.event === "job_changed") window.jobHandler = args.handler;
+        if (args.event === "composition_progress") window.progressHandler = args.handler;
+        return 1;
+      case "plugin:event|unlisten":
+      case "plugin:window|close": return;
+      case "list_jobs":
+      case "list_editions": return [];
+      case "list_documents": return docs;
+      case "sarvam_status": return false;
+      case "import_pdf": return docs[1];
+      case "read_page": return {words: [{text: "This"}, {text: "field"}], sparse: false, transcription: null};
+      case "preview_action": {
+        const scope = {...args.request};
+        if (scope.kind === "composeChapter") {
+          check(scope.chapterIndex === 1 && scope.documentId === "long", "wrong chapter");
+          Object.assign(scope, {firstPage: 3, pageCount: 4});
+        }
+        return {scope, provider: "Sarvam", mayCost: true, grantId: "review"};
+      }
+      default: window.forbidden.push(command); throw Error(command);
+    }
+  };
+  window.__TAURI_INTERNALS__ = {invoke: (...args) => window.testInvoke(...args),
+    transformCallback: fn => fn, runCallback: (fn, event) => fn(event)};
+}
+
+async function previewChecks() {
+  await until(() => $(".plate"), "preview library");
+  const scan = $('[data-id="scan"]').closest(".work");
+  check(scan.innerText.includes("Missing text") &&
+    scan.querySelector(".plate-meta button:last-of-type").disabled, "deferred scan");
+  await click("+ Add");
+  type("input[type=url]", "https://example.invalid/article");
+  await until(() => $(".drawer").innerText.includes("URL fetching"), "offline guidance");
+  check(button("Compose Edition").disabled && button("Read Directly").disabled, "URL actions");
+  const transfer = new DataTransfer();
+  transfer.items.add(new File(["# Sample"], "notes.md"));
+  const input = $("input[type=file]");
+  input.files = transfer.files;
+  input.dispatchEvent(new Event("change", {bubbles:true}));
+  await sleep(60);
+  type('[aria-label="Reading intention"]', "Compare methods");
+  await click("Compose Edition");
+  await until(() => $(".drawer select"), "chapter chooser");
+  $(".drawer select").value = "1";
+  $(".drawer select").dispatchEvent(new Event("change", {bubbles:true}));
+  await sleep(60);
+  await click("Compose Edition");
+  await until(() => $(".disclosure"), "chapter grant");
+  check(["Mechanism", "Pages 3–6", "Compare methods", "Sarvam may use credits"].every(
+    s => $(".disclosure").innerText.includes(s)), "chapter disclosure");
+  await click("Back");
+  const original = window.testInvoke;
+  window.testInvoke = async (command, ...args) => {
+    const result = await original(command, ...args);
+    if (command === "preview_action") result.scope.firstPage++;
+    return result;
+  };
+  await click("Compose Edition");
+  await until(() => $(".drawer [role=alert]"), "scope mismatch");
+  check(!button("Start composition") && !button("Read Directly").disabled, "unsafe scope fallback");
+  window.testInvoke = original;
+  await click("Close");
+  await click("Settings");
+  document.querySelectorAll(".drawer input")[1].click();
+  await click("Close");
+  await compositionFlow("short");
+}
+
+// Keep preview_action real on the native matrix. Never forward a paid start.
+async function compositionFlow(id) {
+  const original = window.testInvoke;
+  const plate = () => document.querySelector('[data-id="' + id + '"]');
+  let preview, job, edition, starts = 0, snapshot;
+  const evidence = {page: 1, range: [0, 2], quote: "This field"};
+  const nodes = ["Input", "Output"].map(label => ({id:label, label, evidence}));
+  const edges = [{from:"Input", to:"Output", label:"supports", claimId:"c"}];
+  const emit = (event, payload) => window.__TAURI_INTERNALS__.runCallback(
+    event === "job_changed" ? window.jobHandler : window.progressHandler, {event, payload});
+  window.testInvoke = async (command, args, options) => {
+    if (command === "preview_action") {
+      preview = await original(command, args, options);
+      return preview;
+    }
+    if (command === "start_job") {
+      check(preview && args.grantId === preview.grantId && Object.keys(args).length === 1, "grant only");
+      job = {id: "composition-" + ++starts, state:"queued", scope:preview.scope,
+        version:1, externalActive:false, errorCode:null};
+      preview = null;
+      return job;
+    }
+    if (command === "cancel_job" && args.jobId === job?.id)
+      return {...job, version:4, state:"cancelled"};
+    if (command === "get_composition_progress") {
+      check(window.progressHandler && args.jobId === job.id, "snapshot before subscription");
+      return new Promise(resolve => { snapshot = resolve; });
+    }
+    if (edition && command === "list_editions" && args.documentId === id) return [edition.summary];
+    if (edition && command === "get_edition" && args.editionId === edition.summary.id) return edition;
+    return original(command, args, options);
+  };
+  try {
+    for (let i = 0; i < 2; i++) {
+      snapshot = null;
+      plate().focus();
+      plate().closest(".work").querySelector(".plate-meta button:last-of-type").click();
+      await until(() => $('[aria-label="Reading intention"]'), "plate composition");
+      type('[aria-label="Reading intention"]', "Trace dependencies");
+      await click("Compose Edition");
+      await until(() => $(".disclosure"), "full grant");
+      check(starts === i && ["Full document", "Trace dependencies", "Sarvam may use credits"].every(
+        text => $(".disclosure").innerText.includes(text)), "full disclosure");
+      await click("Start composition");
+      await until(() => snapshot, "subscribed");
+      emit("job_changed", {...job, state:"sending", externalActive:true, version:2});
+      check(!$(".relationship"), "invented discovery");
+      const progress = {jobId:job.id, version:2, nodes, edges, pass:"dependencies", verified:false};
+      emit("composition_progress", progress);
+      snapshot({...progress, version:1, edges:[]});
+      emit("composition_progress", {...progress, jobId:"other", version:9, edges:[]});
+      await until(() => $('[data-verified=false] .relationship path'), "provisional link");
+      if (!i) {
+        $(".activity summary").click();
+        const path = $(".relationship path");
+        if ($(".reduce")) check(getComputedStyle(path).animationDuration === "0.12s" &&
+          getComputedStyle(path).animationName === "appear", "motion fallback");
+        emit("job_changed", {...job, state:"fetching", version:3, externalActive:false});
+        await until(() => button("Resume") && $(".activity").innerText.includes("Sarvam may use credits"),
+          "explicit checkpoint recovery");
+        await click("Cancel");
+        await until(() => $('[data-state=cancelled]') && !$(".blueprint"), "cancelled");
+        continue;
+      }
+      emit("composition_progress", {...progress, verified:true, version:3, pass:"verification"});
+      await until(() => $('[data-verified=true] .relationship'), "verified link");
+      edition = {summary:{id:"local", version:1, title:"Notes", scope:job.scope},
+        topologySvg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 20"><g data-kind="edge" data-edge-from="Input"><path stroke="black" d="M1 4H79"/></g></svg>',
+        blueprint:{schemaVersion:1, title:"Notes", nodes, edges, visuals:[],
+          claims:[{id:"c", origin:"commentary", status:"hypothesis", text:"A hypothesis", evidence:[evidence]}],
+          beats:["Opening", "Conclusion"].map(prose => ({id:prose, prose, claimIds:["c"],
+            nodeIds:["Input","Output"], visualId:null}))}};
+      emit("job_changed", {...job, version:4, state:"completed"});
+      emit("job_changed", {...job, version:3, state:"sending", externalActive:true});
+    }
+    await until(() => plate().querySelector("img.drawing")?.naturalWidth, "published SVG");
+    plate().click();
+    await until(() => $(".publication section"), "edition");
+    check($(".publication").innerText.includes("Conclusion") &&
+      $(".claim small").innerText.includes("commentary · hypothesis"), "continuous reading");
+    $(".claim button").click();
+    await until(() => $("dialog .match"), "evidence anchor");
+    await click("Back to edition");
+    edition.topologySvg = '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.invalid"/></svg>';
+    await returnDesk();
+    await until(() => plate().closest(".work").innerText.includes("Edition 1"), "local replay");
+    check(!plate().querySelector("img") && starts === 2 && !window.forbidden.length, "unsafe replay");
+  } finally {
+    window.testInvoke = original;
+  }
+}
+
 async function verify() {
+  if (window.directTest.preview) return previewChecks();
   check(
     (await invoke("plugin:app|identifier")) === identifier,
     "Incorrect test profile",
