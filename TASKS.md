@@ -4,12 +4,12 @@
 
 ## Current state
 
-T01 introduces the V1 entry point on `feature/HomePage` after the concept check at `c9122eb`. The [frontend](package.json), [Rust](src-tauri/Cargo.toml) and [Tauri](src-tauri/tauri.conf.json) manifests still specify 0.1.0. Align release versions before testing updates.
+T01 introduces the V1 entry point on `feature/HomePage` after the concept check at `c9122eb`. T04 adds the PDF, arXiv, technical EPUB, Markdown and static web adapters on one import path. The [frontend](package.json), [Rust](src-tauri/Cargo.toml) and [Tauri](src-tauri/tauri.conf.json) manifests still specify 0.1.0. Align release versions before testing updates.
 
 | Area | What exists | V1 gap |
 | --- | --- | --- |
-| Frontend | [App shell](src/App.tsx), [desk](src/direct/Desk.tsx), [direct reader](src/direct/Reader.tsx) and [typed client](src/direct/library.ts) | Local PDF first. Integrate additional adapters in T04, including reuse of the [EPUB engine](src/hooks/useReader.ts). Complete headquarters in T05. |
-| Persistence | [Rust library](src-tauri/src/library/mod.rs), [schema 1](src-tauri/src/library/schema.sql) and [baseline IR](src-tauri/src/library/ir.rs) | Add new entity types and forward migrations. Legacy webview stores remain untouched. |
+| Frontend | [App shell](src/App.tsx), [desk](src/direct/Desk.tsx), [direct reader](src/direct/Reader.tsx) and [typed client](src/direct/library.ts) | Multi-format chooser and non-PDF rendering in T05. Complete headquarters in T05. |
+| Persistence | [Rust library](src-tauri/src/library/mod.rs), [schema 2](src-tauri/src/library/schema.sql) and [baseline IR](src-tauri/src/library/ir.rs) | Schema 1→2 forward migration landed. Add new entity types and forward migrations. Legacy webview stores remain untouched. |
 | Intelligence | [Native credentials](src-tauri/src/sarvam/credentials.rs), [Sarvam services](src-tauri/src/sarvam/mod.rs) and [explicit single-page extraction](src/direct/Scan.tsx). Passive hint trigger removed. | Verify live OCR, provider scope, job recovery and settings in T06. Legacy chat and voice UI are outside the V1 entry point. |
 | Desktop | [Tauri configuration](src-tauri/tauri.conf.json), [Rust entry point](src-tauri/src/lib.rs), [GitHub release workflow](.github/workflows/release.yml) | One primary window, no V1 overlay or signed in-app updater. Linux and Windows builds currently share a matrix. |
 | Tests | [Desktop checks](tests/README.md) and the [T02 evaluation harness](tests/evaluation/README.md) exercise the webview, Rust importer and storage. | Add each future capability to the same harness and review the reference landmarks independently. |
@@ -38,7 +38,7 @@ Each item needs automated unit and integration coverage plus an actual desktop c
 
 - [x] **T02 — Establish the evaluation harness early** · D-014. The [runner](tests/evaluation/run.py) and [versioned manifest](tests/evaluation/manifest.json) cover source integrity and T01 extraction, reading order, anchors, scan detection, damaged files and network isolation. See the [baseline](#t02-evaluation-baseline).
 - [ ] **T03 — Validate platform constraints** · F12–F13, D-015. Test global shortcuts, portal capture, top-edge anchoring, always-on-top, focus, resizing, blur, permission denial and microphone access on real Plasma Wayland. Prove both surfaces read one Rust store with headquarters minimised. Document platform choices and evaluate O-01.
-- [ ] **T04 — Complete source adapters and eligibility** · F01–F03. Exercise PDF, arXiv, technical EPUB, Markdown and clean web snapshots. Verify local search, position, source fidelity, offline assets, author figures, math, code and tables. Try a short technical EPUB and a long PDF. Test chapter selection where separable, missing text, incomplete pages and unsupported widgets.
+- [x] **T04 — Complete source adapters and eligibility** · F01–F03. Merged at `05272a5`. Exercise PDF, arXiv, technical EPUB, Markdown and clean web snapshots. Verify local search, position, source fidelity, offline assets, author figures, math, code and tables. Try a short technical EPUB and a long PDF. Test chapter selection where separable, missing text, incomplete pages and unsupported widgets. See the [T04 record](#t04-source-adapters-and-evaluation).
 - [ ] **T05 — Build headquarters and direct reading** · F06, F13. Follow [DESIGN.md](DESIGN.md) and use the [shared tokens](src/styles/tokens.css). Verify On the Desk, archive, real SVG and typographic plates, Kept, capsule import, drag/drop, direct reading and restoration. Check metadata parity by pointer and keyboard, state transitions, sizing, contrast and reduced motion.
 - [ ] **T06 — Enforce permission and job boundaries** · F02–F03. Preserve native credential lookup and test missing, invalid, locked, replaced and removed keys. Verify action-specific input scope, external status, chapter isolation, explicit OCR, local diagnostics, cancellation, restart and resumption. Never silently replay a chargeable request with uncertain completion.
 
@@ -149,6 +149,16 @@ All ten runner tests passed after adding text report coverage for fidelity warni
 
 The desktop rerun exposed an intermittent Ctrl+F timeout after editing a restored note. The driver now waits for the editor to close and the reader to repaint before sending the shortcut. All four cases then passed with the full 93-second idle period, including offline restarts with and without a test key. Eight launches recorded zero external IP attempts. The test display lacked the AT-SPI service, so assistive technology verification remains open.
 
-Olah's HTML digest passed. Web ingestion and overlay checks remain blocked on T04 and T11. Blueprint generation, edition rendering, multilingual narration, sketch critique, Keep and the complete journey remain pending. The separate `python3 tests/evaluation/run.py --live sarvam` command sends a single fixed synthetic prompt and may use credits. It was not run.
+Olah's HTML digest passed. Web ingestion is complete in T04; the live browser overlay half remains pending T11. Blueprint generation, edition rendering, multilingual narration, sketch critique, Keep and the complete journey remain pending. The separate `python3 tests/evaluation/run.py --live sarvam` command sends a single fixed synthetic prompt and may use credits. It was not run.
 
-**Next task — T03.** Validate platform constraints on Plasma Wayland. [Open decisions](DECISIONS.md#open-decisions) have named evaluation points. Full-book processing, ambient awareness, direct photo markup and platform expansion remain deferred.
+### T04 source adapters and evaluation
+
+Merged on `main` at `05272a5`. The shared seam, per-format contracts and recorded deferrals are in [docs/t04-adapters.md](docs/t04-adapters.md); the T13 Poppler recommendation is in [docs/t04-poppler-portability.md](docs/t04-poppler-portability.md).
+
+- **12/12 offline evaluation fixtures passed** under the `strace` socket guard with **0 network attempts**. Olah moved from Blocked to Passed: 1,776 indexed words and 3/3 section anchors resolved in order. The 21 remote MathJax images are unavailable offline and recorded as missing-asset observations. The live browser overlay half of Olah's verification remains pending T11.
+- **Schema 1→2 forward migration landed** with a migration test, adding per-document `format`, `origin`, `revision` and `eligibility` columns. Legacy stores remain untouched.
+- **Checks green:** all 38 Rust tests, 11 evaluation runner tests, strict Clippy, `cargo fmt --check` and `npm run build`.
+- **T13 Poppler portability recommendation:** T02's 9 replacement glyphs are per-font TeX encoding artifacts (embedded CFF fonts), not CMap gaps, so `poppler-data` would not clear them. Bundle minimal custom Poppler CLI tools plus `poppler-data` (~25–30 MiB), invoked strictly as separate subprocesses, never linking `libpoppler` directly if the application stays closed-source, with GPL source and licence notices. Keep the host `/usr/bin` fallback and record PDFium as the permissive alternative.
+- **Binding T04→T05 handoff:** non-PDF direct reading is Rust-verified but not yet user-visible. The desk file chooser still accepts PDFs only and `render_page` has no bitmap rendering for EPUB, Markdown or HTML; those formats keep their full word index, search, notes and position, and the T05 reader must present their text directly.
+
+**Next task — T03 and T05.** Validate platform constraints on Plasma Wayland, then build headquarters and direct reading. [Open decisions](DECISIONS.md#open-decisions) have named evaluation points. Full-book processing, ambient awareness, direct photo markup and platform expansion remain deferred.
