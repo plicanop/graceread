@@ -46,3 +46,18 @@ The Tauri matrix exercises backwards selection from the start of a later token i
 Ran `npm run tauri build -- --bundles appimage` once. Release compilation finished in 1m 49s. Stopped the bundler after more than three minutes total while it remained at the GitHub AppRun-x86_64 download. No new AppImage was verified. T13 must complete packaging and test the resulting artifact.
 
 Launched the new compiled release binary twice under virtual KWin Wayland in a network namespace without routes. Both launches opened the isolated populated SQLite library and attached Wayland buffers with zero IP attempts. Integrity checks passed. All seven document positions and five notes matched before and after both launches. The detailed interaction matrix used Tauri dev with built assets.
+
+### Pre-merge recovery verification · 2026-12-28
+
+Verified code commit `0d7560ee4b9632e802e8ed4895f397e75830afa1` on `feat/t05-headquarters`. The checkout was clean at this hash before and after the gates. The immediately following evidence commit changes only `docs/t05-review/README.md` over that verified code commit.
+
+| Gate | Observed result |
+| --- | --- |
+| `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` in `src-tauri/` | Both passed |
+| `cargo test` in `src-tauri/` | 42 passed, 8 ignored, 0 failed. The existing text-format bitmap rejection regression passed. |
+| `npm run build` | TypeScript and Vite passed |
+| `python3 -m unittest discover -s tests/evaluation -v` | 11 passed |
+| `python3 tests/evaluation/run.py` | 12/12 offline fixtures passed, zero IP attempts and zero provider requests |
+| `python3 tests/direct-desktop.py` | 4/4 cases passed on virtual KWin Wayland. Host and loopback-only networking each ran with absent and populated test keyrings, 93 seconds idle and a restart. All eight launches recorded zero external socket attempts. |
+
+Each fresh launch exercised `positionRecovery()` in `tests/direct-flow.js`. The test injected two failed position writes through the test-only IPC wrapper. A background failure surfaced in the reader and explicit discard retained the previous position. A pending write rejected after Desk was clicked. The reader stayed open with a safe alert and both recovery actions. Retry used real Rust and SQLite, closed the reader and restored the exact saved position on reopen. No live provider calls or credits were used. The existing T13 packaging handoff remains unchanged. No AppImage rerun was performed.
