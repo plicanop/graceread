@@ -28,9 +28,15 @@ fn document(row: &Row<'_>) -> rusqlite::Result<Document> {
         page: row.get(3)?,
         offset: row.get(4)?,
         format: row.get(5)?,
-        origin: None,
-        revision: None,
-        eligibility: None,
+        // Only adapter-verified public identities may cross into the webview.
+        origin: row
+            .get::<_, Option<String>>(6)?
+            .and_then(|value| super::adapters::arxiv::parse_id(&value))
+            .map(|identity| identity.canonical),
+        revision: row.get(7)?,
+        eligibility: row
+            .get::<_, Option<String>>(8)?
+            .and_then(|json| serde_json::from_str(&json).ok()),
     })
 }
 
@@ -116,7 +122,7 @@ impl Store {
 
     pub fn list(&self) -> Result<Vec<Document>> {
         let mut stmt = self.db.prepare(
-            "SELECT id,title,page_count,page,offset,format FROM documents ORDER BY opened DESC",
+            "SELECT id,title,page_count,page,offset,format,origin,revision,eligibility FROM documents ORDER BY opened DESC",
         )?;
         Ok(stmt
             .query_map([], document)?
@@ -127,7 +133,7 @@ impl Store {
         Ok(self
             .db
             .query_row(
-                "SELECT id,title,page_count,page,offset,format FROM documents WHERE id=?",
+                "SELECT id,title,page_count,page,offset,format,origin,revision,eligibility FROM documents WHERE id=?",
                 [id],
                 document,
             )

@@ -14,7 +14,7 @@ use super::{
     Result,
     ir::{Page, Word},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Shared limits for every non-PDF adapter. PDF keeps its own constant.
 pub const MAX_BYTES: usize = 128 * 1024 * 1024;
@@ -63,7 +63,7 @@ pub struct Provenance {
 }
 
 /// A cleanly separable unit offered for single-chapter composition (F03).
-#[derive(Debug, Serialize)]
+#[derive(Debug, Deserialize, Serialize)]
 pub struct Chapter {
     pub title: String,
     /// One-based first page of the chapter in the baseline IR.
@@ -73,7 +73,7 @@ pub struct Chapter {
 
 /// Deterministic eligibility triage. Computed locally from the parsed IR
 /// alone; no model participates and none of this gates direct reading.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Triage {
     /// An independent work within the composition budget.
@@ -91,7 +91,7 @@ impl Default for Triage {
     }
 }
 
-#[derive(Debug, Default, Serialize)]
+#[derive(Debug, Default, Deserialize, Serialize)]
 pub struct Eligibility {
     pub triage: Triage,
     pub chapters: Vec<Chapter>,
@@ -147,16 +147,18 @@ pub fn detect(name: &str, bytes: &[u8]) -> Option<Format> {
     // The OCF mimetype record is exactly "application/epub+zip", stored
     // uncompressed as the first zip entry, so it sits at a fixed offset.
     let head = &bytes[..bytes.len().min(1024)];
-    if let Ok(prefix) = std::str::from_utf8(head) {
-        let trimmed = prefix.trim_start();
-        let lower = trimmed.to_ascii_lowercase();
-        // XHTML snapshots may open with an XML declaration.
-        if lower.starts_with("<!doctype html")
-            || lower.starts_with("<html")
-            || lower.starts_with("<?xml")
-        {
-            return Some(Format::Html);
-        }
+    // A bounded prefix may end inside a UTF-8 character. Only inspect the
+    // opening signature here. The adapter validates the full input.
+    let prefix = String::from_utf8_lossy(head);
+    let lower = prefix
+        .trim_start_matches('\u{feff}')
+        .trim_start()
+        .to_ascii_lowercase();
+    if lower.starts_with("<!doctype html")
+        || lower.starts_with("<html")
+        || lower.starts_with("<?xml")
+    {
+        return Some(Format::Html);
     }
     let lower = name.to_ascii_lowercase();
     if lower.ends_with(".md") || lower.ends_with(".markdown") {

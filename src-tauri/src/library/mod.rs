@@ -66,8 +66,8 @@ async fn import(
     bytes: Vec<u8>,
     origin: Option<String>,
 ) -> Result<Document> {
-    if bytes.len() > pdf::MAX_BYTES {
-        return Err(Error("Choose a document up to 128 MB."));
+    if bytes.is_empty() || bytes.len() > pdf::MAX_BYTES {
+        return Err(Error("Choose a non-empty document up to 128 MB."));
     }
     let format = adapters::detect(&name, &bytes).ok_or(Error(
         "Choose a supported document: PDF, EPUB, Markdown or a static HTML essay.",
@@ -119,7 +119,8 @@ pub async fn import_pdf(app: AppHandle, request: Request<'_>) -> Result<Document
         .filter(|v| v.len() <= 2048)
         .and_then(|v| STANDARD.decode(v.as_bytes()).ok())
         .and_then(|b| String::from_utf8(b).ok())
-        .unwrap_or_default();
+        .filter(|name| !name.is_empty() && !name.contains(['/', '\\']))
+        .ok_or(Error("Choose a file with a valid, shorter name."))?;
     import(root(&app)?, name, bytes.to_vec(), None).await
 }
 
@@ -145,14 +146,13 @@ pub async fn render_page(app: AppHandle, id: String, page: u32) -> Result<Respon
 }
 
 /// Page-image rendering exists only for PDF sources. A text format still
-/// has its full word index, search, notes and position; only the bitmap
-/// renderer is absent until the T05 reading surface lands.
+/// has its full word index, search, notes and position; its reading surface uses read_page.
 fn renderable(format: Format) -> Result<()> {
     if format == Format::Pdf {
         Ok(())
     } else {
         Err(Error(
-            "Direct page rendering is not available for this format yet. The source, its text index and notes are preserved.",
+            "Bitmap rendering requires a PDF. Open this document in the text reader.",
         ))
     }
 }
@@ -191,6 +191,15 @@ pub async fn delete_note(app: AppHandle, id: String, note_id: i64) -> Result<()>
     local(root(&app)?, move |db| db.delete_note(&id, note_id)).await
 }
 
+fn require_scan(format: Format, page: &Page) -> Result<()> {
+    if format != Format::Pdf || !page.sparse || page.transcription.is_some() {
+        return Err(Error(
+            "Extraction requires a sparse PDF page without a transcription.",
+        ));
+    }
+    Ok(())
+}
+
 // Only the separate, deliberate extraction action can cross this boundary.
 // Resolve the selected page in Rust. No document or arbitrary path is sent to the provider.
 #[tauri::command]
@@ -198,9 +207,7 @@ pub async fn extract_page(app: AppHandle, id: String, page: u32) -> Result<Strin
     let selected = id.clone();
     let source = local(root(&app)?, move |db| {
         let baseline = db.page(&selected, page)?;
-        if !baseline.sparse || baseline.transcription.is_some() {
-            return Err(Error("This page already has readable text."));
-        }
+        require_scan(db.format(&selected)?, &baseline)?;
         db.source(&selected, page)
     })
     .await?;

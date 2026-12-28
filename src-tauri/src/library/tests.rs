@@ -489,3 +489,21 @@ fn headquarters_linear_sources_restore_exact_ranges_without_bitmaps() {
         }
     });
 }
+
+#[test]
+fn only_sparse_untranscribed_pdf_pages_can_request_extraction() {
+    let mut page = Page {
+        words: vec![],
+        sparse: true,
+        transcription: None,
+    };
+    for format in [Format::Epub, Format::Markdown, Format::Html] {
+        assert!(require_scan(format, &page).is_err());
+    }
+    assert!(require_scan(Format::Pdf, &page).is_ok());
+    page.sparse = false;
+    assert!(require_scan(Format::Pdf, &page).is_err());
+    page.sparse = true;
+    page.transcription = Some("Existing".into());
+    assert!(require_scan(Format::Pdf, &page).is_err());
+}
