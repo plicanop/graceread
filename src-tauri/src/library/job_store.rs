@@ -24,8 +24,7 @@ pub struct SqliteJobStore {
 
 impl SqliteJobStore {
     pub fn open(root: &Path) -> Result<Self, JobError> {
-        let store =
-            Store::open(root).map_err(|error| JobError::new(JobErrorCode::Storage, error.0))?;
+        let store = Store::open(root).map_err(|_| JobError::storage())?;
         Ok(Self {
             store: Mutex::new(store),
         })
@@ -588,7 +587,7 @@ impl PageRenderer for SqliteJobStore {
             };
             pdf::render(&source, page)
                 .await
-                .map_err(|error| JobError::new(JobErrorCode::Storage, error.0))
+                .map_err(|_| JobError::storage())
         })
     }
 }
