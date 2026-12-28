@@ -182,6 +182,15 @@ async fn load_key(ctx: &RunnerContext<'_>) -> Result<Secret, JobError> {
     Ok(key)
 }
 
+// A key may have been removed or replaced while rendering or awaiting Sarvam.
+async fn recheck_key(ctx: &RunnerContext<'_>, expected: &str) -> Result<(), JobError> {
+    if load_key(ctx).await?.as_str() == expected {
+        Ok(())
+    } else {
+        Err(JobError::denied())
+    }
+}
+
 fn is_ambiguous_submit(code: JobErrorCode) -> bool {
     matches!(
         code,
@@ -381,6 +390,12 @@ async fn run_ocr(
         }
         return Err(error);
     }
+    if let Err(error) = recheck_key(ctx, &key).await {
+        if let Some(cancelled) = mark_failed(ctx, &job, &error)? {
+            return Ok(cancelled);
+        }
+        return Err(error);
+    }
     let sending = match transition_step(
         ctx,
         &job,
@@ -491,6 +506,12 @@ async fn poll_and_commit(
             return Ok(job);
         }
         status_attempts += 1;
+        if let Err(error) = recheck_key(ctx, key).await {
+            if let Some(cancelled) = mark_uncertain(ctx, &job, error.code)? {
+                return Ok(cancelled);
+            }
+            return Err(error);
+        }
         let status = match race_cancel(
             ctx,
             &job.id,
@@ -553,6 +574,12 @@ async fn poll_and_commit(
         }
         if Instant::now() >= deadline {
             let error = JobError::timeout();
+            if let Some(cancelled) = mark_uncertain(ctx, &job, error.code)? {
+                return Ok(cancelled);
+            }
+            return Err(error);
+        }
+        if let Err(error) = recheck_key(ctx, key).await {
             if let Some(cancelled) = mark_uncertain(ctx, &job, error.code)? {
                 return Ok(cancelled);
             }
@@ -1006,6 +1033,46 @@ mod tests {
                     JobState::Completed
                 ]
             );
+        });
+    }
+
+    #[test]
+    fn removal_after_acknowledgement_stops_all_followup_requests() {
+        use super::super::CredentialStore;
+        tauri::async_runtime::block_on(async {
+            let store = MemoryJobStore::default();
+            let catalog = Catalog::sparse();
+            let credentials = MemoryCredentialStore::with_key("test-key");
+            let transport = MockTransport::success();
+            let on_change = |job: Job| {
+                if job.state == JobState::Submitted {
+                    let mut deletion = credentials.delete();
+                    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+                    assert!(matches!(
+                        deletion.as_mut().poll(&mut cx),
+                        std::task::Poll::Ready(Ok(()))
+                    ));
+                }
+            };
+            let ctx = RunnerContext {
+                store: &store,
+                catalog: &catalog,
+                renderer: &catalog,
+                credentials: &credentials,
+                transport: &transport,
+                on_change: &on_change,
+            };
+            let job = ocr_job(&store, "removed", 1);
+            assert_eq!(
+                run_job(&ctx, &job.id).await.unwrap_err().code,
+                JobErrorCode::MissingKey
+            );
+            assert_eq!(
+                store.get(&job.id).unwrap().unwrap().state,
+                JobState::Uncertain
+            );
+            assert_eq!(transport.submit_calls(), 1);
+            assert_eq!(transport.status_calls() + transport.result_calls(), 0);
         });
     }
 

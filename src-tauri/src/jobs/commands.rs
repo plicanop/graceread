@@ -135,6 +135,14 @@ fn spawn_runner(app: AppHandle, job_id: String, resume: bool) {
         run(&app, &job_id, resume).await;
         if let Ok(mut running) = app.state::<Runtime>().running.lock() {
             running.remove(&job_id);
+            // A single status check can finish while the remote job is pending.
+            if let Ok(store) = open_store(&app)
+                && let Ok(Some(mut job)) = store.get(&job_id)
+                && job.external_active
+            {
+                job.external_active = false;
+                let _ = app.emit("job_changed", &job);
+            }
         }
     });
 }
