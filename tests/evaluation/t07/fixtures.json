@@ -1,0 +1,3860 @@
+{
+  "schemaVersion": 1,
+  "revision": "2026-12-29.1",
+  "description": "Deterministic offline T07 verification and topology fixtures. Synthetic excerpts only; no production code branches on fixture IDs or titles.",
+  "d014Limits": [
+    "These fixtures establish deterministic schema, anchor, semantic-support, status and topology behavior only.",
+    "They do not establish live model quality, latency, price or routing decisions; O-02 remains open.",
+    "Live baseline versus multi-pass model comparisons require separate authorized evals and real provider results."
+  ],
+  "works": [
+    {
+      "id": "bitcoin",
+      "title": "Bitcoin: A Peer-to-Peer Electronic Cash System",
+      "category": "benchmark",
+      "intention": "Explain how transfers are recorded in the chain.",
+      "source": [
+        {
+          "page": 1,
+          "words": [
+            "A",
+            "peer",
+            "to",
+            "peer",
+            "electronic",
+            "cash",
+            "system",
+            "records",
+            "transfers",
+            "in",
+            "a",
+            "chain",
+            "of",
+            "hash",
+            "linked",
+            "blocks"
+          ]
+        }
+      ],
+      "expectedCycleEdges": 0,
+      "baseline": {
+        "expectedError": "unsupported",
+        "blueprint": {
+          "schemaVersion": 1,
+          "title": "Bitcoin baseline",
+          "nodes": [
+            {
+              "id": "transfers",
+              "label": "Transfers",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  7,
+                  9
+                ],
+                "quote": "records transfers"
+              }
+            },
+            {
+              "id": "blocks",
+              "label": "Blocks",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  13,
+                  16
+                ],
+                "quote": "hash linked blocks"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "transfers",
+              "to": "blocks",
+              "label": "recorded in",
+              "claimId": "c1"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "A chain of blocks guarantees trust without proof",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    16
+                  ],
+                  "quote": "A peer to peer electronic cash system records transfers in a chain of hash linked blocks"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Transfer chain",
+              "nodeIds": [
+                "transfers",
+                "blocks"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    13,
+                    16
+                  ],
+                  "quote": "hash linked blocks"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Transfers are recorded in a chain of blocks.",
+              "claimIds": [
+                "c1"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "transfers",
+                "blocks"
+              ]
+            }
+          ]
+        }
+      },
+      "multipass": {
+        "expectedError": null,
+        "blueprint": {
+          "schemaVersion": 1,
+          "title": "Bitcoin: A Peer-to-Peer Electronic Cash System",
+          "nodes": [
+            {
+              "id": "transfers",
+              "label": "Transfers",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  7,
+                  9
+                ],
+                "quote": "records transfers"
+              }
+            },
+            {
+              "id": "blocks",
+              "label": "Blocks",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  13,
+                  16
+                ],
+                "quote": "hash linked blocks"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "transfers",
+              "to": "blocks",
+              "label": "recorded in",
+              "claimId": "c1"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "A peer to peer electronic cash system records transfers in a chain of hash linked blocks",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    16
+                  ],
+                  "quote": "A peer to peer electronic cash system records transfers in a chain of hash linked blocks"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Transfer chain",
+              "nodeIds": [
+                "transfers",
+                "blocks"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    13,
+                    16
+                  ],
+                  "quote": "hash linked blocks"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Transfers are recorded in a chain of blocks.",
+              "claimIds": [
+                "c1"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "transfers",
+                "blocks"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "locateanything",
+      "title": "LocateAnything v2: Close to Human-Level Grounding",
+      "category": "benchmark",
+      "intention": "Explain the architecture and parallel decoding.",
+      "source": [
+        {
+          "page": 1,
+          "words": [
+            "Parallel",
+            "box",
+            "decoding",
+            "grounds",
+            "objects",
+            "with",
+            "one",
+            "forward",
+            "pass",
+            "and",
+            "preserves",
+            "dense",
+            "visual",
+            "queries"
+          ]
+        }
+      ],
+      "expectedCycleEdges": 0,
+      "baseline": {
+        "expectedError": "unsupported",
+        "blueprint": {
+          "schemaVersion": 1,
+          "title": "LocateAnything baseline",
+          "nodes": [
+            {
+              "id": "decoder",
+              "label": "Parallel decoder",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  0,
+                  3
+                ],
+                "quote": "Parallel box decoding"
+              }
+            },
+            {
+              "id": "queries",
+              "label": "Dense queries",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  11,
+                  14
+                ],
+                "quote": "dense visual queries"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "decoder",
+              "to": "queries",
+              "label": "grounds",
+              "claimId": "c1"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Parallel box decoding requires multiple autoregressive passes",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    9
+                  ],
+                  "quote": "Parallel box decoding grounds objects with one forward pass"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "fig1",
+              "kind": "sourceFigure",
+              "caption": "Architecture overview",
+              "nodeIds": [
+                "decoder",
+                "queries"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    14
+                  ],
+                  "quote": "Parallel box decoding grounds objects with one forward pass and preserves dense visual queries"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Parallel box decoding grounds objects in one forward pass.",
+              "claimIds": [
+                "c1"
+              ],
+              "visualId": "fig1",
+              "nodeIds": [
+                "decoder",
+                "queries"
+              ]
+            }
+          ]
+        }
+      },
+      "multipass": {
+        "expectedError": null,
+        "blueprint": {
+          "schemaVersion": 1,
+          "title": "LocateAnything v2",
+          "nodes": [
+            {
+              "id": "decoder",
+              "label": "Parallel decoder",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  0,
+                  3
+                ],
+                "quote": "Parallel box decoding"
+              }
+            },
+            {
+              "id": "queries",
+              "label": "Dense queries",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  11,
+                  14
+                ],
+                "quote": "dense visual queries"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "decoder",
+              "to": "queries",
+              "label": "grounds",
+              "claimId": "c1"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Parallel box decoding grounds objects with one forward pass",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    9
+                  ],
+                  "quote": "Parallel box decoding grounds objects with one forward pass"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "preserves dense visual queries",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    9,
+                    14
+                  ],
+                  "quote": "and preserves dense visual queries"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "fig1",
+              "kind": "sourceFigure",
+              "caption": "Architecture overview",
+              "nodeIds": [
+                "decoder",
+                "queries"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    14
+                  ],
+                  "quote": "Parallel box decoding grounds objects with one forward pass and preserves dense visual queries"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Parallel box decoding grounds objects in one forward pass.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "fig1",
+              "nodeIds": [
+                "decoder",
+                "queries"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ligo",
+      "title": "Observation of Gravitational Waves from a Binary Black Hole Merger",
+      "category": "benchmark",
+      "intention": "Show measured evidence and uncertainty.",
+      "source": [
+        {
+          "page": 1,
+          "words": [
+            "The",
+            "measured",
+            "strain",
+            "shows",
+            "a",
+            "chirp",
+            "signal",
+            "with",
+            "a",
+            "ninety",
+            "percent",
+            "confidence",
+            "region",
+            "around",
+            "the",
+            "final",
+            "black",
+            "hole",
+            "mass"
+          ]
+        }
+      ],
+      "expectedCycleEdges": 0,
+      "baseline": {
+        "expectedError": "status",
+        "blueprint": {
+          "schemaVersion": 1,
+          "title": "LIGO baseline",
+          "nodes": [
+            {
+              "id": "strain",
+              "label": "Measured strain",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  1,
+                  3
+                ],
+                "quote": "measured strain"
+              }
+            },
+            {
+              "id": "mass",
+              "label": "Final black hole mass",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  15,
+                  19
+                ],
+                "quote": "final black hole mass"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "strain",
+              "to": "mass",
+              "label": "informs",
+              "claimId": "c1"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "The measured strain shows a chirp signal",
+              "origin": "commentary",
+              "status": "demonstrated",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    7
+                  ],
+                  "quote": "The measured strain shows a chirp signal"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Strain and mass",
+              "nodeIds": [
+                "strain",
+                "mass"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    19
+                  ],
+                  "quote": "The measured strain shows a chirp signal with a ninety percent confidence region around the final black hole mass"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "The measured strain shows a chirp signal.",
+              "claimIds": [
+                "c1"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "strain"
+              ]
+            }
+          ]
+        }
+      },
+      "multipass": {
+        "expectedError": null,
+        "blueprint": {
+          "schemaVersion": 1,
+          "title": "LIGO GW150914",
+          "nodes": [
+            {
+              "id": "strain",
+              "label": "Measured strain",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  1,
+                  3
+                ],
+                "quote": "measured strain"
+              }
+            },
+            {
+              "id": "mass",
+              "label": "Final black hole mass",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  15,
+                  19
+                ],
+                "quote": "final black hole mass"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "strain",
+              "to": "mass",
+              "label": "informs",
+              "claimId": "c2"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "The measured strain shows a chirp signal",
+              "origin": "source",
+              "status": "demonstrated",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    7
+                  ],
+                  "quote": "The measured strain shows a chirp signal"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "with a ninety percent confidence region around the final black hole mass",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    7,
+                    19
+                  ],
+                  "quote": "with a ninety percent confidence region around the final black hole mass"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Strain and mass",
+              "nodeIds": [
+                "strain",
+                "mass"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    19
+                  ],
+                  "quote": "The measured strain shows a chirp signal with a ninety percent confidence region around the final black hole mass"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "The measured strain shows a chirp signal.",
+              "claimIds": [
+                "c1"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "strain"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "circadian",
+      "title": "Robust circadian clocks from coupled protein modification and transcription-translation cycles",
+      "category": "benchmark",
+      "intention": "Preserve coupled cycles and direction.",
+      "source": [
+        {
+          "page": 1,
+          "words": [
+            "Coupled",
+            "protein",
+            "modification",
+            "and",
+            "transcription",
+            "translation",
+            "cycles",
+            "create",
+            "a",
+            "feedback",
+            "loop",
+            "that",
+            "enhances",
+            "robustness"
+          ]
+        }
+      ],
+      "expectedCycleEdges": 2,
+      "baseline": {
+        "expectedError": "unsupported",
+        "blueprint": {
+          "schemaVersion": 1,
+          "title": "Circadian baseline",
+          "nodes": [
+            {
+              "id": "modification",
+              "label": "Protein modification",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  1,
+                  3
+                ],
+                "quote": "protein modification"
+              }
+            },
+            {
+              "id": "translation",
+              "label": "Transcription translation",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  4,
+                  6
+                ],
+                "quote": "transcription translation"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "modification",
+              "to": "translation",
+              "label": "drives",
+              "claimId": "c1"
+            },
+            {
+              "from": "translation",
+              "to": "modification",
+              "label": "feeds back",
+              "claimId": "c2"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Coupled protein modification and transcription translation cycles create a feedback loop",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    11
+                  ],
+                  "quote": "Coupled protein modification and transcription translation cycles create a feedback loop"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "feedback loop that removes robustness",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    9,
+                    14
+                  ],
+                  "quote": "feedback loop that enhances robustness"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Coupled feedback loops",
+              "nodeIds": [
+                "modification",
+                "translation"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    14
+                  ],
+                  "quote": "Coupled protein modification and transcription translation cycles create a feedback loop that enhances robustness"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Protein modification and translation cycles form a feedback loop.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "modification",
+                "translation"
+              ]
+            }
+          ]
+        }
+      },
+      "multipass": {
+        "expectedError": null,
+        "blueprint": {
+          "schemaVersion": 1,
+          "title": "Robust circadian clocks",
+          "nodes": [
+            {
+              "id": "modification",
+              "label": "Protein modification",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  1,
+                  3
+                ],
+                "quote": "protein modification"
+              }
+            },
+            {
+              "id": "translation",
+              "label": "Transcription translation",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  4,
+                  6
+                ],
+                "quote": "transcription translation"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "modification",
+              "to": "translation",
+              "label": "drives",
+              "claimId": "c1"
+            },
+            {
+              "from": "translation",
+              "to": "modification",
+              "label": "feeds back",
+              "claimId": "c2"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Coupled protein modification and transcription translation cycles create a feedback loop",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    11
+                  ],
+                  "quote": "Coupled protein modification and transcription translation cycles create a feedback loop"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "feedback loop that enhances robustness",
+              "origin": "source",
+              "status": "inference",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    9,
+                    14
+                  ],
+                  "quote": "feedback loop that enhances robustness"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Coupled feedback loops",
+              "nodeIds": [
+                "modification",
+                "translation"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    14
+                  ],
+                  "quote": "Coupled protein modification and transcription translation cycles create a feedback loop that enhances robustness"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Protein modification and translation cycles form a feedback loop.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "modification",
+                "translation"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "navier-stokes",
+      "title": "Navier-Stokes lost in translation",
+      "category": "benchmark",
+      "intention": "Separate formal verification from natural-language meaning.",
+      "source": [
+        {
+          "page": 1,
+          "words": [
+            "A",
+            "formal",
+            "Lean",
+            "proof",
+            "verifies",
+            "the",
+            "symbolic",
+            "statement",
+            "while",
+            "the",
+            "natural",
+            "language",
+            "proof",
+            "can",
+            "differ",
+            "in",
+            "meaning"
+          ]
+        }
+      ],
+      "expectedCycleEdges": 0,
+      "baseline": {
+        "expectedError": "unsupported",
+        "blueprint": {
+          "schemaVersion": 1,
+          "title": "Navier-Stokes baseline",
+          "nodes": [
+            {
+              "id": "formal",
+              "label": "Lean proof",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  1,
+                  4
+                ],
+                "quote": "formal Lean proof"
+              }
+            },
+            {
+              "id": "natural",
+              "label": "Natural language proof",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  10,
+                  13
+                ],
+                "quote": "natural language proof"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "formal",
+              "to": "natural",
+              "label": "guarantees",
+              "claimId": "c1"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "A formal Lean proof guarantees the natural language proof has identical meaning",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    8
+                  ],
+                  "quote": "A formal Lean proof verifies the symbolic statement"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Formal and natural proofs",
+              "nodeIds": [
+                "formal",
+                "natural"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    17
+                  ],
+                  "quote": "A formal Lean proof verifies the symbolic statement while the natural language proof can differ in meaning"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "A formal Lean proof verifies the symbolic statement.",
+              "claimIds": [
+                "c1"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "formal"
+              ]
+            }
+          ]
+        }
+      },
+      "multipass": {
+        "expectedError": null,
+        "blueprint": {
+          "schemaVersion": 1,
+          "title": "Navier-Stokes lost in translation",
+          "nodes": [
+            {
+              "id": "formal",
+              "label": "Lean proof",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  1,
+                  4
+                ],
+                "quote": "formal Lean proof"
+              }
+            },
+            {
+              "id": "natural",
+              "label": "Natural language proof",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  10,
+                  13
+                ],
+                "quote": "natural language proof"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "formal",
+              "to": "natural",
+              "label": "can differ from",
+              "claimId": "c2"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "formal Lean proof verifies the symbolic statement",
+              "origin": "source",
+              "status": "demonstrated",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    8
+                  ],
+                  "quote": "A formal Lean proof verifies the symbolic statement"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "the natural language proof can differ in meaning",
+              "origin": "commentary",
+              "status": "interpretation",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    8,
+                    17
+                  ],
+                  "quote": "while the natural language proof can differ in meaning"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Formal and natural proofs",
+              "nodeIds": [
+                "formal",
+                "natural"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    17
+                  ],
+                  "quote": "A formal Lean proof verifies the symbolic statement while the natural language proof can differ in meaning"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "A formal Lean proof verifies the symbolic statement.",
+              "claimIds": [
+                "c1"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "formal"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "olah",
+      "title": "Calculus on Computational Graphs: Backpropagation",
+      "category": "benchmark",
+      "intention": "Explain path factoring and summed derivatives.",
+      "source": [
+        {
+          "page": 1,
+          "words": [
+            "Backpropagation",
+            "on",
+            "a",
+            "computational",
+            "graph",
+            "factors",
+            "paths",
+            "and",
+            "sums",
+            "derivatives",
+            "from",
+            "each",
+            "path",
+            "to",
+            "the",
+            "output"
+          ]
+        }
+      ],
+      "expectedCycleEdges": 0,
+      "baseline": {
+        "expectedError": "unsupported",
+        "blueprint": {
+          "schemaVersion": 1,
+          "title": "Olah baseline",
+          "nodes": [
+            {
+              "id": "graph",
+              "label": "Computational graph",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  3,
+                  5
+                ],
+                "quote": "computational graph"
+              }
+            },
+            {
+              "id": "output",
+              "label": "Output",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  14,
+                  16
+                ],
+                "quote": "the output"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "graph",
+              "to": "output",
+              "label": "factors paths",
+              "claimId": "c1"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Backpropagation ignores paths and subtracts derivatives",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    7
+                  ],
+                  "quote": "Backpropagation on a computational graph factors paths"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Factoring paths",
+              "nodeIds": [
+                "graph",
+                "output"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    16
+                  ],
+                  "quote": "Backpropagation on a computational graph factors paths and sums derivatives from each path to the output"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Backpropagation factors paths to the output.",
+              "claimIds": [
+                "c1"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "graph",
+                "output"
+              ]
+            }
+          ]
+        }
+      },
+      "multipass": {
+        "expectedError": null,
+        "blueprint": {
+          "schemaVersion": 1,
+          "title": "Calculus on Computational Graphs",
+          "nodes": [
+            {
+              "id": "graph",
+              "label": "Computational graph",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  3,
+                  5
+                ],
+                "quote": "computational graph"
+              }
+            },
+            {
+              "id": "output",
+              "label": "Output",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  14,
+                  16
+                ],
+                "quote": "the output"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "graph",
+              "to": "output",
+              "label": "factors paths",
+              "claimId": "c1"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Backpropagation on a computational graph factors paths",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    7
+                  ],
+                  "quote": "Backpropagation on a computational graph factors paths"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "sums derivatives from each path to the output",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    7,
+                    16
+                  ],
+                  "quote": "and sums derivatives from each path to the output"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Factoring paths",
+              "nodeIds": [
+                "graph",
+                "output"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    16
+                  ],
+                  "quote": "Backpropagation on a computational graph factors paths and sums derivatives from each path to the output"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Backpropagation factors paths to the output.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "graph",
+                "output"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "heldOut": [
+    {
+      "id": "held-out-fermentation",
+      "title": "Holdout: Buffer capacity in fermentation",
+      "category": "held-out",
+      "intention": "Track acid shift and buffer response in an unfamiliar domain.",
+      "source": [
+        {
+          "page": 1,
+          "words": [
+            "Fermentation",
+            "notes"
+          ]
+        },
+        {
+          "page": 2,
+          "words": [
+            "Lactate",
+            "accumulation",
+            "lowers",
+            "broth",
+            "pH",
+            "and",
+            "the",
+            "buffer",
+            "reserve",
+            "resists",
+            "that",
+            "acid",
+            "shift"
+          ]
+        }
+      ],
+      "expectedCycleEdges": 0,
+      "baseline": {
+        "expectedError": "unsupported",
+        "blueprint": {
+          "schemaVersion": 1,
+          "title": "Fermentation baseline",
+          "nodes": [
+            {
+              "id": "lactate",
+              "label": "Lactate",
+              "evidence": {
+                "page": 2,
+                "range": [
+                  0,
+                  2
+                ],
+                "quote": "Lactate accumulation"
+              }
+            },
+            {
+              "id": "buffer",
+              "label": "Buffer reserve",
+              "evidence": {
+                "page": 2,
+                "range": [
+                  7,
+                  9
+                ],
+                "quote": "buffer reserve"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "lactate",
+              "to": "buffer",
+              "label": "lowers pH",
+              "claimId": "c1"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Lactate accumulation raises broth pH",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 2,
+                  "range": [
+                    0,
+                    5
+                  ],
+                  "quote": "Lactate accumulation lowers broth pH"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "the buffer reserve resists the acid shift",
+              "origin": "source",
+              "status": "hypothesis",
+              "evidence": [
+                {
+                  "page": 2,
+                  "range": [
+                    6,
+                    13
+                  ],
+                  "quote": "the buffer reserve resists that acid shift"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Buffer response",
+              "nodeIds": [
+                "lactate",
+                "buffer"
+              ],
+              "evidence": [
+                {
+                  "page": 2,
+                  "range": [
+                    0,
+                    5
+                  ],
+                  "quote": "Lactate accumulation lowers broth pH"
+                },
+                {
+                  "page": 2,
+                  "range": [
+                    6,
+                    13
+                  ],
+                  "quote": "the buffer reserve resists that acid shift"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Lactate lowers pH while buffer reserves resist.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "lactate",
+                "buffer"
+              ]
+            }
+          ]
+        }
+      },
+      "multipass": {
+        "expectedError": null,
+        "blueprint": {
+          "schemaVersion": 1,
+          "title": "Holdout: Buffer capacity in fermentation",
+          "nodes": [
+            {
+              "id": "lactate",
+              "label": "Lactate",
+              "evidence": {
+                "page": 2,
+                "range": [
+                  0,
+                  2
+                ],
+                "quote": "Lactate accumulation"
+              }
+            },
+            {
+              "id": "buffer",
+              "label": "Buffer reserve",
+              "evidence": {
+                "page": 2,
+                "range": [
+                  7,
+                  9
+                ],
+                "quote": "buffer reserve"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "lactate",
+              "to": "buffer",
+              "label": "lowers pH",
+              "claimId": "c1"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Lactate accumulation lowers broth pH",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 2,
+                  "range": [
+                    0,
+                    5
+                  ],
+                  "quote": "Lactate accumulation lowers broth pH"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "the buffer reserve resists the acid shift",
+              "origin": "source",
+              "status": "hypothesis",
+              "evidence": [
+                {
+                  "page": 2,
+                  "range": [
+                    6,
+                    13
+                  ],
+                  "quote": "the buffer reserve resists that acid shift"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Buffer response",
+              "nodeIds": [
+                "lactate",
+                "buffer"
+              ],
+              "evidence": [
+                {
+                  "page": 2,
+                  "range": [
+                    0,
+                    5
+                  ],
+                  "quote": "Lactate accumulation lowers broth pH"
+                },
+                {
+                  "page": 2,
+                  "range": [
+                    6,
+                    13
+                  ],
+                  "quote": "the buffer reserve resists that acid shift"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Lactate lowers pH while buffer reserves resist.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "lactate",
+                "buffer"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "adversarial": {
+    "source": [
+      {
+        "page": 1,
+        "words": [
+          "Alpha",
+          "regulates",
+          "Beta",
+          "and",
+          "Beta",
+          "stabilizes",
+          "Gamma"
+        ]
+      }
+    ],
+    "base": {
+      "schemaVersion": 1,
+      "title": "Adversarial base",
+      "nodes": [
+        {
+          "id": "Alpha",
+          "label": "Alpha",
+          "evidence": {
+            "page": 1,
+            "range": [
+              0,
+              1
+            ],
+            "quote": "Alpha"
+          }
+        },
+        {
+          "id": "Beta",
+          "label": "Beta",
+          "evidence": {
+            "page": 1,
+            "range": [
+              2,
+              3
+            ],
+            "quote": "Beta"
+          }
+        },
+        {
+          "id": "Gamma",
+          "label": "Gamma",
+          "evidence": {
+            "page": 1,
+            "range": [
+              6,
+              7
+            ],
+            "quote": "Gamma"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "from": "Alpha",
+          "to": "Beta",
+          "label": "regulates",
+          "claimId": "c1"
+        },
+        {
+          "from": "Beta",
+          "to": "Gamma",
+          "label": "stabilizes",
+          "claimId": "c2"
+        }
+      ],
+      "claims": [
+        {
+          "id": "c1",
+          "text": "Alpha regulates Beta",
+          "origin": "source",
+          "status": "asserted",
+          "evidence": [
+            {
+              "page": 1,
+              "range": [
+                0,
+                3
+              ],
+              "quote": "Alpha regulates Beta"
+            }
+          ]
+        },
+        {
+          "id": "c2",
+          "text": "Beta stabilizes Gamma",
+          "origin": "source",
+          "status": "asserted",
+          "evidence": [
+            {
+              "page": 1,
+              "range": [
+                4,
+                7
+              ],
+              "quote": "Beta stabilizes Gamma"
+            }
+          ]
+        }
+      ],
+      "visuals": [
+        {
+          "id": "v1",
+          "kind": "topology",
+          "caption": "Alpha regulates Beta",
+          "nodeIds": [
+            "Alpha",
+            "Beta",
+            "Gamma"
+          ],
+          "evidence": [
+            {
+              "page": 1,
+              "range": [
+                0,
+                3
+              ],
+              "quote": "Alpha regulates Beta"
+            },
+            {
+              "page": 1,
+              "range": [
+                4,
+                7
+              ],
+              "quote": "Beta stabilizes Gamma"
+            }
+          ]
+        }
+      ],
+      "beats": [
+        {
+          "id": "b1",
+          "prose": "Alpha regulates Beta and Beta stabilizes Gamma.",
+          "claimIds": [
+            "c1",
+            "c2"
+          ],
+          "visualId": "v1",
+          "nodeIds": [
+            "Alpha",
+            "Beta"
+          ]
+        }
+      ]
+    },
+    "cases": [
+      {
+        "id": "duplicate-node",
+        "description": "Duplicate node identifier is rejected.",
+        "kind": "blueprint",
+        "expectedError": "duplicate",
+        "candidate": {
+          "schemaVersion": 1,
+          "title": "Adversarial base",
+          "nodes": [
+            {
+              "id": "Alpha",
+              "label": "Alpha",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  0,
+                  1
+                ],
+                "quote": "Alpha"
+              }
+            },
+            {
+              "id": "Beta",
+              "label": "Beta",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  2,
+                  3
+                ],
+                "quote": "Beta"
+              }
+            },
+            {
+              "id": "Gamma",
+              "label": "Gamma",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  6,
+                  7
+                ],
+                "quote": "Gamma"
+              }
+            },
+            {
+              "id": "Alpha",
+              "label": "Alpha",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  0,
+                  1
+                ],
+                "quote": "Alpha"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "Alpha",
+              "to": "Beta",
+              "label": "regulates",
+              "claimId": "c1"
+            },
+            {
+              "from": "Beta",
+              "to": "Gamma",
+              "label": "stabilizes",
+              "claimId": "c2"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Alpha regulates Beta",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "Beta stabilizes Gamma",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Alpha regulates Beta",
+              "nodeIds": [
+                "Alpha",
+                "Beta",
+                "Gamma"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                },
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Alpha regulates Beta and Beta stabilizes Gamma.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "Alpha",
+                "Beta"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "duplicate-edge",
+        "description": "Duplicate exact edge is rejected.",
+        "kind": "blueprint",
+        "expectedError": "duplicate",
+        "candidate": {
+          "schemaVersion": 1,
+          "title": "Adversarial base",
+          "nodes": [
+            {
+              "id": "Alpha",
+              "label": "Alpha",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  0,
+                  1
+                ],
+                "quote": "Alpha"
+              }
+            },
+            {
+              "id": "Beta",
+              "label": "Beta",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  2,
+                  3
+                ],
+                "quote": "Beta"
+              }
+            },
+            {
+              "id": "Gamma",
+              "label": "Gamma",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  6,
+                  7
+                ],
+                "quote": "Gamma"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "Alpha",
+              "to": "Beta",
+              "label": "regulates",
+              "claimId": "c1"
+            },
+            {
+              "from": "Beta",
+              "to": "Gamma",
+              "label": "stabilizes",
+              "claimId": "c2"
+            },
+            {
+              "from": "Alpha",
+              "to": "Beta",
+              "label": "regulates",
+              "claimId": "c1"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Alpha regulates Beta",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "Beta stabilizes Gamma",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Alpha regulates Beta",
+              "nodeIds": [
+                "Alpha",
+                "Beta",
+                "Gamma"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                },
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Alpha regulates Beta and Beta stabilizes Gamma.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "Alpha",
+                "Beta"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "dangling-edge",
+        "description": "Edge to an unknown node is rejected.",
+        "kind": "blueprint",
+        "expectedError": "dangling",
+        "candidate": {
+          "schemaVersion": 1,
+          "title": "Adversarial base",
+          "nodes": [
+            {
+              "id": "Alpha",
+              "label": "Alpha",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  0,
+                  1
+                ],
+                "quote": "Alpha"
+              }
+            },
+            {
+              "id": "Beta",
+              "label": "Beta",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  2,
+                  3
+                ],
+                "quote": "Beta"
+              }
+            },
+            {
+              "id": "Gamma",
+              "label": "Gamma",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  6,
+                  7
+                ],
+                "quote": "Gamma"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "Alpha",
+              "to": "Absent",
+              "label": "regulates",
+              "claimId": "c1"
+            },
+            {
+              "from": "Beta",
+              "to": "Gamma",
+              "label": "stabilizes",
+              "claimId": "c2"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Alpha regulates Beta",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "Beta stabilizes Gamma",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Alpha regulates Beta",
+              "nodeIds": [
+                "Alpha",
+                "Beta",
+                "Gamma"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                },
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Alpha regulates Beta and Beta stabilizes Gamma.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "Alpha",
+                "Beta"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "dangling-claim",
+        "description": "Beat reference to an unknown claim is rejected.",
+        "kind": "blueprint",
+        "expectedError": "dangling",
+        "candidate": {
+          "schemaVersion": 1,
+          "title": "Adversarial base",
+          "nodes": [
+            {
+              "id": "Alpha",
+              "label": "Alpha",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  0,
+                  1
+                ],
+                "quote": "Alpha"
+              }
+            },
+            {
+              "id": "Beta",
+              "label": "Beta",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  2,
+                  3
+                ],
+                "quote": "Beta"
+              }
+            },
+            {
+              "id": "Gamma",
+              "label": "Gamma",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  6,
+                  7
+                ],
+                "quote": "Gamma"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "Alpha",
+              "to": "Beta",
+              "label": "regulates",
+              "claimId": "c1"
+            },
+            {
+              "from": "Beta",
+              "to": "Gamma",
+              "label": "stabilizes",
+              "claimId": "c2"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Alpha regulates Beta",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "Beta stabilizes Gamma",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Alpha regulates Beta",
+              "nodeIds": [
+                "Alpha",
+                "Beta",
+                "Gamma"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                },
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Alpha regulates Beta and Beta stabilizes Gamma.",
+              "claimIds": [
+                "missing"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "Alpha",
+                "Beta"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "invalid-range",
+        "description": "Out-of-bounds word range is rejected as an anchor failure.",
+        "kind": "blueprint",
+        "expectedError": "anchor",
+        "candidate": {
+          "schemaVersion": 1,
+          "title": "Adversarial base",
+          "nodes": [
+            {
+              "id": "Alpha",
+              "label": "Alpha",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  0,
+                  1
+                ],
+                "quote": "Alpha"
+              }
+            },
+            {
+              "id": "Beta",
+              "label": "Beta",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  2,
+                  3
+                ],
+                "quote": "Beta"
+              }
+            },
+            {
+              "id": "Gamma",
+              "label": "Gamma",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  6,
+                  7
+                ],
+                "quote": "Gamma"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "Alpha",
+              "to": "Beta",
+              "label": "regulates",
+              "claimId": "c1"
+            },
+            {
+              "from": "Beta",
+              "to": "Gamma",
+              "label": "stabilizes",
+              "claimId": "c2"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Alpha regulates Beta",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    99
+                  ],
+                  "quote": "Alpha regulates Beta"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "Beta stabilizes Gamma",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Alpha regulates Beta",
+              "nodeIds": [
+                "Alpha",
+                "Beta",
+                "Gamma"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    99
+                  ],
+                  "quote": "Alpha regulates Beta"
+                },
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Alpha regulates Beta and Beta stabilizes Gamma.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "Alpha",
+                "Beta"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "fabricated-quote",
+        "description": "Quote that does not match the immutable IR span is rejected.",
+        "kind": "blueprint",
+        "expectedError": "quote",
+        "candidate": {
+          "schemaVersion": 1,
+          "title": "Adversarial base",
+          "nodes": [
+            {
+              "id": "Alpha",
+              "label": "Alpha",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  0,
+                  1
+                ],
+                "quote": "Alpha"
+              }
+            },
+            {
+              "id": "Beta",
+              "label": "Beta",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  2,
+                  3
+                ],
+                "quote": "Beta"
+              }
+            },
+            {
+              "id": "Gamma",
+              "label": "Gamma",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  6,
+                  7
+                ],
+                "quote": "Gamma"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "Alpha",
+              "to": "Beta",
+              "label": "regulates",
+              "claimId": "c1"
+            },
+            {
+              "from": "Beta",
+              "to": "Gamma",
+              "label": "stabilizes",
+              "claimId": "c2"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Alpha regulates Beta",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha inhibits Beta"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "Beta stabilizes Gamma",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Alpha regulates Beta",
+              "nodeIds": [
+                "Alpha",
+                "Beta",
+                "Gamma"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha inhibits Beta"
+                },
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Alpha regulates Beta and Beta stabilizes Gamma.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "Alpha",
+                "Beta"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "contradiction-exact-quote",
+        "description": "Exact source quote does not excuse contradictory claim text.",
+        "kind": "blueprint",
+        "expectedError": "unsupported",
+        "candidate": {
+          "schemaVersion": 1,
+          "title": "Adversarial base",
+          "nodes": [
+            {
+              "id": "Alpha",
+              "label": "Alpha",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  0,
+                  1
+                ],
+                "quote": "Alpha"
+              }
+            },
+            {
+              "id": "Beta",
+              "label": "Beta",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  2,
+                  3
+                ],
+                "quote": "Beta"
+              }
+            },
+            {
+              "id": "Gamma",
+              "label": "Gamma",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  6,
+                  7
+                ],
+                "quote": "Gamma"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "Alpha",
+              "to": "Beta",
+              "label": "regulates",
+              "claimId": "c1"
+            },
+            {
+              "from": "Beta",
+              "to": "Gamma",
+              "label": "stabilizes",
+              "claimId": "c2"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Alpha inhibits Beta",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "Beta stabilizes Gamma",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Alpha regulates Beta",
+              "nodeIds": [
+                "Alpha",
+                "Beta",
+                "Gamma"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                },
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Alpha regulates Beta and Beta stabilizes Gamma.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "Alpha",
+                "Beta"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "unjustified-certainty-hedge",
+        "description": "Hedged claim labelled demonstrated is rejected.",
+        "kind": "blueprint",
+        "expectedError": "status",
+        "candidate": {
+          "schemaVersion": 1,
+          "title": "Adversarial base",
+          "nodes": [
+            {
+              "id": "Alpha",
+              "label": "Alpha",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  0,
+                  1
+                ],
+                "quote": "Alpha"
+              }
+            },
+            {
+              "id": "Beta",
+              "label": "Beta",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  2,
+                  3
+                ],
+                "quote": "Beta"
+              }
+            },
+            {
+              "id": "Gamma",
+              "label": "Gamma",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  6,
+                  7
+                ],
+                "quote": "Gamma"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "Alpha",
+              "to": "Beta",
+              "label": "regulates",
+              "claimId": "c1"
+            },
+            {
+              "from": "Beta",
+              "to": "Gamma",
+              "label": "stabilizes",
+              "claimId": "c2"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Alpha regulates Beta",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "Beta may stabilize Gamma",
+              "origin": "source",
+              "status": "demonstrated",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Alpha regulates Beta",
+              "nodeIds": [
+                "Alpha",
+                "Beta",
+                "Gamma"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                },
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Alpha regulates Beta and Beta stabilizes Gamma.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "Alpha",
+                "Beta"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "unjustified-certainty-commentary",
+        "description": "Commentary cannot be labelled demonstrated from source evidence.",
+        "kind": "blueprint",
+        "expectedError": "status",
+        "candidate": {
+          "schemaVersion": 1,
+          "title": "Adversarial base",
+          "nodes": [
+            {
+              "id": "Alpha",
+              "label": "Alpha",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  0,
+                  1
+                ],
+                "quote": "Alpha"
+              }
+            },
+            {
+              "id": "Beta",
+              "label": "Beta",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  2,
+                  3
+                ],
+                "quote": "Beta"
+              }
+            },
+            {
+              "id": "Gamma",
+              "label": "Gamma",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  6,
+                  7
+                ],
+                "quote": "Gamma"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "Alpha",
+              "to": "Beta",
+              "label": "regulates",
+              "claimId": "c1"
+            },
+            {
+              "from": "Beta",
+              "to": "Gamma",
+              "label": "stabilizes",
+              "claimId": "c2"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Alpha regulates Beta",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "Beta stabilizes Gamma",
+              "origin": "commentary",
+              "status": "demonstrated",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Alpha regulates Beta",
+              "nodeIds": [
+                "Alpha",
+                "Beta",
+                "Gamma"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                },
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Alpha regulates Beta and Beta stabilizes Gamma.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "Alpha",
+                "Beta"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "executable-prose",
+        "description": "Script markup in prose is rejected.",
+        "kind": "blueprint",
+        "expectedError": "executable",
+        "candidate": {
+          "schemaVersion": 1,
+          "title": "Adversarial base",
+          "nodes": [
+            {
+              "id": "Alpha",
+              "label": "Alpha",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  0,
+                  1
+                ],
+                "quote": "Alpha"
+              }
+            },
+            {
+              "id": "Beta",
+              "label": "Beta",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  2,
+                  3
+                ],
+                "quote": "Beta"
+              }
+            },
+            {
+              "id": "Gamma",
+              "label": "Gamma",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  6,
+                  7
+                ],
+                "quote": "Gamma"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "Alpha",
+              "to": "Beta",
+              "label": "regulates",
+              "claimId": "c1"
+            },
+            {
+              "from": "Beta",
+              "to": "Gamma",
+              "label": "stabilizes",
+              "claimId": "c2"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Alpha regulates Beta",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "Beta stabilizes Gamma",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Alpha regulates Beta",
+              "nodeIds": [
+                "Alpha",
+                "Beta",
+                "Gamma"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                },
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "<script>alert(1)</script>",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "Alpha",
+                "Beta"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "executable-label",
+        "description": "Markup and event handlers in labels are rejected.",
+        "kind": "blueprint",
+        "expectedError": "executable",
+        "candidate": {
+          "schemaVersion": 1,
+          "title": "Adversarial base",
+          "nodes": [
+            {
+              "id": "Alpha",
+              "label": "<img src=x onerror=alert(1)>",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  0,
+                  1
+                ],
+                "quote": "Alpha"
+              }
+            },
+            {
+              "id": "Beta",
+              "label": "Beta",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  2,
+                  3
+                ],
+                "quote": "Beta"
+              }
+            },
+            {
+              "id": "Gamma",
+              "label": "Gamma",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  6,
+                  7
+                ],
+                "quote": "Gamma"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "Alpha",
+              "to": "Beta",
+              "label": "regulates",
+              "claimId": "c1"
+            },
+            {
+              "from": "Beta",
+              "to": "Gamma",
+              "label": "stabilizes",
+              "claimId": "c2"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Alpha regulates Beta",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "Beta stabilizes Gamma",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Alpha regulates Beta",
+              "nodeIds": [
+                "Alpha",
+                "Beta",
+                "Gamma"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                },
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Alpha regulates Beta and Beta stabilizes Gamma.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "Alpha",
+                "Beta"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "external-resource",
+        "description": "External resource load in caption is rejected.",
+        "kind": "blueprint",
+        "expectedError": "executable",
+        "candidate": {
+          "schemaVersion": 1,
+          "title": "Adversarial base",
+          "nodes": [
+            {
+              "id": "Alpha",
+              "label": "Alpha",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  0,
+                  1
+                ],
+                "quote": "Alpha"
+              }
+            },
+            {
+              "id": "Beta",
+              "label": "Beta",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  2,
+                  3
+                ],
+                "quote": "Beta"
+              }
+            },
+            {
+              "id": "Gamma",
+              "label": "Gamma",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  6,
+                  7
+                ],
+                "quote": "Gamma"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "Alpha",
+              "to": "Beta",
+              "label": "regulates",
+              "claimId": "c1"
+            },
+            {
+              "from": "Beta",
+              "to": "Gamma",
+              "label": "stabilizes",
+              "claimId": "c2"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Alpha regulates Beta",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "Beta stabilizes Gamma",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "![plot](https://example.invalid/plot.png)",
+              "nodeIds": [
+                "Alpha",
+                "Beta",
+                "Gamma"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                },
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Alpha regulates Beta and Beta stabilizes Gamma.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "Alpha",
+                "Beta"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "typed-version",
+        "description": "Unknown schema version on a typed blueprint is rejected.",
+        "kind": "blueprint",
+        "expectedError": "version",
+        "candidate": {
+          "schemaVersion": 2,
+          "title": "Adversarial base",
+          "nodes": [
+            {
+              "id": "Alpha",
+              "label": "Alpha",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  0,
+                  1
+                ],
+                "quote": "Alpha"
+              }
+            },
+            {
+              "id": "Beta",
+              "label": "Beta",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  2,
+                  3
+                ],
+                "quote": "Beta"
+              }
+            },
+            {
+              "id": "Gamma",
+              "label": "Gamma",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  6,
+                  7
+                ],
+                "quote": "Gamma"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "Alpha",
+              "to": "Beta",
+              "label": "regulates",
+              "claimId": "c1"
+            },
+            {
+              "from": "Beta",
+              "to": "Gamma",
+              "label": "stabilizes",
+              "claimId": "c2"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Alpha regulates Beta",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "Beta stabilizes Gamma",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Alpha regulates Beta",
+              "nodeIds": [
+                "Alpha",
+                "Beta",
+                "Gamma"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                },
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Alpha regulates Beta and Beta stabilizes Gamma.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "Alpha",
+                "Beta"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "empty-title",
+        "description": "Whitespace-only title is rejected.",
+        "kind": "blueprint",
+        "expectedError": "schema",
+        "candidate": {
+          "schemaVersion": 1,
+          "title": "   ",
+          "nodes": [
+            {
+              "id": "Alpha",
+              "label": "Alpha",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  0,
+                  1
+                ],
+                "quote": "Alpha"
+              }
+            },
+            {
+              "id": "Beta",
+              "label": "Beta",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  2,
+                  3
+                ],
+                "quote": "Beta"
+              }
+            },
+            {
+              "id": "Gamma",
+              "label": "Gamma",
+              "evidence": {
+                "page": 1,
+                "range": [
+                  6,
+                  7
+                ],
+                "quote": "Gamma"
+              }
+            }
+          ],
+          "edges": [
+            {
+              "from": "Alpha",
+              "to": "Beta",
+              "label": "regulates",
+              "claimId": "c1"
+            },
+            {
+              "from": "Beta",
+              "to": "Gamma",
+              "label": "stabilizes",
+              "claimId": "c2"
+            }
+          ],
+          "claims": [
+            {
+              "id": "c1",
+              "text": "Alpha regulates Beta",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                }
+              ]
+            },
+            {
+              "id": "c2",
+              "text": "Beta stabilizes Gamma",
+              "origin": "source",
+              "status": "asserted",
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "visuals": [
+            {
+              "id": "v1",
+              "kind": "topology",
+              "caption": "Alpha regulates Beta",
+              "nodeIds": [
+                "Alpha",
+                "Beta",
+                "Gamma"
+              ],
+              "evidence": [
+                {
+                  "page": 1,
+                  "range": [
+                    0,
+                    3
+                  ],
+                  "quote": "Alpha regulates Beta"
+                },
+                {
+                  "page": 1,
+                  "range": [
+                    4,
+                    7
+                  ],
+                  "quote": "Beta stabilizes Gamma"
+                }
+              ]
+            }
+          ],
+          "beats": [
+            {
+              "id": "b1",
+              "prose": "Alpha regulates Beta and Beta stabilizes Gamma.",
+              "claimIds": [
+                "c1",
+                "c2"
+              ],
+              "visualId": "v1",
+              "nodeIds": [
+                "Alpha",
+                "Beta"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "unknown-nested-field",
+        "description": "Unknown nested field fails strict decode.",
+        "kind": "raw",
+        "expectedError": "schema",
+        "raw": "{\"schemaVersion\": 1, \"title\": \"Adversarial base\", \"nodes\": [{\"id\": \"Alpha\", \"label\": \"Alpha\", \"evidence\": {\"page\": 1, \"range\": [0, 1], \"quote\": \"Alpha\"}}, {\"id\": \"Beta\", \"label\": \"Beta\", \"evidence\": {\"page\": 1, \"range\": [2, 3], \"quote\": \"Beta\"}}, {\"id\": \"Gamma\", \"label\": \"Gamma\", \"evidence\": {\"page\": 1, \"range\": [6, 7], \"quote\": \"Gamma\"}}], \"edges\": [{\"from\": \"Alpha\", \"to\": \"Beta\", \"label\": \"regulates\", \"claimId\": \"c1\"}, {\"from\": \"Beta\", \"to\": \"Gamma\", \"label\": \"stabilizes\", \"claimId\": \"c2\"}], \"claims\": [{\"id\": \"c1\", \"text\": \"Alpha regulates Beta\", \"origin\": \"source\", \"status\": \"asserted\", \"evidence\": [{\"page\": 1, \"range\": [0, 3], \"quote\": \"Alpha regulates Beta\"}]}, {\"id\": \"c2\", \"text\": \"Beta stabilizes Gamma\", \"origin\": \"source\", \"status\": \"asserted\", \"evidence\": [{\"page\": 1, \"range\": [4, 7], \"quote\": \"Beta stabilizes Gamma\"}]}], \"visuals\": [{\"id\": \"v1\", \"kind\": \"topology\", \"caption\": \"Alpha regulates Beta\", \"nodeIds\": [\"Alpha\", \"Beta\", \"Gamma\"], \"evidence\": [{\"page\": 1, \"range\": [0, 3], \"quote\": \"Alpha regulates Beta\"}, {\"page\": 1, \"range\": [4, 7], \"quote\": \"Beta stabilizes Gamma\"}]}], \"beats\": [{\"id\": \"b1\", \"prose\": \"Alpha regulates Beta and Beta stabilizes Gamma.\", \"claimIds\": [\"c1\", \"c2\"], \"visualId\": \"v1\", \"nodeIds\": [\"Alpha\", \"Beta\"], \"script\": true}]}"
+      },
+      {
+        "id": "raw-version",
+        "description": "Strictly decoded non-1 schemaVersion fails with Version.",
+        "kind": "raw",
+        "expectedError": "version",
+        "raw": "{\"schemaVersion\": 2, \"title\": \"Adversarial base\", \"nodes\": [{\"id\": \"Alpha\", \"label\": \"Alpha\", \"evidence\": {\"page\": 1, \"range\": [0, 1], \"quote\": \"Alpha\"}}, {\"id\": \"Beta\", \"label\": \"Beta\", \"evidence\": {\"page\": 1, \"range\": [2, 3], \"quote\": \"Beta\"}}, {\"id\": \"Gamma\", \"label\": \"Gamma\", \"evidence\": {\"page\": 1, \"range\": [6, 7], \"quote\": \"Gamma\"}}], \"edges\": [{\"from\": \"Alpha\", \"to\": \"Beta\", \"label\": \"regulates\", \"claimId\": \"c1\"}, {\"from\": \"Beta\", \"to\": \"Gamma\", \"label\": \"stabilizes\", \"claimId\": \"c2\"}], \"claims\": [{\"id\": \"c1\", \"text\": \"Alpha regulates Beta\", \"origin\": \"source\", \"status\": \"asserted\", \"evidence\": [{\"page\": 1, \"range\": [0, 3], \"quote\": \"Alpha regulates Beta\"}]}, {\"id\": \"c2\", \"text\": \"Beta stabilizes Gamma\", \"origin\": \"source\", \"status\": \"asserted\", \"evidence\": [{\"page\": 1, \"range\": [4, 7], \"quote\": \"Beta stabilizes Gamma\"}]}], \"visuals\": [{\"id\": \"v1\", \"kind\": \"topology\", \"caption\": \"Alpha regulates Beta\", \"nodeIds\": [\"Alpha\", \"Beta\", \"Gamma\"], \"evidence\": [{\"page\": 1, \"range\": [0, 3], \"quote\": \"Alpha regulates Beta\"}, {\"page\": 1, \"range\": [4, 7], \"quote\": \"Beta stabilizes Gamma\"}]}], \"beats\": [{\"id\": \"b1\", \"prose\": \"Alpha regulates Beta and Beta stabilizes Gamma.\", \"claimIds\": [\"c1\", \"c2\"], \"visualId\": \"v1\", \"nodeIds\": [\"Alpha\", \"Beta\"]}]}"
+      }
+    ]
+  }
+}
