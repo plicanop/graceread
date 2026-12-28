@@ -2,7 +2,7 @@
 description: "Independently assess the candidate diff before Codex review"
 mode: subagent
 model: sarvam/deepseekv4.1-flash-1214#high
-steps: 15
+steps: 25
 permissions:
   - { action: edit, resource: "*", effect: deny }
   - { action: shell, resource: "*", effect: deny }
