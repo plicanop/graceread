@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=GraceRead T03
+NoDisplay=true
+Exec="@EXECUTABLE@" shortcuts
+Icon=applications-development

@@ -1,0 +1,84 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<style>
+/* TOKENS */
+body { margin:0; color:var(--gr-ink); font:var(--gr-type-control); overflow:hidden }
+main { display:flex; align-items:center; gap:10px; justify-content:center; box-sizing:border-box; height:100vh;
+  border:var(--gr-glass-border); background:var(--gr-glass-fallback); border-radius:var(--gr-radius-pill) }
+main.glass { background:var(--gr-glass) }
+main.paper { background:var(--gr-paper); border-radius:var(--gr-radius-frame); flex-direction:column }
+button,input { color:inherit; background:transparent; border:var(--gr-rule); border-radius:var(--gr-radius-pill); font:inherit; padding:6px 12px }
+button:hover { background:var(--gr-paper-tint) }
+:focus-visible { outline:var(--gr-focus-ring); outline-offset:var(--gr-focus-offset) }
+output { font:var(--gr-type-meta) }
+@media (prefers-reduced-transparency:reduce){ main.glass { background:var(--gr-glass-fallback) } }
+</style>
+<main></main>
+<script>
+const surface = "SURFACE"
+const main = document.querySelector("main")
+const send = message => window.ipc.postMessage(message)
+function button(label, action) {
+  const b = document.createElement("button")
+  b.textContent = label
+  b.onclick = () => send(action)
+  main.append(b)
+  return b
+}
+const status = document.createElement("output")
+main.append(status)
+function render(count) {
+  status.value = surface + " · " + count
+  send("read " + count)
+}
+function frost(on) {
+  main.classList.toggle("glass", on)
+  material.textContent = on ? "Solid" : "Blur"
+}
+let material
+if (surface === "Desk") {
+  main.className = "paper"
+  button("Minimise and show capsule", "minimise")
+  button("Quit test", "quit")
+} else if (surface === "Pin") {
+  button("Move", "move")
+  button("Close", "unpin")
+} else if (surface === "Overlay") {
+  const mode = button("Enable keys", "keys")
+  mode.onclick = () => { send("keys"); mode.textContent = "On demand" }
+  button("+1", "add")
+  button("Resize", "resize")
+  material = button("Blur", "material")
+  button("Pin", "pin")
+  button("Dismiss", "dismiss")
+  document.onkeydown = e => { if (e.key === "Escape") send("escape") }
+} else if (surface === "Headphones") {
+  main.className = "paper"
+  status.value = "After the tone, speak for 3 seconds. Local replay only."
+  const record = button("Record and replay once", "record")
+  record.onclick = () => {
+    record.disabled = true
+    status.value = "Listening after tone · 3 seconds, then replay"
+    send("record")
+  }
+  button("Close", "quit")
+} else {
+  main.className = "paper"
+  const mic = button("Test microphone once", "start")
+  mic.onclick = async () => {
+    mic.disabled = true
+    status.value = "Requesting microphone"
+    const started = performance.now()
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({audio:true, video:false})
+      stream.getTracks().forEach(t => t.stop())
+      status.value = "Stream opened and stopped"
+    } catch(e) { status.value = e.name }
+    send("media " + status.value + " " + Math.round(performance.now()-started) + "ms")
+  }
+  button("Close", "quit")
+  send("secure " + isSecureContext + " mediaDevices " + Boolean(navigator.mediaDevices))
+}
+send("ready")
+</script>
