@@ -17,6 +17,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 pub struct Runtime {
     pub grants: GrantStore,
     running: Mutex<HashSet<String>>,
+    recovered: Mutex<bool>,
 }
 
 impl Default for Runtime {
@@ -24,6 +25,7 @@ impl Default for Runtime {
         Self {
             grants: GrantStore::new(),
             running: Mutex::default(),
+            recovered: Mutex::default(),
         }
     }
 }
@@ -37,7 +39,16 @@ fn root(app: &AppHandle) -> Result<PathBuf, JobError> {
 }
 
 fn open_store(app: &AppHandle) -> Result<SqliteJobStore, JobError> {
-    SqliteJobStore::open(&root(app)?)
+    let store = SqliteJobStore::open(&root(app)?)?;
+    // Serialize the first journal access before any command can enqueue work.
+    // A failed transaction leaves recovery pending for the next local access.
+    let runtime = app.state::<Runtime>();
+    let mut recovered = runtime.recovered.lock().map_err(|_| JobError::busy())?;
+    if !*recovered {
+        store.recover()?;
+        *recovered = true;
+    }
+    Ok(store)
 }
 
 #[tauri::command]
