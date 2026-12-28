@@ -134,8 +134,13 @@ async function verify() {
     type("dialog textarea", "Updated locally");
     await click("Save");
     await until(
-      () => $(".note")?.innerText.includes("Updated locally"),
+      () => !$("dialog") && $(".note")?.innerText.includes("Updated locally"),
       "edit",
+    );
+    // The note can refresh before the modal releases the keyboard. Let the
+    // reader paint with its shortcuts enabled before dispatching Ctrl+F.
+    await new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(resolve)),
     );
   }
   window.dispatchEvent(

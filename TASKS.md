@@ -135,6 +135,8 @@ These times include tracing, search, selected page rendering and reimport. They 
 
 All ten runner tests passed after adding text report coverage for fidelity warnings. Three deliberate changes to the synthetic control in memory confirmed the probe fails on reversed reading order, wrong word counts and a missing anchor. The frontend build, Rust formatting, strict Clippy, 14 default Rust tests and three additional native credential and prompt tests passed. The unsigned AppImage launched offline and initialised schema 1 on a temporary KWin Wayland display with host Poppler installed.
 
+The desktop rerun exposed an intermittent Ctrl+F timeout after editing a restored note. The driver now waits for the editor to close and the reader to repaint before sending the shortcut. All four cases then passed with the full 93-second idle period, including offline restarts with and without a test key. Eight launches recorded zero external IP attempts. The test display lacked the AT-SPI service, so assistive technology verification remains open.
+
 Olah's HTML digest passed. Web ingestion and overlay checks remain blocked on T04 and T11. Blueprint generation, edition rendering, multilingual narration, sketch critique, Keep and the complete journey remain pending. The separate `python3 tests/evaluation/run.py --live sarvam` command sends a single fixed synthetic prompt and may use credits. It was not run.
 
 **Next task — T03.** Validate platform constraints on Plasma Wayland. [Open decisions](DECISIONS.md#open-decisions) have named evaluation points. Full-book processing, ambient awareness, direct photo markup and platform expansion remain deferred.
