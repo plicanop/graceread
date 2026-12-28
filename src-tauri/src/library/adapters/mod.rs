@@ -1,0 +1,210 @@
+//! One import seam for every V1 source format (F01, D-004).
+//!
+//! Adapters turn immutable source bytes into the canonical baseline IR
+//! ([`Parsed`]) with zero network access and zero AI involvement. Enrichment
+//! and composition happen later, only under an explicit authorisation (F02).
+//! The contract lives in [docs/t04-adapters.md](../../../docs/t04-adapters.md).
+
+// TEMPORARY during the parallel T04 adapter builds: individual adapters are
+// not referenced by import dispatch until the integration wiring lands.
+// Remove this attribute in the integration commit.
+#![allow(dead_code)]
+
+pub mod arxiv;
+pub mod epub;
+pub mod markdown;
+pub mod web;
+
+use super::{
+    Error, Result,
+    ir::{Page, Word},
+};
+use serde::Serialize;
+
+/// Shared limits for every non-PDF adapter. PDF keeps its own constant.
+pub const MAX_BYTES: usize = 128 * 1024 * 1024;
+pub const MAX_PAGES: u32 = 5_000;
+
+/// A supported source format. The extension of the immutable stored copy
+/// follows, so a stored source is always recoverable byte-for-byte.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Format {
+    Pdf,
+    Epub,
+    Markdown,
+    Html,
+}
+
+impl Format {
+    pub fn extension(self) -> &'static str {
+        match self {
+            Format::Pdf => "pdf",
+            Format::Epub => "epub",
+            Format::Markdown => "md",
+            Format::Html => "html",
+        }
+    }
+}
+
+/// Declared origin of an import. Recorded beside the immutable source,
+/// separate from epistemic status (F05), and never invented by a model.
+#[derive(Debug, Default, Serialize)]
+pub struct Provenance {
+    /// Canonical origin, e.g. an arXiv abs URL. None for a plain local file.
+    pub origin: Option<String>,
+    /// Declared revision, e.g. an arXiv `v2` or an EPUB identifier.
+    pub revision: Option<String>,
+}
+
+/// A cleanly separable unit offered for single-chapter composition (F03).
+#[derive(Debug, Serialize)]
+pub struct Chapter {
+    pub title: String,
+    /// One-based first page of the chapter in the baseline IR.
+    pub first_page: u32,
+    pub page_count: u32,
+}
+
+/// Deterministic eligibility triage. Computed locally from the parsed IR
+/// alone; no model participates and none of this gates direct reading.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Triage {
+    /// An independent work within the composition budget.
+    Full,
+    /// A longer work whose cleanly separable chapters may be composed.
+    Chapters,
+    /// Long or degraded work: direct reading, with the reason recorded.
+    Deferred,
+}
+
+/// An untriaged work stays direct-reading. Nothing defaults to composition.
+impl Default for Triage {
+    fn default() -> Self {
+        Triage::Deferred
+    }
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct Eligibility {
+    pub triage: Triage,
+    pub chapters: Vec<Chapter>,
+    /// Honest limits observed at import. Surfaced, never hidden or faked.
+    pub observations: Vec<String>,
+}
+
+/// The baseline IR shared by every format. The same `Page` model the PDF
+/// path stores today, so search, anchors, quotes and notes work unchanged.
+pub struct Parsed {
+    pub title: Option<String>,
+    pub pages: Vec<Page>,
+    pub eligibility: Eligibility,
+    pub provenance: Provenance,
+}
+
+/// Words of linear text carry no layout rectangle. A zero rectangle is
+/// explicit "position unknown", never an invented location (F05).
+pub const UNLOCATED: [f32; 4] = [0.0, 0.0, 0.0, 0.0];
+
+/// Split linear text into words in reading order. The word index is the
+/// anchor space, exactly as for PDF.
+pub fn linear_words(text: &str) -> Vec<Word> {
+    text.split_whitespace()
+        .map(|token| Word {
+            text: token.to_string(),
+            rect: UNLOCATED,
+        })
+        .collect()
+}
+
+/// The shared sparse heuristic from the PDF adapter: fewer than twelve
+/// alphanumeric characters is a page without usable text.
+pub fn is_sparse(words: &[Word]) -> bool {
+    words
+        .iter()
+        .flat_map(|w| w.text.chars())
+        .filter(|c| c.is_alphanumeric())
+        .take(12)
+        .count()
+        < 12
+}
+
+/// Local sniffing only. Bytes win over names; Markdown is identified by
+/// extension because it is plain text. Returns None when no format fits.
+pub fn detect(name: &str, bytes: &[u8]) -> Option<Format> {
+    if bytes.starts_with(b"%PDF-") {
+        return Some(Format::Pdf);
+    }
+    if is_epub(bytes) {
+        return Some(Format::Epub);
+    }
+    // The OCF mimetype record is exactly "application/epub+zip", stored
+    // uncompressed as the first zip entry, so it sits at a fixed offset.
+    let head = &bytes[..bytes.len().min(1024)];
+    if let Ok(prefix) = std::str::from_utf8(head) {
+        let trimmed = prefix.trim_start();
+        let lower = trimmed.to_ascii_lowercase();
+        if lower.starts_with("<!doctype html") || lower.starts_with("<html") {
+            return Some(Format::Html);
+        }
+    }
+    let lower = name.to_ascii_lowercase();
+    if lower.ends_with(".md") || lower.ends_with(".markdown") {
+        return Some(Format::Markdown);
+    }
+    None
+}
+
+/// An EPUB 3 OCF container must open with an uncompressed `mimetype` record.
+fn is_epub(bytes: &[u8]) -> bool {
+    // 30-byte local file header + "mimetype" (8) + the 20-byte payload.
+    bytes.len() >= 58
+        && &bytes[..4] == b"PK\x03\x04"
+        && &bytes[30..38] == b"mimetype"
+        && &bytes[38..58] == b"application/epub+zip"
+}
+
+pub fn unsupported(reason: &'static str) -> Error {
+    Error(reason)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detect_discriminates_the_four_formats_without_guessing() {
+        assert_eq!(detect("paper.md", b"%PDF-1.4 rest"), Some(Format::Pdf));
+        assert_eq!(detect("a.zip", b"PK\x03\x04truncated"), None);
+        let mut epub = Vec::new();
+        epub.extend_from_slice(b"PK\x03\x04");
+        epub.extend_from_slice(&[0u8; 26]);
+        epub.extend_from_slice(b"mimetypeapplication/epub+zip");
+        assert_eq!(detect("book.epub", &epub), Some(Format::Epub));
+        assert_eq!(
+            detect("page.html", b"  <!DOCTYPE html><html>"),
+            Some(Format::Html)
+        );
+        assert_eq!(detect("notes.MD", b"# Title"), Some(Format::Markdown));
+        assert_eq!(detect("plain.txt", b"just text"), None);
+    }
+
+    #[test]
+    fn linear_words_preserve_order_and_carry_no_invented_positions() {
+        let words = linear_words("  Derivation of  ∂L/∂W  follows.  ");
+        assert_eq!(words.len(), 4);
+        assert_eq!(words[2].text, "∂L/∂W");
+        assert!(words.iter().all(|w| w.rect == UNLOCATED));
+        assert!(is_sparse(&words[3..]));
+        assert!(!is_sparse(&words));
+    }
+
+    #[test]
+    fn formats_map_to_stored_extensions() {
+        assert_eq!(Format::Epub.extension(), "epub");
+        assert_eq!(Format::Markdown.extension(), "md");
+        assert_eq!(Format::Html.extension(), "html");
+        assert_eq!(Format::Pdf.extension(), "pdf");
+    }
+}

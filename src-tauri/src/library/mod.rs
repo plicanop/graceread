@@ -1,3 +1,4 @@
+mod adapters;
 mod ir;
 mod pdf;
 mod store;
@@ -18,7 +19,7 @@ use tauri::{
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Error(&'static str);
-type Result<T> = std::result::Result<T, Error>;
+pub type Result<T> = std::result::Result<T, Error>;
 const STORAGE: Error = Error(
     "Could not access the local library. Check free space and folder permissions, then retry.",
 );
