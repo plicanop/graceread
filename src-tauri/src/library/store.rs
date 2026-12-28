@@ -19,18 +19,72 @@ const NEWER: Error = Error("This library needs a newer GraceRead. Update the app
 const SCHEMA: &str = include_str!("schema.sql");
 const JOBS_BEGIN: &str = "-- BEGIN jobs schema";
 const JOBS_END: &str = "-- END jobs schema";
+const COMPOSITION_BEGIN: &str = "-- BEGIN composition schema";
+const COMPOSITION_END: &str = "-- END composition schema";
 
-/// The jobs DDL is shared verbatim between fresh schema-3 installs and the
-/// transactional 2→3 upgrade so the two paths can never drift.
-fn jobs_schema() -> &'static str {
+fn section(begin: &str, end: &str) -> &'static str {
     let start = SCHEMA
-        .find(JOBS_BEGIN)
-        .expect("schema.sql must contain the jobs schema start marker")
-        + JOBS_BEGIN.len();
+        .find(begin)
+        .unwrap_or_else(|| panic!("schema.sql must contain the {begin} marker"))
+        + begin.len();
     let end = SCHEMA
-        .find(JOBS_END)
-        .expect("schema.sql must contain the jobs schema end marker");
+        .find(end)
+        .unwrap_or_else(|| panic!("schema.sql must contain the {end} marker"));
     &SCHEMA[start..end]
+}
+
+/// The jobs DDL is shared verbatim between fresh schema-4 installs, the
+/// transactional 2→3 upgrade and the 3→4 table rebuild so the paths can never
+/// drift.
+fn jobs_schema() -> &'static str {
+    section(JOBS_BEGIN, JOBS_END)
+}
+
+fn composition_schema() -> &'static str {
+    section(COMPOSITION_BEGIN, COMPOSITION_END)
+}
+
+fn jobs_table_ddl(name: &str) -> String {
+    let schema = jobs_schema();
+    let start = schema
+        .find("CREATE TABLE jobs")
+        .expect("jobs schema must define the jobs table");
+    let end = schema[start..]
+        .find("STRICT;")
+        .expect("jobs table must be STRICT")
+        + start
+        + "STRICT;".len();
+    schema[start..end].replacen("CREATE TABLE jobs", &format!("CREATE TABLE {name}"), 1)
+}
+
+fn jobs_indexes() -> &'static str {
+    let schema = jobs_schema();
+    let start = schema
+        .find("CREATE UNIQUE INDEX")
+        .expect("jobs schema must define its unique indexes");
+    &schema[start..]
+}
+
+/// Rebuild the schema-3 jobs table into schema 4, preserving every journal
+/// row. SQLite cannot alter CHECK constraints in place, so the table is copied
+/// inside the caller's migration transaction.
+fn migrate_jobs_to_v4(tx: &Connection) -> Result<()> {
+    let has_intention: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('jobs') WHERE name='intention')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !has_intention {
+        tx.execute_batch(&jobs_table_ddl("jobs_v4"))?;
+        tx.execute_batch(
+            "INSERT INTO jobs_v4(id,kind,document,page,state,version,provider_job_id,error_code,created_at,updated_at)
+             SELECT id,kind,document,page,state,version,provider_job_id,error_code,created_at,updated_at FROM jobs;
+             DROP TABLE jobs;
+             ALTER TABLE jobs_v4 RENAME TO jobs;",
+        )?;
+        tx.execute_batch(jobs_indexes())?;
+    }
+    Ok(())
 }
 
 pub struct Store {
@@ -69,16 +123,20 @@ impl Store {
         }
         directories.recursive(true).create(&sources)?;
         let mut db = Connection::open(root.join("library.sqlite3"))?;
+        db.busy_timeout(std::time::Duration::from_secs(5))?;
         db.pragma_update(None, "foreign_keys", true)?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0));
-        if version(&db)? < 3 {
+        if version(&db)? < 4 {
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let mut current = version(&tx)?;
             if current == 0 {
                 tx.execute_batch(SCHEMA)?;
-                current = 3;
+                current = 4;
             } else {
+                if current > 4 {
+                    return Err(NEWER);
+                }
                 // Forward migration 1→2 adds the per-format source columns.
                 // The stored PDFs and every anchor stay byte-identical.
                 if current == 1 {
@@ -97,13 +155,21 @@ impl Store {
                     tx.pragma_update(None, "user_version", 3)?;
                     current = 3;
                 }
+                // Forward migration 3→4 extends the journal for composition
+                // and adds immutable editions, evidence, assets and checkpoints.
+                if current == 3 {
+                    migrate_jobs_to_v4(&tx)?;
+                    tx.execute_batch(composition_schema())?;
+                    tx.pragma_update(None, "user_version", 4)?;
+                    current = 4;
+                }
             }
-            if current != 3 {
+            if current != 4 {
                 return Err(NEWER);
             }
             tx.commit()?;
         }
-        if version(&db)? != 3 {
+        if version(&db)? != 4 {
             return Err(NEWER);
         }
         Ok(Self { db, sources })
