@@ -326,10 +326,12 @@ pub enum ActionRequest {
     },
     #[serde(rename_all = "camelCase")]
     ComposeFull {
+        intention: Option<String>,
         document_id: String,
     },
     #[serde(rename_all = "camelCase")]
     ComposeChapter {
+        intention: Option<String>,
         document_id: String,
         chapter_index: u32,
     },
@@ -373,10 +375,12 @@ enum ActionRequestDe {
     },
     #[serde(rename_all = "camelCase")]
     ComposeFull {
+        intention: Option<String>,
         document_id: String,
     },
     #[serde(rename_all = "camelCase")]
     ComposeChapter {
+        intention: Option<String>,
         document_id: String,
         chapter_index: u32,
     },
@@ -415,13 +419,19 @@ impl<'de> Deserialize<'de> for ActionRequest {
         Ok(match request {
             ActionRequestDe::Test {} => ActionRequest::Test,
             ActionRequestDe::Ocr { document_id, page } => ActionRequest::Ocr { document_id, page },
-            ActionRequestDe::ComposeFull { document_id } => {
-                ActionRequest::ComposeFull { document_id }
-            }
+            ActionRequestDe::ComposeFull {
+                document_id,
+                intention,
+            } => ActionRequest::ComposeFull {
+                document_id,
+                intention,
+            },
             ActionRequestDe::ComposeChapter {
+                intention,
                 document_id,
                 chapter_index,
             } => ActionRequest::ComposeChapter {
+                intention,
                 document_id,
                 chapter_index,
             },
@@ -475,7 +485,7 @@ impl ActionRequest {
             | ActionRequest::Capture { .. }
             | ActionRequest::Investigation { .. } => None,
             ActionRequest::Ocr { document_id, .. }
-            | ActionRequest::ComposeFull { document_id }
+            | ActionRequest::ComposeFull { document_id, .. }
             | ActionRequest::ComposeChapter { document_id, .. }
             | ActionRequest::Question { document_id, .. }
             | ActionRequest::Narration { document_id, .. }
@@ -495,10 +505,12 @@ pub enum Scope {
     },
     #[serde(rename_all = "camelCase")]
     ComposeFull {
+        intention: Option<String>,
         document_id: String,
     },
     #[serde(rename_all = "camelCase")]
     ComposeChapter {
+        intention: Option<String>,
         document_id: String,
         chapter_index: u32,
         first_page: u32,
@@ -549,7 +561,7 @@ impl Scope {
         match self {
             Scope::Test | Scope::Capture { .. } | Scope::Investigation { .. } => None,
             Scope::Ocr { document_id, .. }
-            | Scope::ComposeFull { document_id }
+            | Scope::ComposeFull { document_id, .. }
             | Scope::ComposeChapter { document_id, .. }
             | Scope::Question { document_id, .. }
             | Scope::Narration { document_id, .. }
@@ -557,8 +569,11 @@ impl Scope {
         }
     }
 
-    /// T06 exposes only the synthetic connection test and single-page OCR.
-    /// Future scopes are exercised offline through `policy::resolve_scope`.
+    pub fn is_composition(&self) -> bool {
+        matches!(self, Self::ComposeFull { .. } | Self::ComposeChapter { .. })
+    }
+
+    /// The original connection test and single-page OCR allowlist.
     pub fn is_supported_in_t06(&self) -> bool {
         matches!(self, Scope::Test | Scope::Ocr { .. })
     }
@@ -672,6 +687,18 @@ pub trait JobStore: Send + Sync {
 }
 
 pub trait DocumentCatalog: Send + Sync {
+    /// One page in baseline word order. SQL catalogs override this to preserve IR boundaries.
+    fn source_page(
+        &self,
+        document_id: &str,
+        page: u32,
+    ) -> Result<crate::composition::SourcePage, JobError> {
+        let text = self.chapter_text(document_id, page, 1)?;
+        Ok(crate::composition::SourcePage {
+            page,
+            words: text.split_whitespace().map(String::from).collect(),
+        })
+    }
     fn document(&self, document_id: &str) -> Result<DocumentInfo, JobError>;
     fn page(&self, document_id: &str, page: u32) -> Result<PageInfo, JobError>;
     fn chapter_text(

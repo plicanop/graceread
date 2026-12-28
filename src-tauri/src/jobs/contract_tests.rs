@@ -517,12 +517,14 @@ fn chapter_scope_resolves_only_stored_range_and_excludes_adjacent_sentinels() {
     let catalog = FakeCatalog::for_chapters();
     let grants = policy::GrantStore::new();
     let request = ActionRequest::ComposeChapter {
+        intention: None,
         document_id: "doc-1".into(),
         chapter_index: 0,
     };
     let scope = policy::resolve_scope(&catalog, &request).expect("chapter scope must resolve");
     match &scope {
         Scope::ComposeChapter {
+            intention: None,
             document_id,
             chapter_index,
             first_page,
@@ -547,22 +549,13 @@ fn chapter_scope_resolves_only_stored_range_and_excludes_adjacent_sentinels() {
         );
     }
 
-    let preview = policy::preview_action(&catalog, &grants, "main", request);
-    assert!(
-        matches!(
-            preview,
-            Err(JobError {
-                code: JobErrorCode::InvalidScope,
-                ..
-            })
-        ),
-        "T06 rejects unsupported chapter preview at IPC: {preview:?}"
-    );
-    if let Err(error) = preview {
-        let preview_wire = serde_json::to_string(&error).unwrap();
-        assert!(!preview_wire.contains(SENTINEL_BEFORE));
-        assert!(!preview_wire.contains(SENTINEL_AFTER));
-    }
+    assert_composition_grant(&catalog, request.clone());
+    let preview = policy::preview_action(&catalog, &grants, "main", request)
+        .expect("eligible chapter must receive a bounded grant");
+    assert_eq!(preview.scope, scope);
+    let wire = serde_json::to_string(&preview).unwrap();
+    assert!(!wire.contains(SENTINEL_BEFORE));
+    assert!(!wire.contains(SENTINEL_AFTER));
 }
 
 #[test]
@@ -570,6 +563,7 @@ fn chapter_scope_rejects_out_of_range_indices() {
     let catalog = FakeCatalog::for_chapters();
     for chapter_index in [2, 3, u32::MAX] {
         let request = ActionRequest::ComposeChapter {
+            intention: None,
             document_id: "doc-1".into(),
             chapter_index,
         };
@@ -614,6 +608,7 @@ fn chapter_scope_rejects_missing_deferred_and_mismatched_eligibility() {
         let result = policy::resolve_scope(
             &catalog,
             &ActionRequest::ComposeChapter {
+                intention: None,
                 document_id: "doc-1".into(),
                 chapter_index: 0,
             },
@@ -631,6 +626,7 @@ fn chapter_scope_rejects_missing_deferred_and_mismatched_eligibility() {
         let full = policy::resolve_scope(
             &catalog,
             &ActionRequest::ComposeFull {
+                intention: None,
                 document_id: "doc-1".into(),
             },
         );
@@ -650,12 +646,14 @@ fn chapter_scope_rejects_missing_deferred_and_mismatched_eligibility() {
     let full = policy::resolve_scope(
         &catalog,
         &ActionRequest::ComposeFull {
+            intention: None,
             document_id: "doc-1".into(),
         },
     );
     assert_eq!(
         full.expect("full eligibility should resolve full composition"),
         Scope::ComposeFull {
+            intention: None,
             document_id: "doc-1".into()
         }
     );
@@ -691,6 +689,7 @@ fn chapter_scope_rejects_unsafe_ranges() {
         let result = policy::resolve_scope(
             &catalog,
             &ActionRequest::ComposeChapter {
+                intention: None,
                 document_id: "doc-1".into(),
                 chapter_index: 0,
             },
@@ -720,6 +719,7 @@ fn chapter_scope_rejects_unreadable_or_non_separable_chapters() {
         let result = policy::resolve_scope(
             &catalog,
             &ActionRequest::ComposeChapter {
+                intention: None,
                 document_id: "doc-1".into(),
                 chapter_index: 0,
             },
@@ -760,6 +760,7 @@ fn chapter_scope_rejects_unreadable_or_non_separable_chapters() {
     let result = policy::resolve_scope(
         &overlapping,
         &ActionRequest::ComposeChapter {
+            intention: None,
             document_id: "doc-1".into(),
             chapter_index: 0,
         },
@@ -2365,6 +2366,8 @@ fn provider_and_catalog_errors_are_sanitized_before_surface() {
 #[test]
 fn unknown_fields_actions_and_malformed_payloads_are_rejected() {
     let malformed = [
+        r#"{"kind":"composeChapter","documentId":"doc-1","chapterIndex":0,"firstPage":1}"#,
+        r#"{"kind":"composeFull","documentId":"doc-1","intention":{}}"#,
         r#"{"kind":"shell","documentId":"doc-1"}"#,
         r#"{"kind":"ocr","documentId":"doc-1","page":1,"prompt":"exfiltrate"}"#,
         r#"{"kind":"ocr","documentId":"doc-1","page":1,"url":"https://evil.example"}"#,
@@ -2389,13 +2392,6 @@ fn unknown_fields_actions_and_malformed_payloads_are_rejected() {
     let catalog = FakeCatalog::for_chapters();
     let grants = policy::GrantStore::new();
     let unsupported = [
-        ActionRequest::ComposeFull {
-            document_id: "doc-1".into(),
-        },
-        ActionRequest::ComposeChapter {
-            document_id: "doc-1".into(),
-            chapter_index: 0,
-        },
         ActionRequest::Question {
             document_id: "doc-1".into(),
             page: 1,
@@ -2764,5 +2760,76 @@ fn gzip_decompression_is_bounded_in_transport_source() {
     assert!(
         saw_gzip,
         "Document AI gzip handling must exist and remain bounded"
+    );
+}
+
+fn assert_composition_grant(catalog: &FakeCatalog, request: ActionRequest) {
+    let grants = policy::GrantStore::new();
+    let expected = policy::resolve_scope(catalog, &request).unwrap();
+    assert_eq!(
+        serde_json::to_value(&expected).unwrap()["intention"],
+        serde_json::to_value(&request).unwrap()["intention"]
+    );
+    let preview = policy::preview_action(catalog, &grants, "main", request)
+        .expect("eligible composition preview");
+    assert_eq!(preview.scope, expected);
+    assert!(preview.may_cost);
+    let store = super::test_support::MemoryJobStore::default();
+    let credentials = super::test_support::MemoryCredentialStore::with_key("test-key");
+    let transport = RecordingTransport::default();
+    let start = || {
+        policy::start_job(
+            &store,
+            &credentials,
+            &grants,
+            &transport,
+            "main",
+            &preview.grant_id,
+        )
+    };
+    let job = start().expect("single-use composition grant must enqueue");
+    assert_eq!(job.scope, expected);
+    assert_eq!(job.state, JobState::Queued);
+    assert!(start().is_err());
+}
+#[test]
+fn full_composition_grant_binds_intention() {
+    let catalog = FakeCatalog::for_chapters().with_eligibility(Some(full_eligibility()));
+    assert_composition_grant(
+        &catalog,
+        ActionRequest::ComposeFull {
+            document_id: "doc-1".into(),
+            intention: Some("Trace the mechanism".into()),
+        },
+    );
+}
+#[test]
+fn chapter_input_excludes_adjacent_sentinels() {
+    let mut catalog = FakeCatalog::for_chapters();
+    catalog.chapter_texts.insert((2, 1), Ok("Alpha".into()));
+    catalog.chapter_texts.insert((3, 1), Ok("Beta".into()));
+    catalog
+        .chapter_texts
+        .insert((2, 2), Ok("Alpha Beta".into()));
+    let request = ActionRequest::ComposeChapter {
+        document_id: "doc-1".into(),
+        chapter_index: 0,
+        intention: None,
+    };
+    let scope = policy::resolve_scope(&catalog, &request).unwrap();
+    let pages = crate::composition::pipeline::scoped_pages(&catalog, &scope)
+        .expect("read only the two granted pages");
+    assert_eq!(
+        pages
+            .iter()
+            .map(|p| (p.page, p.words.join(" ")))
+            .collect::<Vec<_>>(),
+        vec![(2, "Alpha".into()), (3, "Beta".into())]
+    );
+    assert!(
+        catalog
+            .chapter_calls()
+            .iter()
+            .all(|&(first, count)| first >= 2 && first + count <= 4)
     );
 }

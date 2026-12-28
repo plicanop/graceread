@@ -29,8 +29,13 @@ export type JobErrorCode =
 export type ActionRequest =
   | { kind: "test" }
   | { kind: "ocr"; documentId: string; page: number }
-  | { kind: "composeFull"; documentId: string }
-  | { kind: "composeChapter"; documentId: string; chapterIndex: number }
+  | { kind: "composeFull"; intention: string | null; documentId: string }
+  | {
+      kind: "composeChapter";
+      intention: string | null;
+      documentId: string;
+      chapterIndex: number;
+    }
   | {
       kind: "question";
       documentId: string;
@@ -45,9 +50,10 @@ export type ActionRequest =
 export type Scope =
   | { kind: "test" }
   | { kind: "ocr"; documentId: string; page: number }
-  | { kind: "composeFull"; documentId: string }
+  | { kind: "composeFull"; intention: string | null; documentId: string }
   | {
       kind: "composeChapter";
+      intention: string | null;
       documentId: string;
       chapterIndex: number;
       firstPage: number;

@@ -1,4 +1,5 @@
 mod adapters;
+pub(crate) mod editions;
 mod ir;
 pub(crate) mod job_store;
 mod pdf;

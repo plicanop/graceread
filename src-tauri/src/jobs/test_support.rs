@@ -11,6 +11,8 @@ pub struct MemoryJobStore {
 
 #[derive(Default)]
 struct MemoryJobState {
+    checkpoints: HashMap<String, Checkpoint>,
+    editions: Vec<Edition>,
     jobs: HashMap<String, StoredJob>,
     transcriptions: HashMap<(String, u32), String>,
 }
@@ -52,7 +54,7 @@ impl MemoryJobStore {
 
 impl JobStore for MemoryJobStore {
     fn create(&self, job: NewJob) -> Result<Job, JobError> {
-        if !job.scope.is_supported_in_t06() {
+        if !job.scope.is_supported_in_t06() && !job.scope.is_composition() {
             return Err(JobError::invalid_scope());
         }
         let mut state = self.inner.lock().unwrap();
@@ -114,7 +116,10 @@ impl JobStore for MemoryJobStore {
         if stored.job.version != expected_version {
             return Err(JobError::busy());
         }
-        if !stored.job.state.can_transition_to(next.state) {
+        let next_pass = stored.job.scope.is_composition()
+            && stored.job.state == JobState::Fetching
+            && next.state == JobState::Sending;
+        if !(next_pass || stored.job.state.can_transition_to(next.state)) {
             return Err(JobError::new(
                 JobErrorCode::Busy,
                 "This job cannot move to that state.",
@@ -270,5 +275,73 @@ impl CredentialStore for MemoryCredentialStore {
             *self.inner.lock().unwrap() = None;
             Ok(())
         })
+    }
+}
+
+use crate::composition::{Checkpoint, Edition, EditionStore, EditionSummary};
+
+impl EditionStore for MemoryJobStore {
+    fn checkpoint(&self, id: &str) -> Result<Option<Checkpoint>, JobError> {
+        Ok(self.inner.lock().unwrap().checkpoints.get(id).cloned())
+    }
+    fn save_checkpoint(&self, version: u64, checkpoint: &Checkpoint) -> Result<Job, JobError> {
+        let mut state = self.inner.lock().unwrap();
+        let id = &checkpoint.progress.job_id;
+        let job = &mut state.jobs.get_mut(id).ok_or_else(JobError::storage)?.job;
+        if job.version != version || job.state != JobState::Sending || !job.scope.is_composition() {
+            return Err(JobError::busy());
+        }
+        job.version += 1;
+        job.state = JobState::Fetching;
+        job.external_active = false;
+        let updated = job.clone();
+        state.checkpoints.insert(id.clone(), checkpoint.clone());
+        Ok(updated)
+    }
+    fn publish(&self, id: &str, version: u64, edition: &Edition) -> Result<Job, JobError> {
+        let mut state = self.inner.lock().unwrap();
+        if state.editions.iter().any(|e| {
+            e.summary.id == edition.summary.id
+                || (e.summary.scope.target_id() == edition.summary.scope.target_id()
+                    && e.summary.version == edition.summary.version)
+        }) {
+            return Err(JobError::busy());
+        }
+        let job = &mut state.jobs.get_mut(id).ok_or_else(JobError::storage)?.job;
+        if job.version != version
+            || job.state != JobState::Fetching
+            || job.scope != edition.summary.scope
+        {
+            return Err(JobError::busy());
+        }
+        job.version += 1;
+        job.state = JobState::Completed;
+        job.external_active = false;
+        let updated = job.clone();
+        state.editions.push(edition.clone());
+        state.checkpoints.remove(id);
+        Ok(updated)
+    }
+    fn list_editions(&self, document: &str) -> Result<Vec<EditionSummary>, JobError> {
+        Ok(self
+            .inner
+            .lock()
+            .unwrap()
+            .editions
+            .iter()
+            .rev()
+            .filter(|e| e.summary.scope.target_id().as_deref() == Some(document))
+            .map(|e| e.summary.clone())
+            .collect())
+    }
+    fn get_edition(&self, id: &str) -> Result<Option<Edition>, JobError> {
+        Ok(self
+            .inner
+            .lock()
+            .unwrap()
+            .editions
+            .iter()
+            .find(|e| e.summary.id == id)
+            .cloned())
     }
 }

@@ -447,6 +447,21 @@ impl JobStore for SqliteJobStore {
 }
 
 impl DocumentCatalog for SqliteJobStore {
+    fn source_page(
+        &self,
+        document_id: &str,
+        page: u32,
+    ) -> Result<crate::composition::SourcePage, JobError> {
+        let baseline = self
+            .lock()?
+            .page(document_id, page)
+            .map_err(|_| JobError::storage())?;
+        Ok(crate::composition::SourcePage {
+            page,
+            words: baseline.words.into_iter().map(|word| word.text).collect(),
+        })
+    }
+
     fn document(&self, document_id: &str) -> Result<DocumentInfo, JobError> {
         let store = self.lock()?;
         let row = store

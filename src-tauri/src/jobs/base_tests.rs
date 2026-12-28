@@ -146,8 +146,10 @@ fn central_authorization_rejects_unsupported_actions() {
         &catalog,
         &grants,
         "main",
-        ActionRequest::ComposeFull {
+        ActionRequest::Question {
             document_id: "doc-1".into(),
+            page: 1,
+            range: None,
         },
     );
     assert!(
@@ -251,12 +253,14 @@ fn single_use_grant_is_consumed_once() {
 fn chapter_scope_resolves_only_stored_chapter_and_excludes_adjacent_sentinels() {
     let catalog = TestCatalog::with_chapters();
     let request = ActionRequest::ComposeChapter {
+        intention: None,
         document_id: "doc-1".into(),
         chapter_index: 0,
     };
     let scope = policy::resolve_scope(&catalog, &request).expect("chapter scope must resolve");
     match &scope {
         Scope::ComposeChapter {
+            intention: None,
             document_id,
             chapter_index,
             first_page,
@@ -274,6 +278,7 @@ fn chapter_scope_resolves_only_stored_chapter_and_excludes_adjacent_sentinels() 
     assert!(!wire.contains("SENTINEL-AFTER"));
 
     let unsafe_request = ActionRequest::ComposeChapter {
+        intention: None,
         document_id: "doc-1".into(),
         chapter_index: 9,
     };

@@ -239,7 +239,10 @@ pub fn resolve_scope(
                 page: *page,
             })
         }
-        ActionRequest::ComposeFull { document_id } => {
+        ActionRequest::ComposeFull {
+            document_id,
+            intention,
+        } => {
             let document = require_document(catalog, document_id)?;
             let eligibility = document
                 .eligibility
@@ -249,10 +252,12 @@ pub fn resolve_scope(
                 return Err(JobError::invalid_scope());
             }
             Ok(Scope::ComposeFull {
+                intention: intention.clone(),
                 document_id: document_id.clone(),
             })
         }
         ActionRequest::ComposeChapter {
+            intention,
             document_id,
             chapter_index,
         } => {
@@ -311,6 +316,7 @@ pub fn resolve_scope(
                 return Err(JobError::invalid_scope());
             }
             Ok(Scope::ComposeChapter {
+                intention: intention.clone(),
                 document_id: document_id.clone(),
                 chapter_index: *chapter_index,
                 first_page,
@@ -561,6 +567,9 @@ pub fn command_allowed(command: &str) -> bool {
             | "preview_action"
             | "start_job"
             | "list_jobs"
+            | "list_editions"
+            | "get_edition"
+            | "get_composition_progress"
             | "cancel_job"
             | "resume_job"
     )
@@ -775,13 +784,6 @@ mod tests {
         let catalog = Catalog::full();
         let grants = GrantStore::new();
         for request in [
-            ActionRequest::ComposeFull {
-                document_id: "doc-1".into(),
-            },
-            ActionRequest::ComposeChapter {
-                document_id: "doc-1".into(),
-                chapter_index: 0,
-            },
             ActionRequest::Question {
                 document_id: "doc-1".into(),
                 page: 1,
@@ -867,11 +869,13 @@ mod tests {
             resolve_scope(
                 &full,
                 &ActionRequest::ComposeFull {
+                    intention: None,
                     document_id: "doc-1".into()
                 }
             )
             .unwrap(),
             Scope::ComposeFull {
+                intention: None,
                 document_id: "doc-1".into()
             }
         );
@@ -880,6 +884,7 @@ mod tests {
             resolve_scope(
                 &chapters,
                 &ActionRequest::ComposeFull {
+                    intention: None,
                     document_id: "doc-1".into()
                 }
             )
@@ -891,6 +896,7 @@ mod tests {
             resolve_scope(
                 &missing,
                 &ActionRequest::ComposeFull {
+                    intention: None,
                     document_id: "doc-1".into()
                 }
             )
@@ -906,6 +912,7 @@ mod tests {
             resolve_scope(
                 &deferred,
                 &ActionRequest::ComposeFull {
+                    intention: None,
                     document_id: "doc-1".into()
                 }
             )
@@ -919,6 +926,7 @@ mod tests {
         let scope = resolve_scope(
             &catalog,
             &ActionRequest::ComposeChapter {
+                intention: None,
                 document_id: "doc-1".into(),
                 chapter_index: 0,
             },
@@ -927,6 +935,7 @@ mod tests {
         assert_eq!(
             scope,
             Scope::ComposeChapter {
+                intention: None,
                 document_id: "doc-1".into(),
                 chapter_index: 0,
                 first_page: 2,
@@ -940,6 +949,7 @@ mod tests {
             resolve_scope(
                 &catalog,
                 &ActionRequest::ComposeChapter {
+                    intention: None,
                     document_id: "doc-1".into(),
                     chapter_index: 1,
                 }
@@ -961,6 +971,7 @@ mod tests {
             resolve_scope(
                 &full,
                 &ActionRequest::ComposeChapter {
+                    intention: None,
                     document_id: "doc-1".into(),
                     chapter_index: 0,
                 }
@@ -978,6 +989,7 @@ mod tests {
             resolve_scope(
                 &deferred,
                 &ActionRequest::ComposeChapter {
+                    intention: None,
                     document_id: "doc-1".into(),
                     chapter_index: 0,
                 }
@@ -999,6 +1011,7 @@ mod tests {
             resolve_scope(
                 &overflow,
                 &ActionRequest::ComposeChapter {
+                    intention: None,
                     document_id: "doc-1".into(),
                     chapter_index: 0,
                 }
@@ -1020,6 +1033,7 @@ mod tests {
             resolve_scope(
                 &out_of_bounds,
                 &ActionRequest::ComposeChapter {
+                    intention: None,
                     document_id: "doc-1".into(),
                     chapter_index: 0,
                 }
@@ -1033,6 +1047,7 @@ mod tests {
             resolve_scope(
                 &empty,
                 &ActionRequest::ComposeChapter {
+                    intention: None,
                     document_id: "doc-1".into(),
                     chapter_index: 0,
                 }
@@ -1046,6 +1061,7 @@ mod tests {
             resolve_scope(
                 &over_budget,
                 &ActionRequest::ComposeChapter {
+                    intention: None,
                     document_id: "doc-1".into(),
                     chapter_index: 0,
                 }
@@ -1059,6 +1075,7 @@ mod tests {
             resolve_scope(
                 &unreadable,
                 &ActionRequest::ComposeChapter {
+                    intention: None,
                     document_id: "doc-1".into(),
                     chapter_index: 0,
                 }

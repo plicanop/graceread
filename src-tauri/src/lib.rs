@@ -1,5 +1,6 @@
 mod ambient;
 mod annotations;
+pub mod composition;
 mod jobs;
 mod library;
 mod sarvam;
@@ -34,6 +35,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             ambient::ambient,
             library::list_documents,
+            library::editions::list_editions,
+            library::editions::get_edition,
+            library::editions::get_composition_progress,
             library::import_pdf,
             library::read_page,
             library::render_page,

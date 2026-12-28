@@ -1,6 +1,7 @@
 #[allow(dead_code)]
 mod chat;
 mod client;
+pub mod composition;
 mod credentials;
 #[cfg(test)]
 #[path = "../../../tests/evaluation/live.rs"]

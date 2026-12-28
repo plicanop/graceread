@@ -14,7 +14,7 @@ retired from all roles, defaults and fallbacks.
 | [scout](.opencode/agents/scout.md) | `opencode/deepseek-v4.1-flash-free` | subagent / 15 | Read-only file:line map and open questions |
 | [builder](.opencode/agents/builder.md) | `opencode/deepseek-v4.1-flash-free#high` | all / 35 | Default for bounded single-module changes and tests |
 | [builder-pro](.opencode/agents/builder-pro.md) | `sarvam/deepseekv4.1-flash-1214#high` | all / 35 | Complex Rust, Sarvam wiring, integration, two-strike handoffs and free-tier throttling |
-| [auditor](.opencode/agents/auditor.md) | `sarvam/deepseekv4.1-flash-1214#high` | subagent / 15 | Independent read-only diff review before Codex |
+| [auditor](.opencode/agents/auditor.md) | `sarvam/deepseekv4.1-flash-1214#high` | subagent / 25 | Independent read-only diff review before Codex |
 
 On Linux use `"$ORCA_CLI_COMMAND"` for Orca. Launch Codex with
 `agent launch --agent codex --model gpt-6.3-astra --effort medium`.

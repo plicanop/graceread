@@ -218,10 +218,10 @@ fn versioned_store_refuses_downgrade() {
         db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .unwrap()
     };
-    assert_eq!(version(), 3);
-    db.pragma_update(None, "user_version", 4).unwrap();
-    assert!(Store::open(temp.path()).is_err());
     assert_eq!(version(), 4);
+    db.pragma_update(None, "user_version", 5).unwrap();
+    assert!(Store::open(temp.path()).is_err());
+    assert_eq!(version(), 5);
 }
 
 #[test]
@@ -293,14 +293,14 @@ fn schema_1_library_migrates_forward_without_losing_sources_or_anchors() {
         )
         .unwrap();
     }
-    // Opening the v1 library migrates it in place through schema 2 to schema 3.
+    // Opening the v1 library migrates it in place through schemas 2 and 3 to schema 4.
     let db = Store::open(temp.path()).unwrap();
     drop(db);
     let raw = Connection::open(temp.path().join("library.sqlite3")).unwrap();
     assert_eq!(
         raw.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .unwrap(),
-        3
+        4
     );
     let jobs_table: String = raw
         .query_row(
@@ -331,7 +331,7 @@ fn schema_1_library_migrates_forward_without_losing_sources_or_anchors() {
 }
 
 #[test]
-fn schema_2_library_migrates_to_3_with_strict_jobs_table() {
+fn schema_2_library_migrates_to_4_with_strict_jobs_table() {
     let schema_2 = "CREATE TABLE documents (
             id TEXT PRIMARY KEY CHECK(length(id) = 64),
             title TEXT NOT NULL,
@@ -409,7 +409,7 @@ fn schema_2_library_migrates_to_3_with_strict_jobs_table() {
     assert_eq!(
         raw.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .unwrap(),
-        3
+        4
     );
     let jobs_sql: String = raw
         .query_row(
@@ -664,14 +664,14 @@ fn insert_synthetic_document(path: &std::path::Path, id: &str, pages: &[&str]) {
 }
 
 #[test]
-fn fresh_schema_3_creates_strict_jobs_table_with_constraints() {
+fn fresh_schema_4_creates_strict_jobs_table_with_constraints() {
     let temp = tempfile::tempdir().unwrap();
     drop(Store::open(temp.path()).unwrap());
     let raw = Connection::open(temp.path().join("library.sqlite3")).unwrap();
     assert_eq!(
         raw.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .unwrap(),
-        3
+        4
     );
     let jobs_sql: String = raw
         .query_row(
@@ -840,7 +840,7 @@ fn interrupted_migration_rolls_back_without_losing_existing_data() {
     assert_eq!(
         raw.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .unwrap(),
-        3
+        4
     );
 }
 
@@ -895,8 +895,10 @@ fn duplicate_active_ocr_is_rejected_and_terminal_state_frees_target() {
         assert_error(
             store.create(NewJob {
                 id: "unsupported".into(),
-                scope: Scope::ComposeFull {
+                scope: Scope::Question {
                     document_id: doc.id.clone(),
+                    page: 1,
+                    range: None,
                 },
             }),
             JobErrorCode::InvalidScope,
@@ -1605,7 +1607,129 @@ fn job_store_reopens_persisted_jobs_and_refuses_newer_schema() {
     assert_eq!(recovered[0].state, JobState::Uncertain);
     drop(reopened);
     let raw = Connection::open(temp.path().join("library.sqlite3")).unwrap();
-    raw.pragma_update(None, "user_version", 4).unwrap();
+    raw.pragma_update(None, "user_version", 5).unwrap();
     drop(raw);
     assert_error(SqliteJobStore::open(temp.path()), JobErrorCode::Storage);
+}
+
+#[test]
+fn schema_3_migrates_to_4_preserving_journal_on_restart() {
+    let temp = tempfile::tempdir().unwrap();
+    let db = Connection::open(temp.path().join("library.sqlite3")).unwrap();
+    db.execute_batch(include_str!("schema_v3_fixture.sql"))
+        .unwrap();
+    db.execute_batch("INSERT INTO jobs(id,kind,state,version,created_at,updated_at) VALUES('existing','test','completed',3,1,2)").unwrap();
+    for _ in 0..2 {
+        let store = job_store(temp.path());
+        assert_eq!(
+            db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
+                .unwrap(),
+            4
+        );
+        let job = store.get("existing").unwrap().unwrap();
+        assert_eq!((job.state, job.version), (JobState::Completed, 3));
+    }
+}
+
+#[test]
+fn publication_is_atomic_immutable_and_reopenable() {
+    use crate::composition::{
+        Checkpoint, CompositionProgress, Edition, EditionStore, EditionSummary, Pass,
+        test_support::sample,
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let store = job_store(temp.path());
+    let id = identity(b"Heat expands metal");
+    insert_synthetic_document(temp.path(), &id, &["Heat expands metal"]);
+    let db = Connection::open(temp.path().join("library.sqlite3")).unwrap();
+    db.execute(
+        "UPDATE documents SET eligibility=? WHERE id=?",
+        params![r#"{"triage":"full","chapters":[],"observations":[]}"#, id],
+    )
+    .unwrap();
+    let scope = Scope::ComposeFull {
+        document_id: id.clone(),
+        intention: None,
+    };
+    let job = store
+        .create(NewJob {
+            id: "compose".into(),
+            scope: scope.clone(),
+        })
+        .expect("composition must be journalled");
+    let sending = store
+        .transition(
+            &job.id,
+            job.version,
+            JobTransition {
+                state: JobState::Sending,
+                provider_job_id: None,
+                error_code: None,
+            },
+        )
+        .unwrap();
+    let draft = sample();
+    let checkpoint = Checkpoint {
+        progress: CompositionProgress {
+            job_id: job.id.clone(),
+            version: 1,
+            pass: Pass::Verification,
+            nodes: draft.nodes.clone(),
+            edges: draft.edges.clone(),
+            verified: true,
+        },
+        draft: draft.clone(),
+    };
+    let ready = store.save_checkpoint(sending.version, &checkpoint).unwrap();
+    drop(store);
+    let store = job_store(temp.path());
+    assert_eq!(store.checkpoint(&job.id).unwrap(), Some(checkpoint));
+    let mut edition = Edition {
+        summary: EditionSummary {
+            id: "edition-1".into(),
+            version: 1,
+            scope,
+            title: draft.title.clone(),
+        },
+        blueprint: draft,
+        topology_svg: "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".into(),
+    };
+    assert!(store.publish(&job.id, sending.version, &edition).is_err());
+    assert!(store.list_editions(&id).unwrap().is_empty());
+    db.execute_batch("CREATE TRIGGER fail_completion BEFORE UPDATE OF state ON jobs WHEN NEW.state='completed' BEGIN SELECT RAISE(ABORT,'injected'); END;").unwrap();
+    assert!(store.publish(&job.id, ready.version, &edition).is_err());
+    assert_eq!(store.get(&job.id).unwrap(), Some(ready.clone()));
+    assert!(store.get_edition("edition-1").unwrap().is_none());
+    db.execute_batch("DROP TRIGGER fail_completion").unwrap();
+    let done = store.publish(&job.id, ready.version, &edition).unwrap();
+    assert_eq!(done.state, JobState::Completed);
+    let original = edition.clone();
+    edition.blueprint.title = "Replacement".into();
+    assert!(store.publish(&job.id, done.version, &edition).is_err());
+    drop(store);
+    let reopened = job_store(temp.path());
+    assert_eq!(
+        reopened.list_editions(&id).unwrap(),
+        vec![original.summary.clone()]
+    );
+    assert_eq!(reopened.get_edition("edition-1").unwrap(), Some(original));
+    assert_eq!(reopened.get(&job.id).unwrap(), Some(done));
+}
+
+#[test]
+fn direct_reading_and_reopening_enqueue_no_ai_jobs() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path();
+    let doc =
+        tauri::async_runtime::block_on(import(path.to_owned(), "direct.pdf".into(), pdf(), None))
+            .unwrap();
+    let db = Store::open(path).unwrap();
+    let anchor = db.search(&doc.id, "signal").unwrap().hits[0].anchor;
+    db.save_note(&doc.id, None, anchor, "Local").unwrap();
+    db.position(&doc.id, 2, 0.25).unwrap();
+    drop(db);
+    let db = Store::open(path).unwrap();
+    assert_eq!(db.list().unwrap()[0].page, 2);
+    assert_eq!(db.notes(&doc.id).unwrap().len(), 1);
+    assert!(job_store(path).list().unwrap().is_empty());
 }
