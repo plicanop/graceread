@@ -134,6 +134,29 @@ field is where partial fidelity is recorded rather than hidden.
   harness; the section anchors (`computational-graphs`,
   `factoring-paths`, `conclusion`) must resolve in order.
 
+## Integration status and recorded deferrals
+
+**2026-12-28 · After the adapter builds merged.** All four adapters are wired
+into one import path; the store migrated to schema 2 with per-document
+`format`, `origin`, `revision` and `eligibility` columns. The harness runs the
+real adapters for every format with the same zero-network strace guard, and
+the pinned Olah essay passes its static-snapshot checks with the
+browser-capture half recorded as pending T11.
+
+**Deferred to T05 (headquarters and the reading surface), by scope lock:**
+
+- The desk's file chooser still accepts PDFs only; the multi-format chooser,
+  drag/drop and URL import UI land with headquarters.
+- `render_page` has no bitmap rendering for EPUB, Markdown or HTML sources.
+  Those formats keep their full word index, search, notes and position; the
+  command returns an explicit "no page rendering yet" error rather than a
+  misleading PDF failure, and the T05 reader presents their text directly.
+- Non-PDF direct reading is therefore Rust-verified but not yet user-visible;
+  the task register records this as the open T04→T05 handoff.
+
+LaTeX source-bundle import (arXiv `.tar.gz`) stays deferred to authorised
+enrichment, as recorded above.
+
 ## Evaluation wiring (coordinator, step 3)
 
 - `tests/evaluation/run.py`: the `olah` row gains real `html_adapter`

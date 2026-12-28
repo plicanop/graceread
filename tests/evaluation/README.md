@@ -20,7 +20,7 @@ Choose an ID from the [fixture manifest](manifest.json) with `--fixture`. Use `-
 
 **Offline provisioning.** Copy the pinned files to `tests/evaluation/cache/<id>.pdf` or `cache/olah.html` if you already have them. The fetch command downloads only missing public sources and never contacts Sarvam. A digest mismatch fails before import. Preserve a changed copy separately and review the revision and expectations before updating pins. The HTML pin covers the original markup only.
 
-**Exit status.** Zero means the requested, available T01 checks passed. One means an evaluation failed. Two means invalid arguments, missing sources, unavailable prerequisites or no executable checks. A verified Olah file remains blocked until T04 and T11. This expected block does not fail a complete PDF run. The `fetch` report covers source integrity only.
+**Exit status.** Zero means every requested, available check passed. One means an evaluation failed. Two means invalid arguments, missing sources, unavailable prerequisites or a blocked row. Since T04, the pinned Olah essay runs the real static web adapter through the same traced probe as every other fixture, so its row must fully pass; only its browser-capture half stays recorded as pending T11 work, which never masks a failure. The `fetch` report covers source integrity only.
 
 ## What the checks mean
 

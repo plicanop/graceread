@@ -82,7 +82,8 @@ impl Store {
         Ok(self.sources.join(format!("{id}.{}", format.extension())))
     }
 
-    fn format(&self, id: &str) -> Result<Format> {
+    /// The stored per-document source format.
+    pub fn format(&self, id: &str) -> Result<Format> {
         let name: Option<String> = self
             .db
             .query_row("SELECT format FROM documents WHERE id=?", [id], |row| {
@@ -183,7 +184,7 @@ impl Store {
                 || super::identity(&fs::read(&target)?) != id
             {
                 return Err(Error(
-                    "The stored source has changed. Restore the original PDF before continuing.",
+                    "The stored source has changed. Restore the original source file before continuing.",
                 ));
             }
         } else {

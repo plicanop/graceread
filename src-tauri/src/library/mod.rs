@@ -135,8 +135,26 @@ pub async fn read_page(app: AppHandle, id: String, page: u32) -> Result<Page> {
 
 #[tauri::command]
 pub async fn render_page(app: AppHandle, id: String, page: u32) -> Result<Response> {
-    let path = local(root(&app)?, move |db| db.source(&id, page)).await?;
+    let (path, format) = local(root(&app)?, move |db| {
+        let path = db.source(&id, page)?;
+        Ok((path, db.format(&id)?))
+    })
+    .await?;
+    renderable(format)?;
     Ok(Response::new(pdf::render(&path, page).await?))
+}
+
+/// Page-image rendering exists only for PDF sources. A text format still
+/// has its full word index, search, notes and position; only the bitmap
+/// renderer is absent until the T05 reading surface lands.
+fn renderable(format: Format) -> Result<()> {
+    if format == Format::Pdf {
+        Ok(())
+    } else {
+        Err(Error(
+            "Direct page rendering is not available for this format yet. The source, its text index and notes are preserved.",
+        ))
+    }
 }
 
 #[tauri::command]

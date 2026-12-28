@@ -42,6 +42,44 @@ fn pdf() -> Vec<u8> {
 }
 
 #[test]
+fn text_formats_keep_their_index_but_report_no_page_rendering() {
+    tauri::async_runtime::block_on(async {
+        let temp = tempfile::tempdir().unwrap();
+        let bytes = fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../tests/fixtures/t04/epub/technical-sample.epub"),
+        )
+        .unwrap();
+        assert_eq!(
+            identity(&bytes),
+            "3e6e3e0936e3bd222e480476503deffd9039e95d628d00f1bb8f72017729190c"
+        );
+        let doc = import(temp.path().into(), "notes.epub".into(), bytes, None)
+            .await
+            .unwrap();
+        assert_eq!(doc.page_count, 2);
+        assert_eq!(doc.format, "epub");
+        let db = Store::open(temp.path()).unwrap();
+        // The word index, search and notes work exactly like a PDF's.
+        let hits = db.search(&doc.id, "conditioning number").unwrap();
+        assert_eq!((hits.hits.len(), hits.hits[0].anchor.page), (1, 2));
+        assert_eq!(db.page(&doc.id, 2).unwrap().words.len(), 118);
+        // Only the bitmap renderer is honestly absent.
+        assert!(renderable(db.format(&doc.id).unwrap()).is_err());
+        assert!(renderable(Format::Pdf).is_ok());
+        // The stored source is the untouched original container.
+        assert_eq!(
+            fs::read(db.source(&doc.id, 1).unwrap()).unwrap(),
+            fs::read(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../tests/fixtures/t04/epub/technical-sample.epub")
+            )
+            .unwrap()
+        );
+    });
+}
+
+#[test]
 fn source_search_annotations_and_position_survive_restart_and_duplicate_import() {
     tauri::async_runtime::block_on(async {
         let temp = tempfile::tempdir().unwrap();
