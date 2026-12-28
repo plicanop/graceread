@@ -11,17 +11,19 @@ use super::{
 };
 use crate::library::job_store::SqliteJobStore;
 use crate::sarvam::{KeyringCredentialStore, scan::SarvamTransport};
-use std::path::PathBuf;
+use std::{collections::HashSet, path::PathBuf, sync::Mutex};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 pub struct Runtime {
     pub grants: GrantStore,
+    running: Mutex<HashSet<String>>,
 }
 
 impl Default for Runtime {
     fn default() -> Self {
         Self {
             grants: GrantStore::new(),
+            running: Mutex::default(),
         }
     }
 }
@@ -69,6 +71,11 @@ pub async fn start_job(
             &grant_id,
         )?
     };
+    app.state::<Runtime>()
+        .running
+        .lock()
+        .map_err(|_| JobError::busy())?
+        .insert(job.id.clone());
     spawn_runner(app, job.id.clone(), false);
     Ok(job)
 }
@@ -76,7 +83,14 @@ pub async fn start_job(
 #[tauri::command]
 pub async fn list_jobs(app: AppHandle) -> Result<Vec<Job>, JobError> {
     let store = open_store(&app)?;
-    store.list()
+    let mut jobs = store.list()?;
+    let runtime = app.state::<Runtime>();
+    let running = runtime.running.lock().map_err(|_| JobError::busy())?;
+    for job in &mut jobs {
+        // Durable checkpoints survive a restart. Live requests do not.
+        job.external_active &= running.contains(&job.id);
+    }
+    Ok(jobs)
 }
 
 #[tauri::command]
@@ -92,33 +106,59 @@ pub async fn resume_job(app: AppHandle, job_id: String) -> Result<Job, JobError>
     let store = open_store(&app)?;
     let credentials = KeyringCredentialStore::new(app.config().identifier.clone());
     let transport = SarvamTransport::new();
-    let job = policy::resume_job(&store, &credentials, &transport, &job_id)?;
+    let runtime = app.state::<Runtime>();
+    if !runtime
+        .running
+        .lock()
+        .map_err(|_| JobError::busy())?
+        .insert(job_id.clone())
+    {
+        return Err(JobError::busy());
+    }
+    let job = match policy::resume_job(&store, &credentials, &transport, &job_id) {
+        Ok(job) => job,
+        Err(error) => {
+            runtime
+                .running
+                .lock()
+                .map_err(|_| JobError::busy())?
+                .remove(&job_id);
+            return Err(error);
+        }
+    };
     spawn_runner(app, job.id.clone(), true);
     Ok(job)
 }
 
 fn spawn_runner(app: AppHandle, job_id: String, resume: bool) {
     tauri::async_runtime::spawn(async move {
-        let Ok(store) = open_store(&app) else {
-            return;
-        };
-        let credentials = KeyringCredentialStore::new(app.config().identifier.clone());
-        let transport = SarvamTransport::new();
-        let on_change = |job: Job| {
-            let _ = app.emit("job_changed", &job);
-        };
-        let ctx = RunnerContext {
-            store: &store,
-            catalog: &store,
-            renderer: &store,
-            credentials: &credentials,
-            transport: &transport,
-            on_change: &on_change,
-        };
-        let _ = if resume {
-            runner::resume_job(&ctx, &job_id).await
-        } else {
-            runner::run_job(&ctx, &job_id).await
-        };
+        run(&app, &job_id, resume).await;
+        if let Ok(mut running) = app.state::<Runtime>().running.lock() {
+            running.remove(&job_id);
+        }
     });
+}
+
+async fn run(app: &AppHandle, job_id: &str, resume: bool) {
+    let Ok(store) = open_store(app) else {
+        return;
+    };
+    let credentials = KeyringCredentialStore::new(app.config().identifier.clone());
+    let transport = SarvamTransport::new();
+    let on_change = |job: Job| {
+        let _ = app.emit("job_changed", &job);
+    };
+    let ctx = RunnerContext {
+        store: &store,
+        catalog: &store,
+        renderer: &store,
+        credentials: &credentials,
+        transport: &transport,
+        on_change: &on_change,
+    };
+    let _ = if resume {
+        runner::resume_job(&ctx, job_id).await
+    } else {
+        runner::run_job(&ctx, job_id).await
+    };
 }
