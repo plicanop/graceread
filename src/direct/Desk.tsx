@@ -1,14 +1,17 @@
-import { Activity, Credentials } from "./Activity";
+import { Activity, Credentials, active, useActivity } from "./Activity";
 import { useEffect, useRef, useState } from "react";
 import { extensions, type Source } from "./library";
+import { composition } from "./scope";
+import { Compose } from "./Compose";
+import type { Edition } from "./editions";
 import { Plate } from "./Plates";
 import "./desk.css";
 
 type Props = {
   incoming?: File | string;
   documents: Source[];
-  open: (source: Source) => void;
-  upload: (file: File) => Promise<void>;
+  open: (source: Source, edition?: Edition) => void;
+  upload: (file: File) => Promise<Source | undefined>;
   busy: string;
   message: string;
   retry: () => void;
@@ -35,6 +38,8 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
   const [panel, setPanel] = useState<Panel | undefined>(incoming ? "Add" : undefined);
   const [file, setFile] = useState<File | undefined>(incoming instanceof File ? incoming : undefined);
   const [url, setUrl] = useState(typeof incoming === "string" ? incoming : "");
+  const [target, setTarget] = useState<Source>();
+  const trigger = useRef<HTMLButtonElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [warning, setWarning] = useState("");
   const [intention, setIntention] = useState("");
@@ -42,10 +47,21 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
   const add = useRef<HTMLButtonElement>(null);
   const settings = useRef<HTMLButtonElement>(null);
   const capsule = useRef<HTMLDivElement>(null);
-  const [latest, ...archive] = documents;
+  const {jobs} = useActivity();
+  const [latest] = documents;
+  const deskIds = new Set([latest?.id]);
+  for (const job of jobs) {
+    if (composition(job.scope) && (active(job) || job.state === "fetching")) deskIds.add(job.scope.documentId);
+  }
+  const onDesk = documents.filter(doc => deskIds.has(doc.id));
+  const archive = documents.filter(doc => !deskIds.has(doc.id));
 
   function dismiss() {
     (panel === "Settings" ? settings : add).current?.focus();
+    const origin = trigger.current;
+    if (origin) requestAnimationFrame(() => origin.focus());
+    trigger.current = null;
+    setTarget(undefined);
     setPanel(undefined);
     setWarning("");
     setIntention("");
@@ -90,11 +106,26 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
     };
   }, [busy, panel]);
 
+  function compose(doc: Source, button: HTMLButtonElement) {
+    trigger.current = button;
+    setTarget(doc);
+    setPanel("Add");
+  }
+
+  async function importFile(read: boolean) {
+    if (!file) return;
+    const doc = await upload(file);
+    if (!doc) return;
+    if (read) open(doc);
+    else setTarget(doc);
+  }
+
   function choose(files: FileList | null) {
     if (!files?.length || busy) return;
     setPanel("Add");
     add.current?.focus();
     setUrl("");
+    setTarget(undefined);
     setFile(files.length === 1 ? files[0] : undefined);
     setWarning(files.length === 1 ? "" : "Choose one file at a time.");
   }
@@ -140,7 +171,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
           <div className="drawer" data-open={!!panel} inert={!panel}>
             {panel && <section key={panel} aria-label={panel}>
               <div className="row">
-                <h2>{panel === "Add" ? "Add a document" : "Settings"}</h2>
+                <h2>{panel === "Add" ? target ? "Compose Edition" : "Add a document" : "Settings"}</h2>
                 <button disabled={!!busy} aria-label="Close" onClick={dismiss}>×</button>
               </div>
               {panel === "Settings" ? (
@@ -150,6 +181,16 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
                 <label><input type="checkbox" checked={opaque} onChange={e => setOpaque(e.target.checked)} /> Reduce transparency for this session</label>
                 <label><input type="checkbox" checked={reduce} onChange={e => setReduce(e.target.checked)} /> Reduce motion for this session</label>
                 </>
+              ) : target ? (
+                <Compose key={target.id} doc={target} intention={intention} setIntention={setIntention}
+                  open={() => open(target)} started={() => {
+                    trigger.current = null;
+                    setView("Desk");
+                    dismiss();
+                    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(
+                      `[data-id="${target.id}"]`
+                    )?.focus());
+                  }} />
               ) : (
                 <>
                   <div className="row choose">
@@ -163,10 +204,10 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
                   <input value={intention} onChange={e => setIntention(e.target.value)} aria-label="Reading intention" placeholder="What would you like to understand? (optional)" />
                   <div className="row">
                     <button className="solid" disabled={!file || !!busy}
-                      onClick={() => file && void upload(file)}>Read Directly</button>
-                    <button disabled>Compose Edition</button>
+                      onClick={() => void importFile(true)}>Read Directly</button>
+                    <button disabled={!file || !!busy} onClick={() => void importFile(false)}>Compose Edition</button>
                   </div>
-                  <p>Direct reading stays on this device. Composition is unavailable until edition generation ships in T07. Your intention won’t be saved.</p>
+                  <p>Direct reading stays on this device. Compose Edition adds the file locally and checks eligibility before you review the scope and cost.</p>
                   {warning && <p role="alert">{warning}</p>}
                 </>
               )}
@@ -188,10 +229,10 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
           <>
             <h1>{view === "Desk" ? "On the Desk" : "Library"}</h1>
             {view === "Desk" && <Activity />}
-            {view === "Desk" && <Plate doc={latest} open={open} />}
+            {view === "Desk" && onDesk.map(doc => <Plate key={doc.id} doc={doc} open={open} compose={compose} />)}
             {view === "Desk" && archive.length > 0 && <h2>The Archive</h2>}
             <div className="archive">
-              {(view === "Desk" ? archive : documents).map(doc => <Plate key={doc.id} doc={doc} open={open} />)}
+              {(view === "Desk" ? archive : documents).map(doc => <Plate key={doc.id} doc={doc} open={open} compose={compose} />)}
             </div>
           </>
         )}
