@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sparse Attention in Practice</title>
+<style>
+.figure {
+  margin: 1rem 0;
+}
+</style>
+</head>
+<body>
+<main>
+<article>
+<h1>Sparse Attention in Practice</h1>
+<p>This short article describes how block sparsity reduces the memory
+cost of transformer attention while preserving long-range access.</p>
+<section id="motivation">
+<h2>Motivation</h2>
+<p>A dense attention matrix grows with the square of the sequence
+length. Many workloads only need a few local blocks and a small number
+of global tokens.</p>
+<figure>
+<svg width="240" height="80" viewBox="0 0 240 80" role="img" aria-label="Block diagonal attention pattern">
+<rect x="0" y="0" width="240" height="80" fill="none" stroke="currentColor"/>
+<text x="12" y="28">Block diagonal pattern</text>
+</svg>
+<figcaption>Figure 1. A block diagonal attention pattern.</figcaption>
+</figure>
+</section>
+<section id="scoring">
+<h2>Scoring</h2>
+<p>The score for query <script type="math/tex">q_i</script> and key <script type="math/tex">k_j</script> is scaled by the inverse square root of the head dimension.</p>
+<p><script type="math/tex; mode=display">A = \operatorname{softmax}(\frac{Q K^\top}{\sqrt{d_k}})</script></p>
+<table>
+<thead>
+<tr><th>Sequence length</th><th>Dense entries</th><th>Sparse entries</th></tr>
+</thead>
+<tbody>
+<tr><td>1024</td><td>1048576</td><td>131072</td></tr>
+<tr><td>4096</td><td>16777216</td><td>524288</td></tr>
+</tbody>
+</table>
+<img src="https://example.com/figures/attention-mask.png" alt="Attention mask">
+<button type="button" onclick="runDemo()">Run sparsity demo</button>
+<p>After the table, the conclusion follows in document order.</p>
+</section>
+</article>
+</main>
+</body>
+</html>
