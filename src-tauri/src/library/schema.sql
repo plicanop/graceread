@@ -32,4 +32,26 @@ CREATE TABLE notes (
   FOREIGN KEY (document, page) REFERENCES pages(document, page)
 ) STRICT;
 CREATE INDEX notes_by_page ON notes(document, page, start);
-PRAGMA user_version = 2;
+
+-- BEGIN jobs schema
+CREATE TABLE jobs (
+  id TEXT PRIMARY KEY CHECK(length(id) BETWEEN 1 AND 200),
+  kind TEXT NOT NULL CHECK(kind IN ('test','ocr')),
+  document TEXT,
+  page INTEGER CHECK(page IS NULL OR page > 0),
+  state TEXT NOT NULL CHECK(state IN ('queued','sending','submitted','fetching','completed','uncertain','failed','cancelled')),
+  version INTEGER NOT NULL CHECK(version >= 1),
+  provider_job_id TEXT CHECK(provider_job_id IS NULL OR length(provider_job_id) > 0),
+  error_code TEXT CHECK(error_code IS NULL OR error_code IN ('missingKey','keyring','invalidKey','denied','credits','rateLimited','offline','timeout','incomplete','invalidScope','busy','storage','unknownOutcome')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK(
+    (kind = 'test' AND document IS NULL AND page IS NULL)
+    OR (kind = 'ocr' AND document IS NOT NULL AND page IS NOT NULL)
+  ),
+  FOREIGN KEY (document, page) REFERENCES pages(document, page)
+) STRICT;
+CREATE UNIQUE INDEX jobs_one_active_ocr ON jobs(document, page)
+  WHERE kind = 'ocr' AND state NOT IN ('completed','failed','cancelled');
+-- END jobs schema
+PRAGMA user_version = 3;
