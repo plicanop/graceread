@@ -25,7 +25,7 @@ Discovered against the live environment on 2026-12-28.
 | `auditor` | `sarvam/glm5.3#high` | Sarvam Token Factory | `#high` normally. T06, T11, T12 and T13 security and migration audits run with the **omitted variant** (`sarvam/glm5.3` = `max`). |
 | `builder` | `opencode/deepseek-v4.1-flash-free#high` | OpenCode direct free provider | `#high` (DeepSeek V4.1 Flash 1214). |
 | `builder` fallback | `sarvam/deepseekv4.1-flash-1214#high` | Sarvam Token Factory | Rate-limit/overflow fallback ONLY, and only by an explicit Coordinator decision — never an automatic switch, and never a substitute for an unfinished Codex frontend slice. |
-| Codex (GPT-6.3 Astra) | `--model gpt-6-astra` | Orca agent `codex` | `--effort high` (planning, T03, T10 UI) or `--effort medium` (UI build slices). |
+| Codex (GPT-6.3 Astra) | `--model gpt-6.3-astra` | Orca agent `codex` | `--effort high` (planning, T03, T10 UI) or `--effort medium` (UI build slices). Model ID verified against the local Codex install (`orca agent models` lists `gpt-6.3-astra` as its default; efforts `low`–`max`, `ultra`, `persistent`). |
 
 ### Sarvam endpoint facts (glm5.3)
 
@@ -44,24 +44,30 @@ Discovered against the live environment on 2026-12-28.
   `sarvam/deepseekv4.1-flash-1214#high` both resolve and send
   `"reasoning_effort": "high"`.
 
-### ⚠ Sarvam `max_tokens` warning (open, verify at next authorised live run)
+### `max_tokens` fix — APPLIED (pending live confirmation)
 
-OpenCode v2.6.7 sends the output-token limit as **`max_completion_tokens:
-131072`** (from the catalog output limit) on `/v2/chat/completions` — it
-never sends `max_tokens` for the `sarvam` provider. Sarvam's documented
-field is **`max_tokens`**, which **defaults to `2048` on `glm5.3` only**, and
-reasoning tokens count against it. If Sarvam ignores `max_completion_tokens`,
-every GLM 5.3 response is effectively capped at 2048 tokens including
-reasoning, which high-effort reasoning can exhaust (empty `content` with
-`finish_reason: "length"`). The value is NOT too low — the field name may be
-wrong for Sarvam.
+OpenCode v2.6.7 sends the output-token limit as **`max_completion_tokens`**
+(from the catalog output limit) on `/v2/chat/completions` — it never sends
+`max_tokens` for the `sarvam` provider by default. Sarvam's documented field
+is **`max_tokens`**, which **defaults to `2048` on `glm5.3` only**, and
+reasoning tokens count against it. Without the fix, every GLM 5.3 response is
+effectively capped at 2048 tokens including reasoning, which high-effort
+reasoning can exhaust (empty `content` with `finish_reason: "length"`).
 
-Verified remediation (wire-tested with a local echo server): adding
-`compatibility: { "maxTokensField": "max_tokens" }` to
-`providers.sarvam.models.glm5.3` makes OpenCode send `max_tokens: 131072`.
-Applying it to the global or project config is a pending owner decision; at
-the next authorised live Sarvam run, watch `usage.completion_tokens` and
-`finish_reason` for the 2048 ceiling and apply the one-line fix if seen.
+**Applied 2026-12-28** in the global `~/.config/opencode/opencode.jsonc`:
+
+```jsonc
+"providers": {
+  "sarvam": { "compatibility": { "maxTokensField": "max_tokens" } }
+}
+```
+
+Wire-verified against a local echo server for both covered models:
+`sarvam/glm5.3` now sends `max_tokens: 131072` and
+`sarvam/deepseekv4.1-flash-1214#high` sends `max_tokens: 256000` (with
+`reasoning_effort: "high"`). **Live confirmation pending**: the first normal
+T04 Sarvam turn is the live check — watch `usage.completion_tokens` and
+`finish_reason` for any 2048 ceiling; if seen, re-open this item.
 
 ## Task map (T03–T13)
 
