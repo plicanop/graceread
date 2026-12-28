@@ -1,0 +1,151 @@
+{
+  "schema": 1,
+  "revision": "2026-12-28.1",
+  "reference": "Poppler 26.12.0 on Arch Linux. Word counts measure drift, not scientific accuracy. Ordered landmark expectations await independent human review.",
+  "fixtures": [
+    {
+      "id": "bitcoin",
+      "title": "Bitcoin: A Peer-to-Peer Electronic Cash System",
+      "kind": "paper",
+      "version": "2008 · bitcoin.org PDF",
+      "url": "https://bitcoin.org/bitcoin.pdf",
+      "intent": "Trace section order through the references.",
+      "uncertainty": "Diagram labels may interrupt prose.",
+      "anchors": [
+        [1, "Electronic Cash System"],
+        [1, "the trust based model."],
+        [2, "We define an electronic"],
+        [4, "New transaction broadcasts"],
+        [9, "Security and Computer Science,"]
+      ],
+      "words_per_page": [461, 430, 526, 488, 378, 448, 426, 266, 159],
+      "sha256": "b1674191a88ec5cdd733e4240a81803105dc412d6c6708d53ab94fc248f4f553"
+    },
+    {
+      "id": "locateanything",
+      "title": "LocateAnything: Fast and High-Quality Vision-Language Grounding with Parallel Box Decoding",
+      "kind": "paper",
+      "version": "2605.27365v2",
+      "url": "https://arxiv.org/pdf/2605.27365v2",
+      "intent": "Check the architecture introduction, table discussion and last batch.",
+      "uncertainty": "Running titles repeat and table cells need visual review.",
+      "anchors": [
+        [1, "unified vision-language model."],
+        [1, "inference bottleneck due"],
+        [2, "spurious correlations, sacrificing"],
+        [21, "demonstrates superior alignment"],
+        [42, "recognition. IEEE transactions"]
+      ],
+      "words_per_page": [340, 771, 596, 508, 640, 492, 476, 632, 585, 663, 719, 248, 308, 497, 852, 558, 599, 402, 359, 231, 474, 338, 111, 56, 91, 79, 400, 506, 444, 470, 430, 453, 471, 488, 452, 427, 480, 455, 475, 511, 517, 198],
+      "sha256": "c223b3d9b5131742c5971ac77030bebd414d5926b1f04aedb9a501d4c2bf78e2"
+    },
+    {
+      "id": "ligo",
+      "title": "Observation of Gravitational Waves from a Binary Black Hole Merger (GW150914)",
+      "kind": "paper",
+      "version": "1602.03837v1",
+      "url": "https://arxiv.org/pdf/1602.03837v1",
+      "intent": "Locate uncertainty language across columns and a figure caption.",
+      "uncertainty": "Statistical notation and waveform labels need separate visual review.",
+      "anchors": [
+        [1, "Scientific Collaboration and Virgo"],
+        [1, "final black hole mass"],
+        [2, "Shaded areas show 90%"],
+        [8, "These observations demonstrate"],
+        [16, "Trinity University, San Antonio,"]
+      ],
+      "words_per_page": [801, 372, 802, 548, 887, 701, 931, 895, 823, 936, 1174, 1320, 1117, 600, 564, 85],
+      "sha256": "e5e864c23d015b69be17e5b5d51b5b462d2829353a867513414b6728f54589c4"
+    },
+    {
+      "id": "circadian",
+      "title": "Robust circadian clocks from coupled protein modification and transcription-translation cycles",
+      "kind": "paper",
+      "version": "1004.2821v1",
+      "url": "https://arxiv.org/pdf/1004.2821v1",
+      "intent": "Preserve source order across the main paper and supplement.",
+      "uncertainty": "Printed page numbers restart in the supplement.",
+      "anchors": [
+        [1, "Robust circadian clocks"],
+        [1, "enhance the robustness"],
+        [2, "The simulations reveal"],
+        [11, "Deterministic PPC model"],
+        [22, "circadian oscillator revealed"]
+      ],
+      "words_per_page": [872, 851, 1045, 925, 1028, 994, 928, 911, 377, 606, 894, 610, 763, 614, 601, 624, 763, 494, 542, 494, 801, 348],
+      "sha256": "30cd0548364a6d145731fe701a4dc877f9048a86e79bfb88ae14c392aa9eef7d"
+    },
+    {
+      "id": "navier-stokes",
+      "title": "Navier-Stokes lost in translation: Why Lean verification of AI autoformalisation does not guarantee correct natural language proofs",
+      "kind": "paper",
+      "version": "2610.08144v1",
+      "url": "https://arxiv.org/pdf/2610.08144v1",
+      "intent": "Trace formal and natural language distinctions through the examples.",
+      "uncertainty": "Extracted glyphs alone do not establish mathematical equivalence.",
+      "anchors": [
+        [1, "LOST IN TRANSLATION"],
+        [1, "preserving the source’s mathematical"],
+        [2, "autoformalised Lean proofs"],
+        [12, "Lean statement (3.5)"],
+        [25, "Journal of Logic, Language"]
+      ],
+      "words_per_page": [600, 370, 231, 663, 76, 624, 649, 839, 72, 866, 819, 788, 778, 602, 630, 663, 679, 808, 743, 952, 889, 994, 810, 690, 165],
+      "sha256": "3282e2c4103b955d635173749e7bf887fef7af7dd39e1abdb750b951030c538b"
+    },
+    {
+      "id": "olah",
+      "title": "Calculus on Computational Graphs: Backpropagation",
+      "kind": "html",
+      "version": "2015-08-31 · HTML snapshot",
+      "url": "https://colah.github.io/posts/2015-08-Backprop/",
+      "intent": "Compare the article adapter and browser overlay on Factoring Paths.",
+      "uncertainty": "HTML alone does not verify diagrams or browser capture.",
+      "anchors": [
+        "computational-graphs",
+        "factoring-paths",
+        "conclusion"
+      ],
+      "sha256": "6e448941b36c156a9f096497f8f5c668c615498b71d7d429d2ee082c6f4f57e7"
+    },
+    {
+      "id": "control",
+      "title": "Two ordered observations",
+      "kind": "control",
+      "version": "synthetic-v1",
+      "url": null,
+      "intent": "Exercise the full reader path without downloaded papers.",
+      "uncertainty": "Single page, simple geometry.",
+      "anchors": [
+        [1, "First observation"],
+        [1, "Second observation"]
+      ],
+      "words_per_page": [4],
+      "sha256": "aab4f3997f6c1308be1a29d2d8ec98ee4a4ad402a85866d90bc99a5fa0b9decc"
+    },
+    {
+      "id": "scan",
+      "title": "Image-only chart",
+      "kind": "scan",
+      "version": "synthetic-v1",
+      "url": null,
+      "intent": "Retain page pixels and detect missing text without OCR.",
+      "uncertainty": "No embedded words or hidden OCR layer.",
+      "anchors": [],
+      "words_per_page": [0],
+      "sha256": "cdf8d2f65f41f2ddc9509f7275fcfe467e178cab6ea3415e6e44c93e68189e1c"
+    },
+    {
+      "id": "damaged",
+      "title": "Truncated PDF",
+      "kind": "damaged",
+      "version": "synthetic-v1",
+      "url": null,
+      "intent": "Reject a PDF with a valid header and missing page tree.",
+      "uncertainty": "Must preserve an existing document, note and position.",
+      "anchors": [],
+      "words_per_page": [],
+      "sha256": "0aa86b72b31293ebce247a2cddd04f23f3bfb68770e9295e965cf13c0319665c"
+    }
+  ]
+}

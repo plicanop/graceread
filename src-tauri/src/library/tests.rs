@@ -2,6 +2,9 @@ use super::*;
 use rusqlite::Connection;
 use std::{fmt::Write, fs};
 
+#[path = "../../../tests/evaluation/probe.rs"]
+mod evaluation;
+
 // A real, self-contained two-page PDF. Page two contains only an inline image.
 fn pdf() -> Vec<u8> {
     let mut pdf = String::from("%PDF-1.4\n");

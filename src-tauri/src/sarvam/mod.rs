@@ -1,6 +1,9 @@
 mod chat;
 mod client;
 mod credentials;
+#[cfg(test)]
+#[path = "../../../tests/evaluation/live.rs"]
+mod evaluation;
 pub mod insights;
 mod prompt;
 pub mod scan;

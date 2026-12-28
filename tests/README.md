@@ -1,5 +1,7 @@
 # GraceRead verification
 
+See the [T02 evaluation harness](evaluation/README.md) for the pinned paper corpus, offline checks and separate live probe.
+
 ## T01 local PDF reader
 
 Run from the repository root on Arch Linux, KDE Plasma Wayland, x86-64. Install the [application prerequisites](../README.md) and Poppler utilities including `pdfunite`. The desktop test also needs Python 3, ImageMagick, `secret-tool` with an unlocked Secret Service, `strace`, `ip`, `unshare` with unprivileged user namespaces enabled, and the 12-page IJS specification at `/usr/share/doc/ijs/ijs_spec.pdf`. The tested copy has SHA-256 `a1a0cb8987b5367fa431e4f0dc56ee9c1f510fc5d69d8a64f55f3b56d91060f4`.

@@ -12,7 +12,7 @@ T01 introduces the V1 entry point on `feature/HomePage` after the concept check 
 | Persistence | [Rust library](src-tauri/src/library/mod.rs), [schema 1](src-tauri/src/library/schema.sql) and [baseline IR](src-tauri/src/library/ir.rs) | Add new entity types and forward migrations. Legacy webview stores remain untouched. |
 | Intelligence | [Native credentials](src-tauri/src/sarvam/credentials.rs), [Sarvam services](src-tauri/src/sarvam/mod.rs) and [explicit single-page extraction](src/direct/Scan.tsx). Passive hint trigger removed. | Verify live OCR, provider scope, job recovery and settings in T06. Legacy chat and voice UI are outside the V1 entry point. |
 | Desktop | [Tauri configuration](src-tauri/tauri.conf.json), [Rust entry point](src-tauri/src/lib.rs), [GitHub release workflow](.github/workflows/release.yml) | One primary window, no V1 overlay or signed in-app updater. Linux and Windows builds currently share a matrix. |
-| Tests | [Direct reading checks](tests/README.md) exercise the native webview, Rust and storage. | Build the five-paper and essay evaluation harness in T02. |
+| Tests | [Desktop checks](tests/README.md) and the [T02 evaluation harness](tests/evaluation/README.md) exercise the webview, Rust importer and storage. | Add each future capability to the same harness and review the reference landmarks independently. |
 
 - [x] **Discovery** — Owner confirmed the V1 concept on 2026-12-28, with pins, model selection and numerical thresholds open.
 - [x] **Baseline inspection** — Checked Git, manifests, source entry points, keyring lookup and current distribution workflow.
@@ -36,7 +36,7 @@ Each item needs automated unit and integration coverage plus an actual desktop c
 
 ### Source reading and foundations
 
-- [ ] **T02 — Establish the evaluation harness early** · D-014. Implement the [validation suite](#validation-suite) as a reproducible repository tool. Begin with extraction and anchor checks. Add each new capability to the same runner as it lands. Make live runs explicit and distinct from local tests.
+- [x] **T02 — Establish the evaluation harness early** · D-014. The [runner](tests/evaluation/run.py) and [versioned manifest](tests/evaluation/manifest.json) cover source integrity and T01 extraction, reading order, anchors, scan detection, damaged files and network isolation. See the [baseline](#t02-evaluation-baseline).
 - [ ] **T03 — Validate platform constraints** · F12–F13, D-015. Test global shortcuts, portal capture, top-edge anchoring, always-on-top, focus, resizing, blur, permission denial and microphone access on real Plasma Wayland. Prove both surfaces read one Rust store with headquarters minimised. Document platform choices and evaluate O-01.
 - [ ] **T04 — Complete source adapters and eligibility** · F01–F03. Exercise PDF, arXiv, technical EPUB, Markdown and clean web snapshots. Verify local search, position, source fidelity, offline assets, author figures, math, code and tables. Try a short technical EPUB and a long PDF. Test chapter selection where separable, missing text, incomplete pages and unsupported widgets.
 - [ ] **T05 — Build headquarters and direct reading** · F06, F13. Verify On the Desk, archive, real SVG and typographic plates, Kept, capsule import, drag/drop, direct reading and restoration. Check metadata parity by pointer and keyboard, state transitions, sizing, contrast and reduced motion.
@@ -54,6 +54,8 @@ Each item needs automated unit and integration coverage plus an actual desktop c
 ### Release
 
 - [ ] **T13 — Package, update and qualify** · D-015 and D-016. Produce a signed GitHub Release AppImage and static updater manifest. Verify the [release gates](#release-gates) on Arch KDE Wayland. Complete O-02 and O-03 using measured evidence. Windows preview must never block release.
+
+  **T04/T13 portability requirement.** Before V1 release, bundle Poppler cleanly in the AppImage or replace it with a self-contained PDF runtime. Verify import, search and rendering on a clean host without Poppler installed. T01 keeps its system dependency for now.
 
 ## Validation suite
 
@@ -105,4 +107,18 @@ python3 tests/direct-desktop.py
 npm run tauri build -- --bundles appimage
 ```
 
-**Next task — T02.** Start the evaluation harness with repeatable extraction and source-anchor checks against the real corpus. [Open decisions](DECISIONS.md#open-decisions) have named evaluation points. Full-book processing, ambient awareness, direct photo markup and platform expansion remain deferred.
+### T02 evaluation baseline
+
+Run these commands from the repository root on Arch Linux with Python 3, Poppler, strace and the locked Cargo dependencies cached. Only the first command downloads public fixtures. See [runner instructions](tests/evaluation/README.md) for manual cache provisioning, prerequisites and exit codes.
+
+```sh
+python3 tests/evaluation/run.py --live fetch
+python3 tests/evaluation/run.py
+python3 -m unittest discover -s tests/evaluation -v
+```
+
+On 2026-12-28 all six public files matched manifest `2026-12-28.1` from an empty cache. The first instrumented local run against T01 at `aaa24b0` used Poppler 26.12.0 and strace 7.4. Bitcoin (9 pages) and LocateAnything v2 (42 pages) passed all ten sampled anchors together. LIGO v1, Circadian Clocks v1 and Navier–Stokes v1 failed ingestion. Their Poppler XML contained control characters. Downstream checks on rejected inputs were blocked. All three synthetic cases passed, including image-only detection and safe rejection of truncated bytes. There were zero attempted IP calls across the eight PDF cases. Nine runner tests passed.
+
+Olah's HTML digest passed. Web ingestion and overlay checks remain blocked on T04 and T11. Blueprint generation, edition rendering, multilingual narration, sketch critique, Keep and the complete journey remain pending. The separate `python3 tests/evaluation/run.py --live sarvam` command sends a single fixed synthetic prompt and may use credits. It was not run.
+
+**Next task — T03.** Validate platform constraints on Plasma Wayland. [Open decisions](DECISIONS.md#open-decisions) have named evaluation points. Full-book processing, ambient awareness, direct photo markup and platform expansion remain deferred.
