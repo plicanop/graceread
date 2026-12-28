@@ -16,6 +16,19 @@ pub fn run() {
             use tauri::Manager;
             window.state::<ambient::Ambient>().stop();
             window.state::<voice::Session>().cancel();
+            window
+                .state::<jobs::commands::Runtime>()
+                .grants
+                .invalidate_window(window.label());
+        })
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                use tauri::Manager;
+                window
+                    .state::<jobs::commands::Runtime>()
+                    .grants
+                    .invalidate_window(window.label());
+            }
         })
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
@@ -29,17 +42,10 @@ pub fn run() {
             library::list_notes,
             library::save_note,
             library::delete_note,
-            library::extract_page,
-            sarvam::insights::memory_links,
             annotations::export_annotations,
             sarvam::sarvam_status,
             sarvam::sarvam_connect,
-            sarvam::sarvam_test,
             sarvam::sarvam_disconnect,
-            sarvam::sarvam_chat,
-            sarvam::translation::translate,
-            voice::start_voice,
-            voice::control_voice,
             jobs::commands::preview_action,
             jobs::commands::start_job,
             jobs::commands::list_jobs,

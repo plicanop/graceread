@@ -1,17 +1,21 @@
+#[allow(dead_code)]
 mod chat;
 mod client;
 mod credentials;
 #[cfg(test)]
 #[path = "../../../tests/evaluation/live.rs"]
 mod evaluation;
+#[allow(dead_code)]
 pub mod insights;
 mod prompt;
 pub mod scan;
+#[allow(dead_code)]
 pub mod translation;
+#[allow(dead_code)]
 pub mod voice;
 
 use crate::jobs::{BoxFuture, CredentialStore, JobError, JobErrorCode, Secret};
-use tauri::{AppHandle, WebviewWindow};
+use tauri::{AppHandle, Manager, WebviewWindow};
 use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
@@ -63,6 +67,21 @@ async fn saved_key(app: &AppHandle) -> Result<credentials::Secret, &'static str>
         .ok_or("Connect Sarvam AI in Settings first.")
 }
 
+fn validate_key_input(input: &str) -> Result<credentials::Secret, &'static str> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Err("Enter a Sarvam API subscription key.");
+    }
+    client::subscription(trimmed)?;
+    Ok(Zeroizing::new(trimmed.to_owned()))
+}
+
+fn invalidate_grants(app: &AppHandle) {
+    app.state::<crate::jobs::commands::Runtime>()
+        .grants
+        .invalidate_all();
+}
+
 #[tauri::command]
 pub async fn sarvam_status(app: AppHandle) -> Result<bool, &'static str> {
     Ok(credentials::load(app.config().identifier.clone())
@@ -76,30 +95,31 @@ pub async fn sarvam_connect(app: AppHandle, window: WebviewWindow) -> Result<boo
     let Some(input) = prompt::request(window).await? else {
         return Ok(false);
     };
-    let key = Zeroizing::new(input.trim().to_owned());
+    let key = validate_key_input(input.as_str())?;
     drop(input);
-    chat::validate(&key).await?;
     credentials::save(app.config().identifier.clone(), key).await?;
+    invalidate_grants(&app);
     Ok(true)
-}
-
-#[tauri::command]
-pub async fn sarvam_test(app: AppHandle) -> Result<(), &'static str> {
-    let _check = SETTINGS.try_lock().map_err(|_| BUSY)?;
-    chat::validate(&saved_key(&app).await?).await
 }
 
 #[tauri::command]
 pub async fn sarvam_disconnect(app: AppHandle) -> Result<(), &'static str> {
     let _change = SETTINGS.try_lock().map_err(|_| BUSY)?;
-    credentials::delete(app.config().identifier.clone()).await
+    credentials::delete(app.config().identifier.clone()).await?;
+    invalidate_grants(&app);
+    Ok(())
 }
 
-#[tauri::command]
-pub async fn sarvam_chat(
-    app: AppHandle,
-    request: chat::ChatRequest,
-) -> Result<String, &'static str> {
-    let key = saved_key(&app).await?;
-    chat::reply(&key, request).await
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_key_input_is_trimmed_and_validated_without_inference() {
+        let key = validate_key_input("  marker-key  ").unwrap();
+        assert_eq!(key.as_str(), "marker-key");
+        for invalid in ["", "   ", "two words", "line\nbreak", "é"] {
+            assert!(validate_key_input(invalid).is_err());
+        }
+    }
 }
