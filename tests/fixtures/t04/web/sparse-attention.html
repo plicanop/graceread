@@ -30,7 +30,7 @@ of global tokens.</p>
 </section>
 <section id="scoring">
 <h2>Scoring</h2>
-<p>The score for query <script type="math/tex">q_i</script> and key <script type="math/tex">k_j</script> is scaled by the inverse square root of the head dimension.</p>
+<p>The derivative <span class="math">$\frac{\partial Z}{\partial X}$</span> is accumulated from the scaled score for query <script type="math/tex">q_i</script> and key <script type="math/tex">k_j</script>.</p>
 <p><script type="math/tex; mode=display">A = \operatorname{softmax}(\frac{Q K^\top}{\sqrt{d_k}})</script></p>
 <table>
 <thead>

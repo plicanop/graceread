@@ -7,8 +7,9 @@
 //!   Reading order is document order.
 //! - `script`, `style`, `noscript` and `iframe` markup is stripped and
 //!   recorded as eligibility observations. Nothing is ever executed.
-//! - Structured math is preserved: `<script type="math/tex">` content
-//!   (MathJax forms used by the pinned Olah essay) becomes inline words.
+//! - Structured math is preserved: `<script type="math/tex">` content and
+//!   literal MathJax v2 text inside `class="math"` elements both reach the
+//!   word index as plain words. Nothing is executed.
 //! - The T04 import unit is a pinned, offline static HTML snapshot. No
 //!   network fetch, no JS, no live assets: remote images are recorded as
 //!   missing-asset observations and the browser overlay stays in T11.
@@ -27,7 +28,7 @@ const TABLE_OBSERVATION: &str = "Tables were linearised into reading order.";
 const JS_OBSERVATION: &str = "Embedded scripts, styles, frames or interactive controls were omitted; this offline snapshot is static.";
 const REMOTE_IMAGE_OBSERVATION: &str = "Remote images cannot be loaded from this offline snapshot.";
 const MATH_OBSERVATION: &str =
-    "MathJax formulas were extracted as plain text and are not yet structured.";
+    "MathJax-style mathematics was preserved as literal source text and is not yet structured.";
 
 fn normalize(text: &str) -> Option<String> {
     let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -104,9 +105,11 @@ fn is_math_type(attr: Option<&str>) -> bool {
         .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("math/tex"))
 }
 
+// An offline snapshot is one file: any image reference that is not an
+// embedded data URI is unavailable, whether relative or remote.
 fn is_remote(src: &str) -> bool {
-    let lower = src.trim_start().to_ascii_lowercase();
-    lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("//")
+    let trimmed = src.trim();
+    !trimmed.is_empty() && !trimmed.to_ascii_lowercase().starts_with("data:")
 }
 
 fn document_title(document: &Html) -> Option<String> {
@@ -202,6 +205,14 @@ fn parse_text(input: &str) -> Parsed {
                 }
                 if name == "table" {
                     table = true;
+                }
+                if element.attrs().any(|(key, value)| {
+                    key.eq_ignore_ascii_case("class")
+                        && value
+                            .split_ascii_whitespace()
+                            .any(|token| token.eq_ignore_ascii_case("math"))
+                }) {
+                    math = true;
                 }
                 if matches!(name, "button" | "input" | "select" | "textarea" | "canvas") {
                     js = true;
@@ -320,6 +331,7 @@ mod tests {
         assert!(page.words.iter().all(|w| w.rect == super::super::UNLOCATED));
         let text = page.text();
         assert!(!text.contains(".figure"));
+        assert!(text.contains("$\\frac{\\partial Z}{\\partial X}$"));
 
         let mut cursor = 0;
         for phrase in [
@@ -340,6 +352,11 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing ordered phrase: {phrase}"));
             cursor += offset + phrase.len();
         }
+        assert!(
+            page.words
+                .iter()
+                .any(|w| w.text.contains("\\frac{\\partial"))
+        );
         assert!(page.words.iter().any(|w| w.text == "q_i"));
         assert!(page.words.iter().any(|w| w.text == "k_j"));
         assert!(
@@ -407,5 +424,13 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing ordered heading: {phrase}"));
             cursor += offset + phrase.len();
         }
+        assert!(parsed.pages[0].text().contains("\\frac{"));
+        assert!(
+            parsed
+                .eligibility
+                .observations
+                .iter()
+                .any(|note| note == MATH_OBSERVATION)
+        );
     }
 }
