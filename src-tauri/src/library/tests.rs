@@ -1,6 +1,8 @@
 use super::*;
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 use std::{fmt::Write, fs};
+
+use super::ir::Word;
 
 #[path = "../../../tests/evaluation/probe.rs"]
 mod evaluation;
@@ -44,7 +46,7 @@ fn source_search_annotations_and_position_survive_restart_and_duplicate_import()
     tauri::async_runtime::block_on(async {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().to_owned();
-        let doc = import(path.clone(), "signals.pdf".into(), pdf())
+        let doc = import(path.clone(), "signals.pdf".into(), pdf(), None)
             .await
             .unwrap();
         assert_eq!(doc.id, identity(&pdf()));
@@ -73,7 +75,7 @@ fn source_search_annotations_and_position_survive_restart_and_duplicate_import()
         assert!(scan.words.is_empty() && scan.sparse && scan.transcription.is_none());
         assert!(db.search(id, "checkerboard").unwrap().hits.is_empty());
         drop(db);
-        let copy = import(path.clone(), "renamed.pdf".into(), pdf())
+        let copy = import(path.clone(), "renamed.pdf".into(), pdf(), None)
             .await
             .unwrap();
         assert_eq!((copy.page, copy.offset), (2, 0.75));
@@ -107,7 +109,7 @@ fn rejects_corrupt_input_and_out_of_bounds_writes_without_losing_data() {
     tauri::async_runtime::block_on(async {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().to_owned();
-        let doc = import(path.clone(), "book.pdf".into(), pdf())
+        let doc = import(path.clone(), "book.pdf".into(), pdf(), None)
             .await
             .unwrap();
         let db = Store::open(&path).unwrap();
@@ -124,7 +126,7 @@ fn rejects_corrupt_input_and_out_of_bounds_writes_without_losing_data() {
         .unwrap();
         for invalid in [b"not a PDF".as_slice(), b"%PDF-1.4\ntruncated"] {
             assert!(
-                import(path.clone(), "broken.pdf".into(), invalid.to_vec())
+                import(path.clone(), "broken.pdf".into(), invalid.to_vec(), None)
                     .await
                     .is_err()
             );
@@ -173,10 +175,108 @@ fn versioned_store_refuses_downgrade() {
         db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .unwrap()
     };
-    assert_eq!(version(), 1);
-    db.pragma_update(None, "user_version", 2).unwrap();
-    assert!(Store::open(temp.path()).is_err());
     assert_eq!(version(), 2);
+    db.pragma_update(None, "user_version", 3).unwrap();
+    assert!(Store::open(temp.path()).is_err());
+    assert_eq!(version(), 3);
+}
+
+#[test]
+fn schema_1_library_migrates_forward_without_losing_sources_or_anchors() {
+    let temp = tempfile::tempdir().unwrap();
+    let old_schema = "CREATE TABLE documents (
+            id TEXT PRIMARY KEY CHECK(length(id) = 64),
+            title TEXT NOT NULL,
+            ir_version INTEGER NOT NULL,
+            page_count INTEGER NOT NULL CHECK(page_count > 0),
+            page INTEGER NOT NULL DEFAULT 1 CHECK(page BETWEEN 1 AND page_count),
+            offset REAL NOT NULL DEFAULT 0 CHECK(offset BETWEEN 0 AND 1),
+            opened INTEGER NOT NULL
+        ) STRICT;
+        CREATE TABLE pages (
+            document TEXT NOT NULL REFERENCES documents(id),
+            page INTEGER NOT NULL CHECK(page > 0),
+            baseline TEXT NOT NULL,
+            text TEXT NOT NULL,
+            transcription TEXT,
+            PRIMARY KEY (document, page)
+        ) STRICT;
+        CREATE TABLE notes (
+            id INTEGER PRIMARY KEY,
+            document TEXT NOT NULL,
+            page INTEGER NOT NULL,
+            start INTEGER,
+            end INTEGER,
+            quote TEXT NOT NULL,
+            body TEXT NOT NULL,
+            FOREIGN KEY (document, page) REFERENCES pages(document, page)
+        ) STRICT;
+        CREATE INDEX notes_by_page ON notes(document, page, start);
+        PRAGMA user_version = 1;";
+    let bytes = pdf();
+    let id = identity(&bytes);
+    let sources = temp.path().join("sources");
+    fs::create_dir(&sources).unwrap();
+    fs::write(sources.join(format!("{id}.pdf")), &bytes).unwrap();
+    {
+        let db = Connection::open(temp.path().join("library.sqlite3")).unwrap();
+        db.execute_batch(old_schema).unwrap();
+        db.execute(
+            "INSERT INTO documents(id,title,ir_version,page_count,page,offset,opened)
+             VALUES(?,?,?,?,?,0.5,1)",
+            params![id, "Old library", 1, 2, 2],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO pages(document,page,baseline,text) VALUES(?,1,?,?)",
+            params![
+                id,
+                serde_json::to_string(&Page {
+                    words: vec![Word {
+                        text: "signal".into(),
+                        rect: [0.1, 0.1, 0.2, 0.2],
+                    }],
+                    sparse: false,
+                    transcription: None,
+                })
+                .unwrap(),
+                "signal"
+            ],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO notes(document,page,start,end,quote,body) VALUES(?,1,0,1,'signal','kept')",
+            [id.clone()],
+        )
+        .unwrap();
+    }
+    // Opening the v1 library migrates it in place to schema 2.
+    let db = Store::open(temp.path()).unwrap();
+    drop(db);
+    let raw = Connection::open(temp.path().join("library.sqlite3")).unwrap();
+    assert_eq!(
+        raw.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
+            .unwrap(),
+        2
+    );
+    let db = Store::open(temp.path()).unwrap();
+    let doc = db.list().unwrap().remove(0);
+    assert_eq!(
+        (
+            doc.title.as_str(),
+            doc.page,
+            doc.offset,
+            doc.format.as_str()
+        ),
+        ("Old library", 2, 0.5, "pdf")
+    );
+    assert_eq!(fs::read(db.source(&id, 1).unwrap()).unwrap(), bytes);
+    let note = db.notes(&id).unwrap().remove(0);
+    assert_eq!(
+        (note.quote.as_str(), note.body.as_str()),
+        ("signal", "kept")
+    );
+    assert_eq!(db.search(&id, "signal").unwrap().hits.len(), 1);
 }
 
 #[test]
@@ -207,6 +307,7 @@ fn page_numbers_do_not_restart_at_a_parser_batch_boundary() {
             temp.path().into(),
             "whole.pdf".into(),
             fs::read(whole).unwrap(),
+            None,
         )
         .await
         .unwrap();
@@ -235,7 +336,7 @@ fn conflicting_source_rolls_back_the_entire_import() {
             .join(format!("{}.pdf", identity(&pdf())));
         fs::write(&target, b"unexpected data").unwrap();
         assert!(
-            import(temp.path().into(), "book.pdf".into(), pdf())
+            import(temp.path().into(), "book.pdf".into(), pdf(), None)
                 .await
                 .is_err()
         );
@@ -243,7 +344,7 @@ fn conflicting_source_rolls_back_the_entire_import() {
         assert!(db.list().unwrap().is_empty());
         // Simulate a process that published the original bytes but did not commit.
         fs::write(&target, pdf()).unwrap();
-        import(temp.path().into(), "book.pdf".into(), pdf())
+        import(temp.path().into(), "book.pdf".into(), pdf(), None)
             .await
             .unwrap();
         assert_eq!(db.list().unwrap().len(), 1);

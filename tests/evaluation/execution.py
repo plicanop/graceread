@@ -13,6 +13,13 @@ from corpus import BASE
 ROOT = BASE.parents[1]
 LOCAL = "library::tests::evaluation::local"
 LIVE = "sarvam::evaluation::synthetic_evidence"
+# The import filename carries the format for detection (Markdown needs .md).
+INPUT_NAME = {"epub": "input.epub", "markdown": "input.md",
+              "html": "input.html", "web": "input.html"}
+
+
+def input_name(kind):
+    return INPUT_NAME.get(kind, "input.pdf")
 
 
 def build():
@@ -68,7 +75,7 @@ def local(executable, item, data):
     with tempfile.TemporaryDirectory(prefix="graceread-local-") as tmp:
         job = Path(tmp)
         (job / "job.json").write_text(json.dumps(item))
-        (job / "input.pdf").write_bytes(data)
+        (job / input_name(item["kind"])).write_bytes(data)
         log = job / "trace"
         env = dict(PATH=os.defpath, HOME=tmp, TMPDIR=tmp, LANG="C.UTF-8",
                    XDG_CACHE_HOME=tmp, XDG_DATA_HOME=tmp, XDG_CONFIG_HOME=tmp,

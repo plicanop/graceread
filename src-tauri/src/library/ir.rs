@@ -10,6 +10,7 @@ pub struct Document {
     pub page_count: u32,
     pub page: u32,
     pub offset: f64,
+    pub format: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

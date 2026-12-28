@@ -18,12 +18,18 @@ import execution
 
 REPORTS = corpus.BASE / "reports"
 PENDING = {
-    "additional_adapters": "T04", "blueprint": "T07", "edition": "T08",
+    "blueprint": "T07", "edition": "T08",
     "narration": "T09", "sketch_critique": "T10", "overlay": "T11", "keep": "T12",
 }
 PROBE_ERRORS = (OSError, subprocess.SubprocessError, ValueError, RuntimeError)
 PDF_CHECKS = ("ingestion", "ir_coverage", "reading_order", "scan_detection",
               "render", "anchor_roundtrip", "zero_network")
+# Text-format adapters have no page renderer; layout boxes and scan detection
+# are PDF-only contracts. Everything else (import, index, anchors, notes,
+# position, zero network) is checked identically.
+TEXT_CHECKS = ("ingestion", "ir_coverage", "reading_order", "anchor_roundtrip",
+               "zero_network")
+TEXT_KINDS = ("epub", "markdown", "html", "web")
 
 
 def metadata():
@@ -52,29 +58,38 @@ def new_row(item):
             "status": "blocked", "checks": {}, "metrics": {}}
 
 
+def blocked_checks(item):
+    """Every check this fixture owns, pre-marked blocked until the probe runs."""
+    if item["kind"] == "damaged":
+        required = ("damage_safety", "zero_network")
+    elif item["kind"] in TEXT_KINDS:
+        required = TEXT_CHECKS
+    else:
+        required = PDF_CHECKS
+    return {name: "blocked" for name in required
+            if name != "reading_order" or item["kind"] != "scan"}
+
+
 def evaluate(item, executable, blocker):
     row = new_row(item)
     data, error = corpus.source(item)
     row["checks"]["digest"] = "pass" if not error else (
         "blocked" if error == "source_missing" else "fail")
     if item["kind"] == "html":
-        row["checks"]["html_adapter"] = "blocked"
-        row["checks"]["overlay"] = "blocked"
-        row["reason"] = error or "awaiting_T04_and_T11"
+        # The browser-capture half of the Olah contract is T11's overlay work.
+        # It is recorded, not hidden, and never masks an adapter failure.
+        row["overlay"] = "blocked · browser capture and overlay await T11"
+    if error or blocker:
+        row["checks"].update(blocked_checks(item))
+        row["reason"] = error or blocker
     else:
-        required = ("damage_safety", "zero_network") if item["kind"] == "damaged" else PDF_CHECKS
-        for name in required:
-            if name != "reading_order" or item["kind"] != "scan":
-                row["checks"][name] = "blocked"
-        if error or blocker:
-            row["reason"] = error or blocker
-        else:
-            outcome = execution.local(executable, item, data)
-            row["checks"].update(outcome["checks"])
-            row["metrics"] = outcome["metrics"]
-            if outcome.get("error"):
-                row["reason"] = outcome["error"]
-                row["status"] = "fail"
+        row["checks"].update(blocked_checks(item))
+        outcome = execution.local(executable, item, data)
+        row["checks"].update(outcome["checks"])
+        row["metrics"] = outcome["metrics"]
+        if outcome.get("error"):
+            row["reason"] = outcome["error"]
+            row["status"] = "fail"
     statuses = set(row["checks"].values())
     if "fail" in statuses:
         row["status"] = "fail"
@@ -171,6 +186,8 @@ def summary(report):
         if m.get("replacement_chars") or m.get("unlocated_words"):
             lines.append(f"  Replacement characters {m['replacement_chars']} · "
                          f"Words without usable boxes {m['unlocated_words']}")
+        if row.get("overlay"):
+            lines.append(f"  {row['overlay']}")
         if row.get("reason"):
             failed = [k for k, v in row.get("checks", {}).items() if v == "fail"]
             lines.append("  " + " · ".join([row["reason"], *failed]))
@@ -184,9 +201,9 @@ def summary(report):
 def exit_code(report):
     if report["totals"]["fail"]:
         return 1
-    # Future work is visible but does not mask missing inputs or break the T01 gate.
-    if not report["totals"]["pass"] or any(row["status"] == "blocked" and
-            row.get("reason") != "awaiting_T04_and_T11" for row in report["results"]):
+    # Missing inputs or unavailable prerequisites fail loudly; every fixture
+    # that exists must be fully checked, including the HTML adapter.
+    if not report["totals"]["pass"] or report["totals"]["blocked"]:
         return 2
     return 0
 

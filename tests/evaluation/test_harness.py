@@ -17,11 +17,17 @@ class Contract(unittest.TestCase):
 
     def test_corpus_and_generated_digests(self):
         self.assertEqual(set(self.items), {"bitcoin", "locateanything", "ligo", "circadian",
-                                           "navier-stokes", "olah", "control", "damaged", "scan"})
+                                           "navier-stokes", "olah", "epub", "markdown", "web",
+                                           "control", "damaged", "scan"})
         for name in ("control", "scan", "damaged"):
             data, reason = corpus.source(self.items[name])
             self.assertIsNone(reason)
             self.assertTrue(data.startswith(b"%PDF-"))
+        # The committed T04 adapter fixtures are real pinned bytes in-repo.
+        for name in ("epub", "markdown", "web"):
+            data, reason = corpus.source(self.items[name])
+            self.assertIsNone(reason)
+            self.assertGreater(len(data), 100)
 
     def test_rejects_malformed_manifest(self):
         for change in ({"id": "../escape"}, {"id": "ligo"}, {"sha256": "invalid"},
@@ -82,10 +88,25 @@ class Contract(unittest.TestCase):
             fetch.assert_not_called()
 
     def test_digest_is_not_an_adapter_pass(self):
-        with patch.object(corpus, "source", return_value=(b"", None)):
-            row = run.evaluate(self.items["olah"], None, None)
-            self.assertEqual(row["status"], "blocked")
+        with patch.object(corpus, "source", return_value=(b"", None)), \
+             patch.object(execution, "verify_guard", return_value=None), \
+             patch.object(execution, "build", return_value="dummy"), \
+             patch.object(execution, "local", return_value={
+                 "checks": {"ingestion": "fail"}, "metrics": {}}):
+            row = run.evaluate(self.items["olah"], "dummy", None)
+            self.assertEqual(row["status"], "fail")
             self.assertEqual(row["checks"]["digest"], "pass")
+            self.assertIn("T11", row["overlay"])
+
+    def test_a_passing_olah_row_reports_the_t11_overlay_as_pending(self):
+        passing = {"checks": {name: "pass" for name in run.TEXT_CHECKS}, "metrics": {}}
+        with patch.object(corpus, "source", return_value=(b"", None)), \
+             patch.object(execution, "verify_guard", return_value=None), \
+             patch.object(execution, "build", return_value="dummy"), \
+             patch.object(execution, "local", return_value=passing):
+            row = run.evaluate(self.items["olah"], "dummy", None)
+            self.assertEqual(row["status"], "pass")
+            self.assertIn("T11", row["overlay"])
 
     def test_text_report_surfaces_fidelity_limits_on_a_pass(self):
         report = {

@@ -1,4 +1,8 @@
-use super::{Error, Result, ir::*, pdf::Import};
+use super::{
+    Error, Result,
+    adapters::{Format, Parsed},
+    ir::*,
+};
 use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params};
 use std::{
     fs,
@@ -23,6 +27,7 @@ fn document(row: &Row<'_>) -> rusqlite::Result<Document> {
         page_count: row.get(2)?,
         page: row.get(3)?,
         offset: row.get(4)?,
+        format: row.get(5)?,
     })
 }
 
@@ -47,7 +52,22 @@ impl Store {
             }
             tx.commit()?;
         }
-        if version(&db)? != 1 {
+        // Forward migration 1→2 adds the per-format source columns. The
+        // stored PDFs and every anchor stay byte-identical.
+        if version(&db)? == 1 {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            if version(&tx)? == 1 {
+                tx.execute_batch(
+                    "ALTER TABLE documents ADD COLUMN format TEXT NOT NULL DEFAULT 'pdf';
+                     ALTER TABLE documents ADD COLUMN origin TEXT;
+                     ALTER TABLE documents ADD COLUMN revision TEXT;
+                     ALTER TABLE documents ADD COLUMN eligibility TEXT;
+                     PRAGMA user_version = 2;",
+                )?;
+            }
+            tx.commit()?;
+        }
+        if version(&db)? != 2 {
             return Err(Error(
                 "This library needs a newer GraceRead. Update the app to open it.",
             ));
@@ -55,11 +75,27 @@ impl Store {
         Ok(Self { db, sources })
     }
 
-    fn path(&self, id: &str) -> Result<PathBuf> {
+    fn path(&self, id: &str, format: Format) -> Result<PathBuf> {
         if id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(MISSING);
         }
-        Ok(self.sources.join(format!("{id}.pdf")))
+        Ok(self.sources.join(format!("{id}.{}", format.extension())))
+    }
+
+    fn format(&self, id: &str) -> Result<Format> {
+        let name: Option<String> = self
+            .db
+            .query_row("SELECT format FROM documents WHERE id=?", [id], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        match name.as_deref() {
+            Some("epub") => Ok(Format::Epub),
+            Some("markdown") => Ok(Format::Markdown),
+            Some("html") => Ok(Format::Html),
+            Some("pdf") => Ok(Format::Pdf),
+            _ => Err(MISSING),
+        }
     }
 
     pub fn source(&self, id: &str, page: u32) -> Result<PathBuf> {
@@ -71,12 +107,12 @@ impl Store {
         if !available {
             return Err(MISSING);
         }
-        self.path(id)
+        self.path(id, self.format(id)?)
     }
 
     pub fn list(&self) -> Result<Vec<Document>> {
         let mut stmt = self.db.prepare(
-            "SELECT id,title,page_count,page,offset FROM documents ORDER BY opened DESC",
+            "SELECT id,title,page_count,page,offset,format FROM documents ORDER BY opened DESC",
         )?;
         Ok(stmt
             .query_map([], document)?
@@ -87,7 +123,7 @@ impl Store {
         Ok(self
             .db
             .query_row(
-                "SELECT id,title,page_count,page,offset FROM documents WHERE id=?",
+                "SELECT id,title,page_count,page,offset,format FROM documents WHERE id=?",
                 [id],
                 document,
             )
@@ -107,27 +143,33 @@ impl Store {
         id: &str,
         fallback: &str,
         temp: NamedTempFile,
-        import: Import,
+        format: Format,
+        parsed: Parsed,
     ) -> Result<Document> {
-        let target = self.path(id)?;
+        let target = self.path(id, format)?;
+        let eligibility = serde_json::to_string(&parsed.eligibility).map_err(|_| BAD_INDEX)?;
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let added = tx.execute(
-            "INSERT INTO documents(id,title,ir_version,page_count,opened)
-             VALUES(?,?,?,?,(SELECT coalesce(max(opened),0)+1 FROM documents))
+            "INSERT INTO documents(id,title,ir_version,page_count,opened,format,origin,revision,eligibility)
+             VALUES(?,?,?,?,(SELECT coalesce(max(opened),0)+1 FROM documents),?,?,?,?)
              ON CONFLICT(id) DO NOTHING",
             params![
                 id,
-                import.title.as_deref().unwrap_or(fallback),
+                parsed.title.as_deref().unwrap_or(fallback),
                 IR_VERSION,
-                import.pages.len() as u32
+                parsed.pages.len() as u32,
+                format.as_str(),
+                parsed.provenance.origin,
+                parsed.provenance.revision,
+                eligibility
             ],
         )?;
         if added == 1 {
             let mut insert =
                 tx.prepare("INSERT INTO pages(document,page,baseline,text) VALUES(?,?,?,?)")?;
-            for (i, page) in import.pages.iter().enumerate() {
+            for (i, page) in parsed.pages.iter().enumerate() {
                 let json = serde_json::to_string(page).map_err(|_| BAD_INDEX)?;
                 insert.execute(params![id, (i + 1) as u32, json, page.text()])?;
             }

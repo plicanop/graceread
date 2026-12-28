@@ -1,10 +1,10 @@
 // Compiled only into the Rust test executable. Each process owns one disposable library.
 use crate::library::{
-    Error, Result, identity, import,
+    Error, Result, adapters, identity, import,
     ir::{Anchor, IR_VERSION},
-    pdf,
     store::Store,
 };
+use rusqlite::Connection;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{fs, path::Path, time::Instant};
@@ -13,8 +13,25 @@ use std::{fs, path::Path, time::Instant};
 struct Fixture {
     kind: String,
     sha256: String,
+    url: Option<String>,
+    version: Option<String>,
     anchors: Vec<(u32, String)>,
     words_per_page: Vec<usize>,
+}
+
+/// Text-format imports are not PDFs: no page renderer and no layout boxes.
+/// Both are honest limits recorded by the adapters, not probe failures.
+fn is_pdf(kind: &str) -> bool {
+    matches!(kind, "paper" | "control" | "scan" | "damaged")
+}
+
+fn input_name(kind: &str) -> &'static str {
+    match kind {
+        "epub" => "input.epub",
+        "markdown" => "input.md",
+        "html" | "web" => "input.html",
+        _ => "input.pdf",
+    }
 }
 
 fn check(out: &mut Value, stage: &str, ok: bool) {
@@ -35,6 +52,7 @@ fn resolve(db: &Store, id: &str, page: u32, phrase: &str) -> Result<Option<Ancho
 }
 
 fn coverage(db: &Store, spec: &Fixture, out: &mut Value) -> Result<()> {
+    let pdf = is_pdf(&spec.kind);
     let mut counts = Vec::new();
     let mut sparse = Vec::new();
     let mut unlocated = 0;
@@ -48,16 +66,20 @@ fn coverage(db: &Store, spec: &Fixture, out: &mut Value) -> Result<()> {
         }
         transcribed |= page.transcription.is_some();
         for word in &page.words {
-            let [x, y, w, h] = word.rect;
-            if !word.rect.iter().all(|v| v.is_finite())
-                || w <= 0.
-                || h <= 0.
-                || x + w <= 0.
-                || y + h <= 0.
-                || x >= 1.
-                || y >= 1.
-            {
-                unlocated += 1;
+            // Rectangles are meaningful only for the PDF adapter. Text
+            // formats carry the seam's explicit position-unknown rectangle.
+            if pdf {
+                let [x, y, w, h] = word.rect;
+                if !word.rect.iter().all(|v| v.is_finite())
+                    || w <= 0.
+                    || h <= 0.
+                    || x + w <= 0.
+                    || y + h <= 0.
+                    || x >= 1.
+                    || y >= 1.
+                {
+                    unlocated += 1;
+                }
             }
             replacements += word.text.matches('\u{fffd}').count();
         }
@@ -70,6 +92,7 @@ fn coverage(db: &Store, spec: &Fixture, out: &mut Value) -> Result<()> {
         .count();
     out["metrics"] = json!({
         "ir_version":IR_VERSION, "pages":counts.len(), "words":counts.iter().sum::<usize>(),
+        "words_per_page":counts,
         "pages_matching_reference":matched,"text_pages":counts.iter().filter(|&&n|n>0).count(),
         "sparse_pages":sparse, "unlocated_words":unlocated, "replacement_chars":replacements
     });
@@ -89,10 +112,45 @@ fn coverage(db: &Store, spec: &Fixture, out: &mut Value) -> Result<()> {
     Ok(())
 }
 
+/// Verify the recorded arXiv provenance of an imported paper: the declared
+/// URL must parse, the stored origin and revision must match the canonical
+/// identity, and both must agree with the pinned manifest version.
+fn arxiv_provenance(root: &Path, spec: &Fixture, out: &mut Value) {
+    let expected = spec
+        .url
+        .as_deref()
+        .and_then(adapters::arxiv::parse_id)
+        .filter(|_| is_pdf(&spec.kind));
+    let Some(identity) = expected else {
+        return;
+    };
+    let stored: Result<(Option<String>, Option<String>)> = (|| {
+        let db = Connection::open(root.join("library.sqlite3"))?;
+        db.query_row(
+            "SELECT origin,revision FROM documents WHERE id=?",
+            [&spec.sha256],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(|_| Error("This document or page is unavailable. Reopen it from the desk."))
+    })();
+    let ok = matches!(&stored, Ok((origin, revision))
+        if origin.as_deref() == Some(identity.canonical.as_str())
+            && revision.as_deref() == identity.version.as_deref()
+            && spec.version.as_deref()
+                == Some(format!("{}{}", identity.id, identity.version.as_deref().unwrap_or(""))
+                    .as_str()));
+    check(out, "arxiv_provenance", ok);
+}
+
 async fn valid(root: &Path, spec: &Fixture, bytes: Vec<u8>, out: &mut Value) -> Result<()> {
     let started = Instant::now();
     check(out, "ingestion", false);
-    let result = import(root.to_owned(), "fixture.pdf".into(), bytes.clone()).await;
+    let name = input_name(&spec.kind).to_string();
+    let origin = spec
+        .url
+        .clone()
+        .filter(|url| url.starts_with("https://arxiv.org/"));
+    let result = import(root.to_owned(), name, bytes.clone(), origin).await;
     let ingest_ms = started.elapsed().as_millis();
     out["metrics"]["ingest_ms"] = json!(ingest_ms);
     let doc = result?;
@@ -106,6 +164,7 @@ async fn valid(root: &Path, spec: &Fixture, bytes: Vec<u8>, out: &mut Value) -> 
     if !ok {
         return Ok(());
     }
+    arxiv_provenance(root, spec, out);
     check(out, "ir_coverage", false);
     coverage(&db, spec, out)?;
     out["metrics"]["ingest_ms"] = json!(ingest_ms);
@@ -120,7 +179,7 @@ async fn valid(root: &Path, spec: &Fixture, bytes: Vec<u8>, out: &mut Value) -> 
             let [a, b] = anchor.range.ok_or(Error("Missing range"))?;
             let page = db.page(id, *number)?;
             let words = &page.words[a as usize..b as usize];
-            if words.iter().any(|w| w.rect[2] <= 0. || w.rect[3] <= 0.) {
+            if is_pdf(&spec.kind) && words.iter().any(|w| w.rect[2] <= 0. || w.rect[3] <= 0.) {
                 continue;
             }
             in_order &= previous.is_none_or(|end| end <= (*number, a));
@@ -145,24 +204,39 @@ async fn valid(root: &Path, spec: &Fixture, bytes: Vec<u8>, out: &mut Value) -> 
     out["metrics"]["resolved_anchors"] = json!(anchors.len());
     let mut last = 0;
     let mut rendered = true;
-    check(out, "render", false);
+    if is_pdf(&spec.kind) {
+        check(out, "render", false);
+    }
     for anchor in &anchors {
-        if last != anchor.page {
-            let image = pdf::render(&path, anchor.page).await?;
+        if is_pdf(&spec.kind) && last != anchor.page {
+            let image = crate::library::pdf::render(&path, anchor.page).await?;
             rendered &= image.starts_with(b"\x89PNG\r\n\x1a\n");
             last = anchor.page;
         }
         db.save_note(id, None, *anchor, "marker")?;
     }
-    check(out, "render", last != 0 && rendered);
+    if is_pdf(&spec.kind) {
+        check(out, "render", last != 0 && rendered);
+    }
     check(out, "anchor_roundtrip", false);
     if anchors.len() != expected {
         return Ok(());
     }
-    db.position(id, last, 0.375)?;
+    if is_pdf(&spec.kind) {
+        db.position(id, last, 0.375)?;
+    } else {
+        db.position(id, spec.anchors.first().map_or(1, |a| a.0), 0.375)?;
+        last = spec.anchors.first().map_or(1, |a| a.0);
+    }
     drop(db);
 
-    let copy = import(root.to_owned(), "renamed.pdf".into(), bytes).await?;
+    let copy = import(
+        root.to_owned(),
+        input_name(&spec.kind).to_string(),
+        bytes,
+        None,
+    )
+    .await?;
     let reopened = Store::open(root)?;
     let notes = reopened.notes(id)?;
     let mut restored = 0;
@@ -197,9 +271,14 @@ async fn damaged(root: &Path, bytes: Vec<u8>, out: &mut Value) -> Result<()> {
     check(out, "damage_safety", false);
     // A rejection is meaningful only when a working library existed beforehand.
     let original = super::pdf();
-    let id = import(root.to_owned(), "control.pdf".into(), original.clone())
-        .await?
-        .id;
+    let id = import(
+        root.to_owned(),
+        "control.pdf".into(),
+        original.clone(),
+        None,
+    )
+    .await?
+    .id;
     let db = Store::open(root)?;
     let anchor = Anchor {
         page: 1,
@@ -208,7 +287,7 @@ async fn damaged(root: &Path, bytes: Vec<u8>, out: &mut Value) -> Result<()> {
     db.save_note(&id, None, anchor, "marker")?;
     db.position(&id, 2, 0.5)?;
     drop(db);
-    let rejected = import(root.to_owned(), "broken.pdf".into(), bytes)
+    let rejected = import(root.to_owned(), "broken.pdf".into(), bytes, None)
         .await
         .is_err();
     let db = Store::open(root)?;
@@ -229,12 +308,12 @@ async fn damaged(root: &Path, bytes: Vec<u8>, out: &mut Value) -> Result<()> {
 }
 
 #[test]
-#[ignore = "isolated PDF evaluation via tests/evaluation/run.py"]
+#[ignore = "isolated local evaluation via tests/evaluation/run.py"]
 fn local() {
     let job = std::env::var_os("GRACEREAD_LOCAL_JOB").expect("missing local evaluation job");
     let job = Path::new(&job);
     let spec: Fixture = serde_json::from_slice(&fs::read(job.join("job.json")).unwrap()).unwrap();
-    let bytes = fs::read(job.join("input.pdf")).unwrap();
+    let bytes = fs::read(job.join(input_name(&spec.kind))).unwrap();
     assert_eq!(identity(&bytes), spec.sha256);
     let profile = tempfile::tempdir_in(job).unwrap();
     let mut out = json!({"checks":{},"metrics":{}});

@@ -5,18 +5,13 @@
 //! and composition happen later, only under an explicit authorisation (F02).
 //! The contract lives in [docs/t04-adapters.md](../../../docs/t04-adapters.md).
 
-// TEMPORARY during the parallel T04 adapter builds: individual adapters are
-// not referenced by import dispatch until the integration wiring lands.
-// Remove this attribute in the integration commit.
-#![allow(dead_code)]
-
 pub mod arxiv;
 pub mod epub;
 pub mod markdown;
 pub mod web;
 
 use super::{
-    Error, Result,
+    Result,
     ir::{Page, Word},
 };
 use serde::Serialize;
@@ -42,6 +37,16 @@ impl Format {
             Format::Pdf => "pdf",
             Format::Epub => "epub",
             Format::Markdown => "md",
+            Format::Html => "html",
+        }
+    }
+
+    /// The stored source-format name, distinct from the file extension.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Format::Pdf => "pdf",
+            Format::Epub => "epub",
+            Format::Markdown => "markdown",
             Format::Html => "html",
         }
     }
@@ -145,7 +150,11 @@ pub fn detect(name: &str, bytes: &[u8]) -> Option<Format> {
     if let Ok(prefix) = std::str::from_utf8(head) {
         let trimmed = prefix.trim_start();
         let lower = trimmed.to_ascii_lowercase();
-        if lower.starts_with("<!doctype html") || lower.starts_with("<html") {
+        // XHTML snapshots may open with an XML declaration.
+        if lower.starts_with("<!doctype html")
+            || lower.starts_with("<html")
+            || lower.starts_with("<?xml")
+        {
             return Some(Format::Html);
         }
     }
@@ -214,10 +223,6 @@ pub fn triage(mut chapters: Vec<Chapter>, pages: &[Page]) -> Eligibility {
     }
 }
 
-pub fn unsupported(reason: &'static str) -> Error {
-    Error(reason)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -233,6 +238,10 @@ mod tests {
         assert_eq!(detect("book.epub", &epub), Some(Format::Epub));
         assert_eq!(
             detect("page.html", b"  <!DOCTYPE html><html>"),
+            Some(Format::Html)
+        );
+        assert_eq!(
+            detect("essay.html", b"<?xml version=\"1.0\"?>\n<!DOCTYPE html>"),
             Some(Format::Html)
         );
         assert_eq!(detect("notes.MD", b"# Title"), Some(Format::Markdown));

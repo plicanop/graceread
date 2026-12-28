@@ -6,6 +6,7 @@ mod store;
 #[cfg(test)]
 mod tests;
 
+use adapters::Format;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ir::{Anchor, Document, Matches, Note, Page};
 use serde::Serialize;
@@ -55,25 +56,54 @@ fn identity(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-async fn import(path: PathBuf, name: String, bytes: Vec<u8>) -> Result<Document> {
-    if bytes.len() > pdf::MAX_BYTES || !bytes.starts_with(b"%PDF-") {
-        return Err(Error("Choose a valid, unlocked PDF up to 128 MB."));
+/// Import one supported source format. Detection is local; every adapter
+/// parses with zero network access and zero AI involvement (D-005).
+/// `origin` is a declared import origin (an arXiv URL or id). A recognised
+/// arXiv origin records provenance; anything else imports without it.
+async fn import(
+    path: PathBuf,
+    name: String,
+    bytes: Vec<u8>,
+    origin: Option<String>,
+) -> Result<Document> {
+    if bytes.len() > pdf::MAX_BYTES {
+        return Err(Error("Choose a document up to 128 MB."));
     }
+    let format = adapters::detect(&name, &bytes).ok_or(Error(
+        "Choose a supported document: PDF, EPUB, Markdown or a static HTML essay.",
+    ))?;
     let (id, temp) = local(path.clone(), move |db| {
         let id = identity(&bytes);
         let temp = db.stage(&bytes)?;
         Ok((id, temp))
     })
     .await?;
-    let parsed = pdf::parse(temp.path()).await?;
+    let arxiv = origin.as_deref().and_then(adapters::arxiv::parse_id);
+    let parsed = match format {
+        Format::Pdf if arxiv.is_some() => {
+            adapters::arxiv::parse(temp.path(), arxiv.as_ref().unwrap()).await?
+        }
+        Format::Pdf => {
+            let imported = pdf::parse(temp.path()).await?;
+            adapters::Parsed {
+                title: imported.title,
+                eligibility: adapters::triage(Vec::new(), &imported.pages),
+                provenance: adapters::Provenance::default(),
+                pages: imported.pages,
+            }
+        }
+        Format::Epub => adapters::epub::parse(temp.path()).await?,
+        Format::Markdown => adapters::markdown::parse(temp.path()).await?,
+        Format::Html => adapters::web::parse(temp.path()).await?,
+    };
     local(path, move |db| {
         let title = Path::new(&name)
             .file_stem()
             .and_then(|s| s.to_str())
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .unwrap_or("Untitled PDF");
-        db.insert(&id, title, temp, parsed)
+            .unwrap_or("Untitled document");
+        db.insert(&id, title, temp, format, parsed)
     })
     .await
 }
@@ -81,11 +111,8 @@ async fn import(path: PathBuf, name: String, bytes: Vec<u8>) -> Result<Document>
 #[tauri::command]
 pub async fn import_pdf(app: AppHandle, request: Request<'_>) -> Result<Document> {
     let InvokeBody::Raw(bytes) = request.body() else {
-        return Err(Error("Choose a PDF file."));
+        return Err(Error("Choose a document file."));
     };
-    if bytes.len() > pdf::MAX_BYTES {
-        return Err(Error("Choose a PDF up to 128 MB."));
-    }
     let name = request
         .headers()
         .get("x-source-name")
@@ -93,7 +120,7 @@ pub async fn import_pdf(app: AppHandle, request: Request<'_>) -> Result<Document
         .and_then(|v| STANDARD.decode(v.as_bytes()).ok())
         .and_then(|b| String::from_utf8(b).ok())
         .unwrap_or_default();
-    import(root(&app)?, name, bytes.to_vec()).await
+    import(root(&app)?, name, bytes.to_vec(), None).await
 }
 
 #[tauri::command]
