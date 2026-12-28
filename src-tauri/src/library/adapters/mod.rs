@@ -165,6 +165,55 @@ fn is_epub(bytes: &[u8]) -> bool {
         && &bytes[38..58] == b"application/epub+zip"
 }
 
+/// The V1 composition word budget for a full work (F03). A heuristic pending
+/// O-03 calibration; direct reading never depends on it.
+pub const COMPOSE_WORD_BUDGET: usize = 30_000;
+
+/// Deterministic eligibility triage (F03). Computed locally from the parsed
+/// IR alone. `chapters` are the adapter's cleanly separable candidates;
+/// an adapter must only offer chapters that have their own heading and
+/// carry text. Never call this with invented data or model output.
+pub fn triage(mut chapters: Vec<Chapter>, pages: &[Page]) -> Eligibility {
+    let total: usize = pages.iter().map(|p| p.words.len()).sum();
+    let text_pages = pages.iter().filter(|p| !p.sparse).count();
+    let half = pages.len().div_ceil(2);
+    let mut observations = Vec::new();
+    if total == 0 {
+        observations.push("No extractable text was found for composition.".into());
+        return Eligibility {
+            triage: Triage::Deferred,
+            chapters: Vec::new(),
+            observations,
+        };
+    }
+    let workable = total <= COMPOSE_WORD_BUDGET && text_pages >= half;
+    if !workable && total > COMPOSE_WORD_BUDGET {
+        observations.push(format!(
+            "The work has about {total} words, beyond the single-pass composition budget."
+        ));
+    }
+    if !workable && text_pages < half {
+        observations.push(
+            "Fewer than half the sections carry readable text; composition would work from fragments.".into(),
+        );
+    }
+    // A short independent work composes in full. A long work with cleanly
+    // separable chapters offers those chapters. Anything else defers.
+    chapters.retain(|c| c.page_count > 0 && c.first_page >= 1);
+    let (triage, offered) = if workable {
+        (Triage::Full, Vec::new())
+    } else if chapters.is_empty() {
+        (Triage::Deferred, Vec::new())
+    } else {
+        (Triage::Chapters, chapters)
+    };
+    Eligibility {
+        triage,
+        chapters: offered,
+        observations,
+    }
+}
+
 pub fn unsupported(reason: &'static str) -> Error {
     Error(reason)
 }
@@ -206,5 +255,54 @@ mod tests {
         assert_eq!(Format::Markdown.extension(), "md");
         assert_eq!(Format::Html.extension(), "html");
         assert_eq!(Format::Pdf.extension(), "pdf");
+    }
+
+    fn page(words: usize) -> Page {
+        let text = "word ".repeat(words);
+        Page {
+            words: linear_words(&text),
+            sparse: false,
+            transcription: None,
+        }
+    }
+
+    #[test]
+    fn triage_is_deterministic_and_never_defaults_to_composition() {
+        // A short, text-bearing work composes in full.
+        let short = triage(Vec::new(), &[page(400), page(400)]);
+        assert_eq!(short.triage, Triage::Full);
+        assert!(short.chapters.is_empty());
+        // A long work without separable chapters stays direct reading.
+        let long_pages: Vec<Page> = (0..40).map(|_| page(2_000)).collect();
+        let deferred = triage(Vec::new(), &long_pages);
+        assert_eq!(deferred.triage, Triage::Deferred);
+        assert!(deferred.observations.len() == 1);
+        // The same work with cleanly separable chapters offers them.
+        let chapters = vec![
+            Chapter {
+                title: "One".into(),
+                first_page: 1,
+                page_count: 20,
+            },
+            Chapter {
+                title: "Two".into(),
+                first_page: 21,
+                page_count: 20,
+            },
+        ];
+        let offered = triage(chapters, &long_pages);
+        assert_eq!(offered.triage, Triage::Chapters);
+        assert_eq!(offered.chapters.len(), 2);
+        // A textless input defers with the reason recorded.
+        let empty = triage(
+            Vec::new(),
+            &[Page {
+                words: Vec::new(),
+                sparse: true,
+                transcription: None,
+            }],
+        );
+        assert_eq!(empty.triage, Triage::Deferred);
+        assert_eq!(empty.observations.len(), 1);
     }
 }
