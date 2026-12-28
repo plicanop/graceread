@@ -14,6 +14,24 @@ const MISSING: Error = Error("This document or page is unavailable. Reopen it fr
 const BAD_INDEX: Error =
     Error("The saved document index could not be read. Your original PDF is unchanged.");
 const BAD_NOTE: Error = Error("Select a passage or enter a note of up to 8,000 characters.");
+const NEWER: Error = Error("This library needs a newer GraceRead. Update the app to open it.");
+
+const SCHEMA: &str = include_str!("schema.sql");
+const JOBS_BEGIN: &str = "-- BEGIN jobs schema";
+const JOBS_END: &str = "-- END jobs schema";
+
+/// The jobs DDL is shared verbatim between fresh schema-3 installs and the
+/// transactional 2→3 upgrade so the two paths can never drift.
+fn jobs_schema() -> &'static str {
+    let start = SCHEMA
+        .find(JOBS_BEGIN)
+        .expect("schema.sql must contain the jobs schema start marker")
+        + JOBS_BEGIN.len();
+    let end = SCHEMA
+        .find(JOBS_END)
+        .expect("schema.sql must contain the jobs schema end marker");
+    &SCHEMA[start..end]
+}
 
 pub struct Store {
     db: Connection,
@@ -54,34 +72,49 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0));
-        if version(&db)? == 0 {
+        if version(&db)? < 3 {
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            if version(&tx)? == 0 {
-                tx.execute_batch(include_str!("schema.sql"))?;
+            let mut current = version(&tx)?;
+            if current == 0 {
+                tx.execute_batch(SCHEMA)?;
+                current = 3;
+            } else {
+                // Forward migration 1→2 adds the per-format source columns.
+                // The stored PDFs and every anchor stay byte-identical.
+                if current == 1 {
+                    tx.execute_batch(
+                        "ALTER TABLE documents ADD COLUMN format TEXT NOT NULL DEFAULT 'pdf';
+                         ALTER TABLE documents ADD COLUMN origin TEXT;
+                         ALTER TABLE documents ADD COLUMN revision TEXT;
+                         ALTER TABLE documents ADD COLUMN eligibility TEXT;
+                         PRAGMA user_version = 2;",
+                    )?;
+                    current = 2;
+                }
+                // Forward migration 2→3 adds the durable job journal.
+                if current == 2 {
+                    tx.execute_batch(jobs_schema())?;
+                    tx.pragma_update(None, "user_version", 3)?;
+                    current = 3;
+                }
+            }
+            if current != 3 {
+                return Err(NEWER);
             }
             tx.commit()?;
         }
-        // Forward migration 1→2 adds the per-format source columns. The
-        // stored PDFs and every anchor stay byte-identical.
-        if version(&db)? == 1 {
-            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            if version(&tx)? == 1 {
-                tx.execute_batch(
-                    "ALTER TABLE documents ADD COLUMN format TEXT NOT NULL DEFAULT 'pdf';
-                     ALTER TABLE documents ADD COLUMN origin TEXT;
-                     ALTER TABLE documents ADD COLUMN revision TEXT;
-                     ALTER TABLE documents ADD COLUMN eligibility TEXT;
-                     PRAGMA user_version = 2;",
-                )?;
-            }
-            tx.commit()?;
-        }
-        if version(&db)? != 2 {
-            return Err(Error(
-                "This library needs a newer GraceRead. Update the app to open it.",
-            ));
+        if version(&db)? != 3 {
+            return Err(NEWER);
         }
         Ok(Self { db, sources })
+    }
+
+    pub(crate) fn connection(&self) -> &Connection {
+        &self.db
+    }
+
+    pub(crate) fn connection_mut(&mut self) -> &mut Connection {
+        &mut self.db
     }
 
     fn path(&self, id: &str, format: Format) -> Result<PathBuf> {
