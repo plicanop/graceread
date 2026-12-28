@@ -1,5 +1,6 @@
 mod ambient;
 mod annotations;
+mod jobs;
 mod library;
 mod sarvam;
 
@@ -10,6 +11,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(ambient::Ambient::default())
         .manage(voice::Session::default())
+        .manage(jobs::commands::Runtime::default())
         .on_page_load(|window, _| {
             use tauri::Manager;
             window.state::<ambient::Ambient>().stop();
@@ -38,6 +40,11 @@ pub fn run() {
             sarvam::translation::translate,
             voice::start_voice,
             voice::control_voice,
+            jobs::commands::preview_action,
+            jobs::commands::start_job,
+            jobs::commands::list_jobs,
+            jobs::commands::cancel_job,
+            jobs::commands::resume_job,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -1,4 +1,5 @@
 use super::{client, saved_key};
+use crate::jobs::{BoxFuture, JobError, JobErrorCode, ProviderStatus, ProviderTransport};
 use reqwest::{
     Method,
     multipart::{Form, Part},
@@ -7,6 +8,64 @@ use serde_json::Value;
 use std::io::Read;
 use tauri::AppHandle;
 use tokio::time::{Duration, sleep};
+
+pub struct SarvamTransport;
+
+impl SarvamTransport {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl ProviderTransport for SarvamTransport {
+    fn submit_ocr<'a>(
+        &'a self,
+        _key: &'a str,
+        _image: Vec<u8>,
+    ) -> BoxFuture<'a, Result<String, JobError>> {
+        Box::pin(async {
+            Err(JobError::new(
+                JobErrorCode::Busy,
+                "OCR transport is not implemented.",
+            ))
+        })
+    }
+
+    fn fetch_status<'a>(
+        &'a self,
+        _key: &'a str,
+        _provider_job_id: &'a str,
+    ) -> BoxFuture<'a, Result<ProviderStatus, JobError>> {
+        Box::pin(async {
+            Err(JobError::new(
+                JobErrorCode::Busy,
+                "OCR transport is not implemented.",
+            ))
+        })
+    }
+
+    fn fetch_results<'a>(
+        &'a self,
+        _key: &'a str,
+        _provider_job_id: &'a str,
+    ) -> BoxFuture<'a, Result<String, JobError>> {
+        Box::pin(async {
+            Err(JobError::new(
+                JobErrorCode::Busy,
+                "OCR transport is not implemented.",
+            ))
+        })
+    }
+
+    fn test_connection<'a>(&'a self, _key: &'a str) -> BoxFuture<'a, Result<(), JobError>> {
+        Box::pin(async {
+            Err(JobError::new(
+                JobErrorCode::Busy,
+                "Connection test is not implemented.",
+            ))
+        })
+    }
+}
 
 const INVALID: &str = "Use a JPEG or PNG page photo up to 6 MB.";
 const FAILED: &str = "Sarvam could not read the page. Try a clearer photo.";

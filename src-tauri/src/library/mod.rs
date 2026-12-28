@@ -1,5 +1,6 @@
 mod adapters;
 mod ir;
+pub(crate) mod job_store;
 mod pdf;
 mod store;
 

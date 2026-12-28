@@ -10,12 +10,52 @@ pub mod scan;
 pub mod translation;
 pub mod voice;
 
+use crate::jobs::{BoxFuture, CredentialStore, JobError, JobErrorCode, Secret};
 use tauri::{AppHandle, WebviewWindow};
 use tokio::sync::Mutex;
 use zeroize::Zeroizing;
 
 static SETTINGS: Mutex<()> = Mutex::const_new(());
 const BUSY: &str = "A connection change is in progress. Try again shortly.";
+
+pub struct KeyringCredentialStore {
+    service: String,
+}
+
+impl KeyringCredentialStore {
+    pub fn new(service: String) -> Self {
+        Self { service }
+    }
+}
+
+impl CredentialStore for KeyringCredentialStore {
+    fn load<'a>(&'a self) -> BoxFuture<'a, Result<Option<Secret>, JobError>> {
+        let service = self.service.clone();
+        Box::pin(async move {
+            credentials::load(service)
+                .await
+                .map_err(|message| JobError::new(JobErrorCode::Keyring, message))
+        })
+    }
+
+    fn save<'a>(&'a self, key: Secret) -> BoxFuture<'a, Result<(), JobError>> {
+        let service = self.service.clone();
+        Box::pin(async move {
+            credentials::save(service, key)
+                .await
+                .map_err(|message| JobError::new(JobErrorCode::Keyring, message))
+        })
+    }
+
+    fn delete<'a>(&'a self) -> BoxFuture<'a, Result<(), JobError>> {
+        let service = self.service.clone();
+        Box::pin(async move {
+            credentials::delete(service)
+                .await
+                .map_err(|message| JobError::new(JobErrorCode::Keyring, message))
+        })
+    }
+}
 
 async fn saved_key(app: &AppHandle) -> Result<credentials::Secret, &'static str> {
     credentials::load(app.config().identifier.clone())

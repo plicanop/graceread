@@ -213,10 +213,10 @@ fn versioned_store_refuses_downgrade() {
         db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .unwrap()
     };
-    assert_eq!(version(), 2);
-    db.pragma_update(None, "user_version", 3).unwrap();
-    assert!(Store::open(temp.path()).is_err());
     assert_eq!(version(), 3);
+    db.pragma_update(None, "user_version", 4).unwrap();
+    assert!(Store::open(temp.path()).is_err());
+    assert_eq!(version(), 4);
 }
 
 #[test]
@@ -288,15 +288,23 @@ fn schema_1_library_migrates_forward_without_losing_sources_or_anchors() {
         )
         .unwrap();
     }
-    // Opening the v1 library migrates it in place to schema 2.
+    // Opening the v1 library migrates it in place through schema 2 to schema 3.
     let db = Store::open(temp.path()).unwrap();
     drop(db);
     let raw = Connection::open(temp.path().join("library.sqlite3")).unwrap();
     assert_eq!(
         raw.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .unwrap(),
-        2
+        3
     );
+    let jobs_table: String = raw
+        .query_row(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='jobs'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(jobs_table, "jobs");
     let db = Store::open(temp.path()).unwrap();
     let doc = db.list().unwrap().remove(0);
     assert_eq!(
@@ -307,6 +315,110 @@ fn schema_1_library_migrates_forward_without_losing_sources_or_anchors() {
             doc.format.as_str()
         ),
         ("Old library", 2, 0.5, "pdf")
+    );
+    assert_eq!(fs::read(db.source(&id, 1).unwrap()).unwrap(), bytes);
+    let note = db.notes(&id).unwrap().remove(0);
+    assert_eq!(
+        (note.quote.as_str(), note.body.as_str()),
+        ("signal", "kept")
+    );
+    assert_eq!(db.search(&id, "signal").unwrap().hits.len(), 1);
+}
+
+#[test]
+fn schema_2_library_migrates_to_3_with_strict_jobs_table() {
+    let schema_2 = "CREATE TABLE documents (
+            id TEXT PRIMARY KEY CHECK(length(id) = 64),
+            title TEXT NOT NULL,
+            ir_version INTEGER NOT NULL,
+            page_count INTEGER NOT NULL CHECK(page_count > 0),
+            page INTEGER NOT NULL DEFAULT 1 CHECK(page BETWEEN 1 AND page_count),
+            offset REAL NOT NULL DEFAULT 0 CHECK(offset BETWEEN 0 AND 1),
+            opened INTEGER NOT NULL,
+            format TEXT NOT NULL DEFAULT 'pdf' CHECK(format IN ('pdf','epub','markdown','html')),
+            origin TEXT,
+            revision TEXT,
+            eligibility TEXT
+        ) STRICT;
+        CREATE TABLE pages (
+            document TEXT NOT NULL REFERENCES documents(id),
+            page INTEGER NOT NULL CHECK(page > 0),
+            baseline TEXT NOT NULL,
+            text TEXT NOT NULL,
+            transcription TEXT,
+            PRIMARY KEY (document, page)
+        ) STRICT;
+        CREATE TABLE notes (
+            id INTEGER PRIMARY KEY,
+            document TEXT NOT NULL,
+            page INTEGER NOT NULL,
+            start INTEGER,
+            end INTEGER,
+            quote TEXT NOT NULL,
+            body TEXT NOT NULL,
+            FOREIGN KEY (document, page) REFERENCES pages(document, page)
+        ) STRICT;
+        CREATE INDEX notes_by_page ON notes(document, page, start);
+        PRAGMA user_version = 2;";
+    let temp = tempfile::tempdir().unwrap();
+    let bytes = pdf();
+    let id = identity(&bytes);
+    let sources = temp.path().join("sources");
+    fs::create_dir(&sources).unwrap();
+    fs::write(sources.join(format!("{id}.pdf")), &bytes).unwrap();
+    {
+        let db = Connection::open(temp.path().join("library.sqlite3")).unwrap();
+        db.execute_batch(schema_2).unwrap();
+        db.execute(
+            "INSERT INTO documents(id,title,ir_version,page_count,page,offset,opened,format,origin,revision,eligibility)
+             VALUES(?,?,?,?,?,0.25,1,'pdf',NULL,NULL,NULL)",
+            params![id, "Schema two library", 1, 2, 2],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO pages(document,page,baseline,text) VALUES(?,1,?,?)",
+            params![
+                id,
+                serde_json::to_string(&Page {
+                    words: vec![Word {
+                        text: "signal".into(),
+                        rect: [0.1, 0.1, 0.2, 0.2],
+                    }],
+                    sparse: false,
+                    transcription: None,
+                })
+                .unwrap(),
+                "signal"
+            ],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO notes(document,page,start,end,quote,body) VALUES(?,1,0,1,'signal','kept')",
+            [id.clone()],
+        )
+        .unwrap();
+    }
+    let db = Store::open(temp.path()).unwrap();
+    drop(db);
+    let raw = Connection::open(temp.path().join("library.sqlite3")).unwrap();
+    assert_eq!(
+        raw.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
+            .unwrap(),
+        3
+    );
+    let jobs_sql: String = raw
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='jobs'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(jobs_sql.to_ascii_uppercase().contains("STRICT"));
+    let db = Store::open(temp.path()).unwrap();
+    let doc = db.list().unwrap().remove(0);
+    assert_eq!(
+        (doc.title.as_str(), doc.page, doc.offset),
+        ("Schema two library", 2, 0.25)
     );
     assert_eq!(fs::read(db.source(&id, 1).unwrap()).unwrap(), bytes);
     let note = db.notes(&id).unwrap().remove(0);
