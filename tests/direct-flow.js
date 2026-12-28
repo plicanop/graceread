@@ -234,6 +234,60 @@ async function linearSources(pdf) {
   await page(4);
 }
 
+// Hold a real scroll write until Desk is clicked. Only the failing writes
+// are simulated. Retry and the persisted-position checks use Rust and SQLite.
+async function positionRecovery() {
+  const original = window.testInvoke;
+  let rejectWrite;
+  let failedPoint;
+  let attempts = 0;
+  window.testInvoke = (command, args, options) => {
+    if (command !== "save_position" || args.offset === 0)
+      return original(command, args, options);
+    attempts++;
+    failedPoint = args;
+    return new Promise((_, reject) => { rejectWrite = reject; });
+  };
+
+  const failScroll = async (top, duringExit) => {
+    rejectWrite = undefined;
+    $(".viewport").scrollTop = top;
+    await until(() => rejectWrite, "held position write");
+    if (duringExit) {
+      await click("← Desk");
+      check($(".reader") && !$(".desk"), "closed before position flush");
+    }
+    rejectWrite("private test detail");
+    await until(() => $(".reader [role=alert]") && button("Retry"), "position failure");
+    const alert = $(".reader [role=alert]");
+    check(alert.getClientRects().length && alert.innerText.includes("Could not save your reading position") &&
+      !alert.innerText.includes("private test detail"), "unsafe or invisible position failure");
+  };
+
+  await failScroll(80, false);
+  await click("← Desk");
+  await until(() => button("Leave without saving"), "failed background flush");
+  await click("Leave without saving");
+  await until(() => $(".plate") && !$(".notice"), "discarded position");
+  check((await invoke("list_documents"))[0].offset === 0, "discard wrote position");
+
+  $(".plate").click();
+  await page(1);
+  await failScroll(155, true);
+  await until(() => button("Leave without saving"), "failed exit actions");
+  check(button("Retry").getClientRects().length && button("Leave without saving").getClientRects().length,
+    "recovery actions hidden");
+  window.testInvoke = original;
+  await click("Retry");
+  await until(() => $(".plate") && !$(".notice"), "retry closes reader");
+  const [saved] = await invoke("list_documents");
+  check(attempts === 2 && saved.page === failedPoint.page && Math.abs(saved.offset - failedPoint.offset) < 1e-10,
+    "retry lost the exact position");
+  $(".plate").click();
+  await page(1);
+  check(Math.abs($(".viewport").scrollTop - 155) < 4, "retried position did not reopen");
+}
+
 async function verify() {
   check(
     (await invoke("plugin:app|identifier")) === identifier,
@@ -247,6 +301,7 @@ async function verify() {
     await upload("/sample", "IJS · résumé.pdf");
     await page(1);
     check($(".reader h1").innerText === "IJS · résumé", "UTF-8 filename");
+    await positionRecovery();
     await click("Next page");
     await page(2);
     check(!$(".scan"), "scan on readable PDF");

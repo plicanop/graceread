@@ -31,12 +31,14 @@ export function Reader({
   const [notes, setNotes] = useState<Note[]>([]);
   const [error, setError] = useState("");
   const [processing, setProcessing] = useState(false);
-  const [leaving, setLeaving] = useState(false);
+  const [exit, setExit] = useState<{ input?: File | string; failed: boolean }>();
+  const leaving = !!exit;
+  const [saveFailed, setSaveFailed] = useState(false);
   const chooser = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const initial = useRef(source.offset);
-  const pending = useRef<Promise<void>>(Promise.resolve());
-  const revision = useRef(0);
+  const pending = useRef(Promise.resolve(true));
+  const latest = useRef({ page: source.page, offset: source.offset });
 
   const refresh = useCallback(async () => {
     try {
@@ -49,18 +51,26 @@ export function Reader({
     void refresh();
   }, [refresh]);
 
-  // Serialize position writes. When scrolling outpaces disk, skip intermediate
-  // offsets but always flush the last one before returning to the desk.
+  // Keep the queue usable after a rejection, but preserve the result for leave().
+  const enqueue = useCallback((page: number, offset: number) => {
+    const point = { page, offset };
+    latest.current = point;
+    pending.current = pending.current.then(async () => {
+      if (point !== latest.current) return true;
+      try {
+        await position(id, page, offset);
+        if (point === latest.current) setSaveFailed(false);
+        return true;
+      } catch {
+        if (point === latest.current) setSaveFailed(true);
+        return false;
+      }
+    });
+  }, [id]);
+
   const remember = useCallback(
-    (offset: number) => {
-      const current = ++revision.current;
-      pending.current = pending.current
-        .then(async () => {
-          if (current === revision.current) await position(id, page, offset);
-        })
-        .catch((error) => setError(String(error)));
-    },
-    [id, page],
+    (offset: number) => enqueue(page, offset),
+    [enqueue, page],
   );
 
   const go = useCallback(
@@ -82,11 +92,31 @@ export function Reader({
     [processing, leaving, draft, pageCount],
   );
 
+  async function flushAndClose(input?: File | string) {
+    // A final scroll or page load may enqueue a newer point during the write.
+    while (true) {
+      const write = pending.current;
+      const saved = await write;
+      if (write !== pending.current) continue;
+      if (saved) close(input);
+      else setExit({ input, failed: true });
+      return;
+    }
+  }
+
   async function leave(input?: File | string) {
     if (draft || processing || leaving) return;
-    setLeaving(true);
-    await pending.current;
-    close(input);
+    setExit({ input, failed: false });
+    await flushAndClose(input);
+  }
+
+  function retry() {
+    setSaveFailed(false);
+    enqueue(latest.current.page, latest.current.offset);
+    if (exit) {
+      setExit({ ...exit, failed: false });
+      void flushAndClose(exit.input);
+    }
   }
 
   function closePanel() {
@@ -180,7 +210,7 @@ export function Reader({
           if (file) void leave(file);
           event.currentTarget.value = "";
         }} />
-      <header className="reader-head">
+      <header className="reader-head" inert={leaving}>
         <button
           disabled={!!draft || processing || leaving}
           onClick={() => void leave()}
@@ -222,7 +252,7 @@ export function Reader({
           style={{ width: (100 * page) / pageCount + "%" }}
         />
       </header>
-      <div className="reading">
+      <div className="reading" inert={leaving}>
         <div className="stage">
           <SourcePage
             key={page}
@@ -322,7 +352,13 @@ export function Reader({
           </aside>
         )}
       </div>
-      {error && (
+      {(exit ? exit.failed : saveFailed) ? (
+        <div className="notice" role="alert">
+          Could not save your reading position. Check free space and folder permissions.
+          <button onClick={retry}>Retry</button>
+          {exit && <button onClick={() => close(exit.input)}>Leave without saving</button>}
+        </div>
+      ) : error && (
         <div className="notice" role="alert">
           {error}
           <button onClick={() => setError("")}>Dismiss</button>

@@ -38,15 +38,18 @@ export default function App() {
     }
   }
 
+  function closeReader(input?: File | string) {
+    if (!current) return;
+    setIncoming(input);
+    setResumeId(current.id);
+    setCurrent(null);
+    void refresh();
+  }
+
   return (
     <div className={`${opaque ? "opaque" : ""} ${reduce ? "reduce" : ""}`}>
       {current ? (
-        <Reader source={current} close={input => {
-          setIncoming(input);
-          setResumeId(current.id);
-          setCurrent(null);
-          void refresh();
-        }} />
+        <Reader source={current} close={closeReader} />
       ) : (
         <Desk incoming={incoming} documents={documents} open={setCurrent} upload={open}
           busy={busy} message={message} retry={refresh} resumeId={resumeId}
