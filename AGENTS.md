@@ -43,7 +43,7 @@ The product owner confirmed this direction on 2026-12-28. It supersedes the old 
 ## Multi-agent routing
 
 - Task routing, model roles, effort mapping, the Codex rate-limit policy and the mandatory decision gates live in [ORCA_ROUTING.md](ORCA_ROUTING.md). Consult it before dispatching or accepting any worker assignment, and never improvise an assignment that contradicts it.
-- Branch and commit naming: never include agent or model names (`codex`, `glm`, `deepseek`, `opencode`, `orca`, `coordinator`, `systems`, `builder`) in Git branch names or commit messages — use clean engineering names only (e.g., `feat/t04-arxiv-adapter`).
+- Branch and commit naming: never include agent or model names in Git branch names or commit messages — use clean engineering names only (e.g., `feat/t04-arxiv-adapter`).
 
 ## Verification and handoff
 
@@ -51,5 +51,5 @@ The product owner confirmed this direction on 2026-12-28. It supersedes the old 
 - Use [the build commands and release gates](TASKS.md#release-gates). Select checks appropriate to the change. For application work, build, run relevant unit and integration suites and exercise the real desktop behaviour. A build alone cannot establish that an interaction works. For documentation, verify links, acceptance coverage and consistency between files.
 - Maintain the five-paper plus one-essay harness throughout development. Check unfamiliar material and failure paths. Use isolated profiles and public or consented inputs. Keep live, credit-consuming runs explicit. Test doubles can isolate faults in tests. Never ship them or count them as live verification.
 - Require evidence for all ten journey steps, keyboard accessibility, hardware voice, overlay operation and signed updates with populated data. Keep signing credentials strictly in CI secrets. Never publish a release or push changes without the user's authorisation.
-- Keep [TASKS.md](TASKS.md) current with observed results, blockers and next work. Change [PROJECT.md](PROJECT.md) only for agreed product changes. Record durable decisions and supersessions in [DECISIONS.md](DECISIONS.md). Keep shared requirements in the tracked specifications.
+- On milestone branches, document contracts, results and deferrals locally. Immediately after merge, the main maintainer updates both registers. Keep [TASKS.md](TASKS.md) current with observed results, blockers and next work. Change [PROJECT.md](PROJECT.md) only for agreed product changes. Record durable decisions and supersessions in [DECISIONS.md](DECISIONS.md). Keep shared requirements in the tracked specifications.
 - Explain material trade-offs in plain technical English. Distinguish proposals from confirmed choices. Ask one focused question only when a consequential decision is missing. Report changed files, actual tests and unverified behaviour. Commit important changes locally with short messages and review the staged diff first.

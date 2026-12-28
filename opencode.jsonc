@@ -1,8 +1,21 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  // Orca Native Chat and fresh OpenCode sessions open directly into the
-  // GLM 5.3 Coordinator (see ORCA_ROUTING.md). Credentials stay in the
-  // connected OpenCode account and SARVAM_API_KEY / OPENCODE_API_KEY
-  // environment auth; no secrets are stored in this file.
-  "default_agent": "coordinator"
+  // Use connected accounts or SARVAM_API_KEY / OPENCODE_API_KEY environment auth.
+  // Never store secrets in this file. See ORCA_ROUTING.md for spending gates.
+  "default_agent": "builder",
+  "providers": {
+    "sarvam": {
+      "compatibility": { "maxTokensField": "max_tokens" },
+      "models": {
+        "deepseekv4.1-flash-1214": {
+          // Reserve reasoning and answer space plus 17,504 tokens of headroom.
+          "limit": { "context": 1048576, "input": 900000, "output": 131072 }
+        }
+      }
+    }
+  },
+  "permissions": [
+    { "action": "shell", "resource": "git push", "effect": "deny" },
+    { "action": "shell", "resource": "git push *", "effect": "deny" }
+  ]
 }

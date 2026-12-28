@@ -142,7 +142,7 @@ Keep short answers compact. Expand only when the reasoning warrants a paper canv
 
 **Keep** is deliberate and immediate. A standalone discovery goes to Kept, including its selected text or snapshot, question, explanation, timestamp and honestly available app, title or URL. Allow optional links, notes or lightweight tags. Group by reliable source and offer import later. Missing metadata creates no fictitious document. Raw thinking-session photos remain excluded.
 
-An unrelated open publication stays untouched. Offer an optional attachment only when relevant. A relevance check using AI must stay within an explicit authorised scope. Independent pinning of a temporary artifact is an evaluation candidate.
+An unrelated open publication stays untouched. Offer an optional attachment only when relevant. A relevance check using AI must stay within an explicit authorised scope. Independent temporary pin windows are [deferred beyond V1](DECISIONS.md#closed-decisions).
 
 ### F13 — Paper, ink and glass
 
@@ -172,6 +172,6 @@ Use the clarity of *Never Too Small* architectural plans, the editorial restrain
 
 **Later work includes** long-work composition and the Rolling Concept Ledger, rich edition management, direct photo markup, arbitrary simulations, ambient listening, advanced audio separation, continuous screen awareness, autonomous background research and full Windows/macOS support. A zero-overhead Windows CI preview may be offered without gating Linux.
 
-**Independent pins, exact model assignments and numerical benchmark thresholds** are open for evaluation. See [open decisions](DECISIONS.md#open-decisions). None blocks initial work.
+**Exact model assignments and numerical benchmark thresholds** are open for evaluation. See [open decisions](DECISIONS.md#open-decisions). None blocks initial work.
 
 On **2026-12-28** the product owner confirmed the V1 concept and these open decisions. This supersedes the earlier EPUB-centred roadmap and its UI direction. The product standard applies from the first release.

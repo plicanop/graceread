@@ -56,7 +56,7 @@ Headquarters opens on active work and the archive. Derive SVG plates from real s
 
 **Accepted.** A question in another application should preserve the reader's flow. A global shortcut brings up one companion that moves between pill, quick access, temporary capture and an expandable paper workspace. It shares state with headquarters, including when headquarters is minimised. Use explicit selections, clipboard intake or working snapshots. Avoid continuous screen observation, live tracking of another application's layout and a second full reader.
 
-Collapse retains context. Dismissal is quiet. Keep saves a durable artifact with honest provenance. Group by a reliable source when possible, never invent a Library entry. An unrelated active publication receives nothing automatically. A relevant optional attachment requires the reader's choice. Temporary pinning remains open.
+Collapse retains context. Dismissal is quiet. Keep saves a durable artifact with honest provenance. Group by a reliable source when possible, never invent a Library entry. An unrelated active publication receives nothing automatically. A relevant optional attachment requires the reader's choice. The owner subsequently resolved temporary pinning in [O-01](#closed-decisions).
 
 ### D-011 — Adapt assistance while preserving intellectual depth
 
@@ -119,12 +119,19 @@ The product obligations above are accepted. The following assignments are **prop
 | Mayura, Sarvam Translate and language models | Test supported language/register pairs against human judgments of terminology, code-mixing and evidential precision. |
 | Embeddings and retrieval | Evaluate if they improve approved evidence retrieval. Baseline IR and local search remain independent of external embedding calls. |
 
+## Closed decisions
+
+### O-01 — Independent temporary pins
+
+**Deferred beyond V1 · Owner-approved 2026-12-28.** This closes the pin question in D-010. V1 keeps one [F12 overlay](PROJECT.md#f12--desktop-overlay-and-kept) with an edge pill, compact voice/text access, temporary full-screen region capture and a movable, resizable visual workspace. Deliberate Keep saves selected discoveries to Kept.
+
+The [T03 probe](docs/t03-wayland-validation.md#o-01--temporary-pins) shared state with a hidden pin. Each detachable floating temporary pin window adds a surface, a web process in the probe and a separate dismissal path. Pins can outlive their permission context or appear in a capture. Reconsider only after measuring acceptable multi-pin surface and web-process costs and proving single-action cleanup and capture exclusion.
+
 ## Open decisions
 
-The owner confirmed these three questions may remain open. None blocks the first milestone.
+Two questions remain open.
 
 | ID | Owner and decision point | Evidence required |
 | --- | --- | --- |
-| O-01 | Desktop engineering and product, before final overlay scope | Evaluate independently movable temporary pins on KDE. Measure windowing complexity, input focus, privacy and dismissal. Decide V1 or later. |
 | O-02 | Intelligence engineering and product, before selecting production routes | Compare authorised model and orchestration candidates on fidelity, context handling, latency, cost and failures. Record versioned evidence and reasons. |
 | O-03 | Evaluation and product, before release qualification | Establish repeatable numerical targets on representative and held-out material. Preserve hard zero-AI, integrity, accessibility and recovery requirements regardless of scores. |

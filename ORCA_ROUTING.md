@@ -1,131 +1,116 @@
-# GraceRead V1 — Orca Routing Contract
+# GraceRead V1 — Quality-First Hybrid routing
 
-This file is the binding routing contract for all multi-model work on
-GraceRead V1. The `coordinator` agent decomposes and dispatches strictly by
-this table; workers accept only the assignments mapped to them here.
-Discovered against the live environment on 2026-12-28.
+This contract governs the 30 December 2026 hackathon sprint. Read
+[AGENTS.md](AGENTS.md) and the [task register](TASKS.md) before accepting work.
+Only the routes below are authorised. The previous model is permanently
+retired from all roles, defaults and fallbacks.
 
-## Discovered environment
+## Roles
 
-| Item | Value |
-| --- | --- |
-| OpenCode version | `opencode v2.6.7` |
-| Orca CLI | Always invoke as `"$ORCA_CLI_COMMAND"` — never bare `orca` on Linux (`/home/redblue/.config/orca/linux-orca-cli-shim/orca`) |
-| Installed Orca agents | `codex` (Codex), `opencode` (OpenCode), `opencode2` (OpenCode 2), `hermes` |
-| OpenCode dispatch | agent ID `opencode` via `"$ORCA_CLI_COMMAND" agent launch --agent opencode` |
-| Codex dispatch | agent ID `codex` via `"$ORCA_CLI_COMMAND" agent launch --agent codex --model <id> --effort <level>` (`--effort` requires `--model`) |
-| OpenCode agent files | `.opencode/agents/{coordinator,systems,builder,auditor}.md` (this repository) |
-
-## Model registry
-
-| Role | Model reference | Provider / route | Effort mapping |
+| Role | Model | Mode / steps | Responsibility |
 | --- | --- | --- | --- |
-| `coordinator` | `sarvam/glm5.3#high` | Sarvam Token Factory | `#high`. Never `#medium` (rejected; OpenCode refuses the variant at resolution and Sarvam returns HTTP 400 on the API). Never `#max`; the omitted variant already yields `max`. |
-| `systems` | `sarvam/glm5.3` (no variant) | Sarvam Token Factory | Omitted variant = `max` on both Sarvam `/v2/chat/completions` and `/v2/responses`. Do NOT write `#max` (HTTP 400 on `/v2/responses`); never use `medium` on `glm5.3`. |
-| `auditor` | `sarvam/glm5.3#high` | Sarvam Token Factory | `#high` normally. T06, T11, T12 and T13 security and migration audits run with the **omitted variant** (`sarvam/glm5.3` = `max`). |
-| `builder` | `opencode/deepseek-v4.1-flash-free#high` | OpenCode direct free provider | `#high` (DeepSeek V4.1 Flash 1214). |
-| `builder` fallback | `sarvam/deepseekv4.1-flash-1214#high` | Sarvam Token Factory | Rate-limit/overflow fallback ONLY, and only by an explicit Coordinator decision — never an automatic switch, and never a substitute for an unfinished Codex frontend slice. |
-| Codex (GPT-6.3 Astra) | `--model gpt-6.3-astra` | Orca agent `codex` | `--effort high` (planning, T03, T10 UI) or `--effort medium` (UI build slices). Model ID verified against the local Codex install (`orca agent models` lists `gpt-6.3-astra` as its default; efforts `low`–`max`, `ultra`, `persistent`). |
+| Codex | `gpt-6.3-astra` | At most two concurrent threads | Architect, UI Craft Lead (especially T05 and T11), final pre-merge gate |
+| [dispatch](.opencode/agents/dispatch.md) | `sarvam/deepseekv4.1-flash-1214#high` | primary / 25 | Optional read-only lead for 2–3 parallel T06–T10 slices |
+| [scout](.opencode/agents/scout.md) | `opencode/deepseek-v4.1-flash-free` | subagent / 15 | Read-only file:line map and open questions |
+| [builder](.opencode/agents/builder.md) | `opencode/deepseek-v4.1-flash-free#high` | all / 35 | Default for bounded single-module changes and tests |
+| [builder-pro](.opencode/agents/builder-pro.md) | `sarvam/deepseekv4.1-flash-1214#high` | all / 35 | Complex Rust, Sarvam wiring, integration, two-strike handoffs and free-tier throttling |
+| [auditor](.opencode/agents/auditor.md) | `sarvam/deepseekv4.1-flash-1214#high` | subagent / 15 | Independent read-only diff review before Codex |
 
-### Sarvam endpoint facts (glm5.3)
+On Linux use `"$ORCA_CLI_COMMAND"` for Orca. Launch Codex with
+`agent launch --agent codex --model gpt-6.3-astra --effort medium`.
+Reserve `high` for UI, Wayland, complex Rust or bugs after two failed attempts.
+Never use `xhigh`. For `agent launch --agent opencode`, select the named
+project agent and verify the worktree. Never pass Orca effort flags to
+OpenCode. Only dispatch can delegate among these roles. Never use shell
+to bypass flat delegation, edit restrictions or push denials.
 
-- OpenCode reaches Sarvam through the OpenAI-compatible package at
-  `https://api.sarvam.ai/v2`, i.e. **`/v2/chat/completions`**, not
-  `/v2/responses`.
-- `glm5.3` accepts reasoning efforts `low`, `high`, `max` only — there is no
-  `medium`. Omitting `reasoning_effort` yields `max` on both endpoints; the
-  literal string `"max"` returns HTTP 400 on `/v2/responses` (OpenCode does
-  not use that endpoint, but `#max` stays forbidden by this contract anyway).
-- Wire-verified on 2026-12-28 against a local echo of the catalog models:
-  `sarvam/glm5.3#high` sends `"reasoning_effort": "high"`; the bare
-  `sarvam/glm5.3` reference sends no `reasoning_effort` (server-side
-  default `max`); `#medium` fails model resolution in OpenCode before any
-  request; `opencode/deepseek-v4.1-flash-free#high` and
-  `sarvam/deepseekv4.1-flash-1214#high` both resolve and send
-  `"reasoning_effort": "high"`.
+OpenCode v2.6.7 lists both base IDs via `opencode models`. Check variants
+in the project-scoped `/api/model` catalog and bindings via `opencode debug agents`.
+The [project config](opencode.jsonc) preserves the Sarvam `max_tokens`
+field mapping from `497a79f`. On the December 14 checkpoint, budget at most
+900,000 input tokens including tools and 131,072 output tokens including
+reasoning. This leaves 17,504 tokens within 1,048,576. Start fresh before
+overflow. Treat empty or truncated output as incomplete. Catalog checks
+cannot establish live completion quality.
 
-### `max_tokens` fix — APPLIED (pending live confirmation)
+## Milestone lifecycle
 
-OpenCode v2.6.7 sends the output-token limit as **`max_completion_tokens`**
-(from the catalog output limit) on `/v2/chat/completions` — it never sends
-`max_tokens` for the `sarvam` provider by default. Sarvam's documented field
-is **`max_tokens`**, which **defaults to `2048` on `glm5.3` only**, and
-reasoning tokens count against it. Without the fix, every GLM 5.3 response is
-effectively capped at 2048 tokens including reasoning, which high-effort
-reasoning can exhaust (empty `content` with `finish_reason: "length"`).
+1. **Codex contract burst.** Write `docs/tXX-brief.md` with scope, ownership,
+   exact gates and acceptance criteria. Commit the shared trait/type seam
+   and permanent tests observed failing for the intended reason on a common
+   integration base. Specify UI copy and [design constraints](DESIGN.md).
+2. **Worktree sprint.** Prepare a fresh branch and separate worktree per
+   slice. Confirm paths and non-overlapping ownership. Use builder directly
+   for one small slice or optional dispatch for 2–3. Route complex work to
+   builder-pro. On throttling checkpoint immediately. After two failures on
+   one blocker stop, record both attempts and escalate through a Decision Gate.
+   Never weaken, skip or delete tests to pass. Use engineering-only branch
+   and commit names. Wait for final idle completion and verify each report
+   against Git. An async session ID confirms launch only.
+3. **Two-stage audit.** The maintainer assembles parallel commits on an
+   integration branch based on current main. Have auditor inspect each
+   candidate from `git merge-base main HEAD` through HEAD and check test
+   evidence for that hash. Require itemized PASS with file:line citations.
+   Dispatch (or the maintainer for a single slice) independently runs the
+   applicable [release gates](TASKS.md#release-gates) on the integrated tip.
+   Codex then briefly reviews the diff, contracts and evidence. Recheck any
+   changed tip. Only then present the summary and open the pre-merge Decision Gate.
+4. **Local landing.** After approval, verify clean main and run
+   `git merge --ff-only <reviewed-tip>`. If main advanced incompatibly,
+   reintegrate and repeat review. Immediately record results, handoffs and
+   durable decisions in TASKS.md and DECISIONS.md on main, then remove only
+   clean, merged worktrees. Never force cleanup or push.
 
-**Applied 2026-12-28** in the global `~/.config/opencode/opencode.jsonc`:
+**Branch-local honesty.** Before merge require accurate implementation docs,
+contracts, test results and explicit deferral notes on the branch. A hidden
+gap fails audit. Pending main register updates alone never fail audit.
+The main maintainer alone writes those registers after merge.
 
-```jsonc
-"providers": {
-  "sarvam": { "compatibility": { "maxTokensField": "max_tokens" } }
-}
+### Worker report
+
+Return exactly eight lines. Use `n/a` where inapplicable. Scout puts its
+map under files and questions under caveats. Auditor puts compact itemized
+PASS/FAIL findings with citations under gates and caveats.
+
+```text
+status: PASS | FAIL | BLOCKED
+branch: name and worktree
+commit: full SHA
+files: changed or inspected paths
+tests: commands and observed outcomes
+gates: individual results and evidence
+caveats: gaps, deferrals or blockers
+next: handoff or required decision
 ```
 
-Wire-verified against a local echo server for both covered models:
-`sarvam/glm5.3` now sends `max_tokens: 131072` and
-`sarvam/deepseekv4.1-flash-1214#high` sends `max_tokens: 256000` (with
-`reasoning_effort: "high"`). **Live confirmation pending**: the first normal
-T04 Sarvam turn is the live check — watch `usage.completion_tokens` and
-`finish_reason` for any 2048 ceiling; if seen, re-open this item.
+## Ownership and decision gates
 
-## Task map (T03–T13)
+- Codex owns T05 headquarters including the [T04 text handoff](TASKS.md#t04-source-adapters-and-evaluation),
+  T11 Wayland and overlay UI, and visual work throughout. Review annotated
+  screenshots with the owner after each visual slice.
+- For T06–T10 use builder-pro for authorisation/jobs, composition, edition
+  persistence, audio cancellation and sketch graph integration. Use builder
+  for isolated modules, fixtures and regression tests. Apply the same split
+  to T11 research boundaries, T12 cleanup and T13 packaging.
+- On Codex limits preserve the worktree and record branch, completed work and
+  remaining scope. Open an Orca Decision Gate for resumption or account choice.
+  Continue independent backend work without retry loops or transferring UI.
+- Pause for owner approval before system package installs, live paid calls,
+  portal, blur, browser or hardware trials, and any merge, tag or release.
+  Report desktop results for human review. Push requires separate explicit
+  authorisation and stays denied to OpenCode agents.
 
-| Task | Route |
+## December 30 budget
+
+The friend's ₹1,000 Sarvam key funds both categories. Track actual spend
+against each estimate. Confirm scope and budget before paid work, including
+paid agents. Stop for approval before exceeding an allocation. Keep credentials
+outside the repository. Leave the owner's ₹119 reserve untouched for the
+post-hackathon demo.
+
+| Allocation | Controls |
 | --- | --- |
-| **T03 — Plasma Wayland platform constraints & O-01** (global shortcuts, portal capture, anchoring, always-on-top, focus, blur, permissions) | **Codex** `--effort high`. After 2 failed retries, pause and zoom out for a human decision — never loop on `xhigh`/`max`. Mandatory human gate for live portal/blur/audio testing and any `pacman` install. |
-| **T04 — arXiv/EPUB/Markdown/web adapters, eligibility, Poppler portability eval** | `coordinator` writes the shared adapter trait and eligibility plan → parallel **builder** worktrees on OpenCode free `opencode/deepseek-v4.1-flash-free#high`, 1–2 adapters per fresh worktree → **auditor** (`sarvam/glm5.3#high`) plus `python3 tests/evaluation/run.py` → single human gate before merge. |
-| **T05 — Headquarters UI, SVG plates, top capsule, motion** | **Codex**: `--effort high` plan, then `--effort medium` build in 2–3 slices obeying [DESIGN.md](DESIGN.md) and [src/styles/tokens.css](src/styles/tokens.css). Provide exact UI microcopy upfront. If the `/animate` motion skill is used, enforce `Minimal` / zero-overshoot GPU-only rules wherever DESIGN.md overrides ambient, secondary or staggered entrance defaults. Human gate + Orca annotated-screenshot review after each slice. |
-| **T06 — Keyring, action scopes, job state machine, live Sarvam Vision OCR** | **systems** (`sarvam/glm5.3`, omitted = `max`) builds the state & security layer → **builder** (`opencode/deepseek-v4.1-flash-free#high`) writes isolated failure-injection tests → **auditor** (omitted variant = `max`). Human gate before any live credit-spending OCR run. |
-| **T07 — Sarvam composition pipeline, verification, O-02, live SVG blueprint** | **systems** owns multi-pass orchestration and epistemic verification; **builder** builds isolated Sarvam API clients; **Codex** (`--effort medium`) builds the live SVG drafting blueprint UI. Human gate before every live Sarvam benchmark run. |
-| **T08 — Durable edition reader, reversible beats, interactive modules, offline reopen** | **Codex** (`--effort high` plan → `--effort medium` build) owns the reader UI/UX; **systems** owns Rust edition/revision persistence; **builder** writes offline-reopen regression tests; **auditor** verifies. Human gate on the visual reading flow. |
-| **T09 — Multilingual narration & hands-free thinking sessions** | **systems** owns the audio/turn/cancellation state machine; **builder** builds isolated Sarvam Speech clients; **Codex** (`--effort medium`) builds the beat-sync and quiet-cues UI. Human gate for physical microphone/headphone tests and live Sarvam Speech runs. |
-| **T10 — Sketch + speech → Symbolic Graph IR → ambiguity gate → visual critique** | **systems** owns the graph-diff and multimodal pipeline; **Codex** (`--effort high`) owns the interactive SVG critique UI; **builder** adds harness fixtures. Human gate before live multimodal runs and UI review. |
-| **T11 — 4-state overlay over the browser + bounded MCP research** | **builder** implements the MCP client and capture plumbing; **systems** implements prompt-injection/scope sandboxing; **Codex** (`--effort medium`) builds the 4-state Paper-in-Glass UI; **auditor** (omitted variant = `max`) runs the security audit. Human gate for the live browser Olah test. |
-| **T12 — Keep card, crash-safe ephemeral cleanup, Known Ground, Kept shelf** | **systems** owns SQLite and crash-safe ephemeral cleanup; **Codex** (`--effort medium`) builds the Keep card and archival card UI; **builder** writes interruption/cleanup tests; **auditor** (omitted variant = `max`) verifies cleanup invariants. |
-| **T13 — Signed AppImage, updater, latest.json, release gates** | **builder** wires CI, the updater and the automated gate suites; **Codex** (`--effort medium`) builds the frosted-glass update notification; **auditor** (omitted variant = `max`) runs the final release-gate and upgrade audit. Human gate before any tag, release or push. |
+| ₹350–₹450 for T06–T12 live product APIs | Slice Document AI fixtures to 2–5 pages. Use Bulbul v4 Flash, exclude v3 and close Dictate sockets immediately when idle. |
+| ₹200–₹350 for high-leverage engineering | Use the Sarvam checkpoint only for dispatch, auditor and builder-pro. Keep mapping and routine implementation on the free tier. |
 
-T01 and T02 are complete on `main`; nothing routes to them.
-
-## Modality rule
-
-Orca **annotated screenshots** may be sent to **Codex (GPT-6.3 Astra)** and
-**DeepSeek 1214** only — **never to GLM 5.3**, which is text-only. Route
-visual review through a Codex or DeepSeek worker, or a human gate.
-
-## Codex Rate-Limit Policy
-
-When a Codex worker hits its usage/session limit mid-task:
-
-1. Do NOT retry-loop and do NOT wait idly for the reset.
-2. Do NOT reassign the unfinished frontend/visual slice to GLM 5.3 or
-   DeepSeek 1214.
-3. Preserve the Codex worktree intact.
-4. Record the exact completed slice, the remaining slice and the branch
-   name in the checkpoint.
-5. Pivot to any unblocked backend task on OpenCode.
-6. Open an Orca Decision Gate summarizing the checkpoint so the user can
-   resume Codex after reset, bank a reset, or switch to a second Codex
-   account.
-
-## Mandatory Decision Gates
-
-Always pause and ping the user when:
-
-1. Installing any Arch system package via `pacman`.
-2. Running any live, credit-consuming Sarvam API call.
-3. Completing any visual/frontend slice (Codex) or Wayland/hardware
-   verification step.
-4. A worker fails twice on the same issue — escalate or re-frame instead of
-   retrying a third time.
-5. Pushing to a remote, tagging, or publishing a release.
-
-## Orca execution rules
-
-- Never pass `--effort` to OpenCode workers from Orca; their effort lives in
-  the agent model configuration (`.opencode/agents/*.md`).
-- Pass `--effort high|medium` only to Codex workers, always together with
-  `--model`.
-- Never invoke bare `orca` on Linux. Always use `"$ORCA_CLI_COMMAND"`.
-- Branch and commit names stay clean engineering names
-  (`feat/t04-arxiv-adapter`); agent and model names never appear in them.
+These estimates grant no consent. Read Directly always costs zero AI credits.

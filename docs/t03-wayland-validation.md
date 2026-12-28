@@ -1,12 +1,12 @@
 # T03 · KDE Plasma Wayland validation
 
-2026-12-28 · Arch Linux x86_64 · base `497a79f` · [F12–F13](../PROJECT.md#f12--desktop-overlay-and-kept) · [D-015](../DECISIONS.md#d-015--validate-one-native-desktop-first) · [O-01](../DECISIONS.md#open-decisions)
+2026-12-28 · Arch Linux x86_64 · base `497a79f` · [F12–F13](../PROJECT.md#f12--desktop-overlay-and-kept) · [D-015](../DECISIONS.md#d-015--validate-one-native-desktop-first) · [O-01](../DECISIONS.md#closed-decisions)
 
 The [isolated Linux example](../src-tauri/examples/t03/main.rs) exercises GTK3 and the same Wry/WebKitGTK stack as the app. It uses ephemeral webviews, bundled local content, the shared [tokens](../src/styles/tokens.css) and no reader data. No server, keyring access, live Sarvam calls or credits. The runtime app configuration and T01 UI are unchanged. This is a development binary. Packaged AppImage qualification remains with T13.
 
 ## Verdict
 
-**Partial validation.** Proceed with a solid Glass fallback and native Rust audio for the next integration checks. Defer independent pins pending product review. T03 is still open for the behaviours below.
+**Partial validation.** Proceed with a solid Glass fallback and native Rust audio for the next integration checks. T03 closed as a platform probe at `28c1da5`. [T09, T11 and T13](../TASKS.md#publication-and-thinking) carry the outstanding integration checks.
 
 | Area | Status | Evidence or remaining check |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ The [isolated Linux example](../src-tauri/examples/t03/main.rs) exercises GTK3 a
 | Screenshot | Partial | Two successful captures at 1×. Cancellation, window-only selection and fractional DPI unverified. |
 | WebKit microphone | Pass for permission wiring | Default denied, wired stream opened. Optional media plugins absent. |
 | Native microphone and playback | Partial | First replay unheard, second speaker replay clear. Headphones unverified. |
-| O-01 | Recommend deferral | Independent pin movement and privacy lifecycle remain unproven. |
+| O-01 | Deferred beyond V1 | Independent pin movement and privacy lifecycle remain unproven. |
 
 ## Host evidence
 
@@ -126,7 +126,7 @@ Read-only wpctl checks after the first run and before the second found the built
 
 ## O-01 · temporary pins
 
-**Recommendation to product and desktop engineering — defer independent temporary pins beyond V1.** Keep the four [F12](../PROJECT.md#f12--desktop-overlay-and-kept) modes and deliberate Keep. A separate pin adds another surface, web process in this probe, input region, monitor/scale state and dismissal path. A pin can outlive the context that granted access or reveal content during capture. The probe implements movement between two edge offsets and a separate close action. Its hidden pin shared the counter. Independent visual movement, free dragging, focus transitions, multi-monitor transfer and simultaneous dismissal are unproven. Require explicit owner approval before closing O-01. Reconsider after measuring multi-pin cost and proving single-action cleanup and capture exclusion.
+**Owner approved deferral beyond V1 on 2026-12-28.** Keep the four [F12](../PROJECT.md#f12--desktop-overlay-and-kept) modes and deliberate Keep. A separate pin adds another surface, web process in this probe, input region, monitor/scale state and dismissal path. A pin can outlive the context that granted access or reveal content during capture. The probe implements movement between two edge offsets and a separate close action. Its hidden pin shared the counter. Independent visual movement, free dragging, focus transitions, multi-monitor transfer and simultaneous dismissal are unproven. Reconsider after measuring multi-pin cost and proving single-action cleanup and capture exclusion.
 
 ## Platform choices
 
