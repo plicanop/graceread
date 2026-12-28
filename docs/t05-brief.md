@@ -51,3 +51,7 @@ Retain [registered commands](../src-tauri/src/lib.rs) and [client](../src/direct
 - Import all four via chooser/drop, search, highlight, annotate, backtrack, close and restart offline. Verify exact place and quotes, edit/delete, missing-asset warnings and intact library. Check pasted URL guidance without network.
 - Review annotated screenshots with owner after each visual slice. Check keyboard/pointer parity, focus return, sizing, contrast, interrupted transitions, reduced motion and transparency. Build `npm run tauri build -- --bundles appimage` and reopen populated profile offline.
 - Record results and pending gates locally. No live calls, paid workers, system packages, portal/blur/browser/hardware trials, merge or push under this approval.
+
+## Contract baseline
+
+On the approved single track, `cargo test --offline --lib headquarters` compiled and failed all three new tests before Track A. The wire defaults omitted arXiv origin and eligibility, and the HTML prefix check missed UTF-8 input.

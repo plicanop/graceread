@@ -1,6 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 
+export type Eligibility = {
+  triage: "full" | "chapters" | "deferred";
+  chapters: { title: string; first_page: number; page_count: number }[];
+  observations: string[];
+};
+
 export type Source = {
+  format: "pdf" | "epub" | "markdown" | "html";
+  origin: string | null;
+  revision: string | null;
+  eligibility: Eligibility | null;
   id: string;
   title: string;
   pageCount: number;

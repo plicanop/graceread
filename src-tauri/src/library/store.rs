@@ -28,6 +28,9 @@ fn document(row: &Row<'_>) -> rusqlite::Result<Document> {
         page: row.get(3)?,
         offset: row.get(4)?,
         format: row.get(5)?,
+        origin: None,
+        revision: None,
+        eligibility: None,
     })
 }
 

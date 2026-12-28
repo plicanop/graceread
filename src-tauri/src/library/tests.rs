@@ -388,3 +388,104 @@ fn conflicting_source_rolls_back_the_entire_import() {
         assert_eq!(db.list().unwrap().len(), 1);
     });
 }
+
+#[test]
+fn headquarters_metadata_round_trips_without_local_origins() {
+    tauri::async_runtime::block_on(async {
+        let temp = tempfile::tempdir().unwrap();
+        let doc = import(
+            temp.path().into(),
+            "paper.pdf".into(),
+            pdf(),
+            Some("2605.27365v2".into()),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            doc.origin.as_deref(),
+            Some("https://arxiv.org/abs/2605.27365")
+        );
+        assert_eq!(doc.revision.as_deref(), Some("v2"));
+        let db = Store::open(temp.path()).unwrap();
+        let wire = serde_json::to_value(&doc).unwrap();
+        assert!(wire["eligibility"]["observations"].is_array());
+        assert_eq!(serde_json::to_value(&db.list().unwrap()[0]).unwrap(), wire);
+        Connection::open(temp.path().join("library.sqlite3"))
+            .unwrap()
+            .execute(
+                "UPDATE documents SET origin='file:///home/example/private.pdf', eligibility=NULL",
+                [],
+            )
+            .unwrap();
+        let restored = db.list().unwrap().pop().unwrap();
+        assert!(restored.origin.is_none() && restored.eligibility.is_none());
+    });
+}
+
+#[test]
+fn headquarters_detects_html_without_decoding_a_split_unicode_character() {
+    let html = format!("\u{feff}<!DOCTYPE html><html>{}", "λπ€".repeat(512));
+    for name in ["essay.htm", "essay.HTML"] {
+        assert_eq!(adapters::detect(name, html.as_bytes()), Some(Format::Html));
+    }
+}
+
+#[test]
+fn headquarters_linear_sources_restore_exact_ranges_without_bitmaps() {
+    tauri::async_runtime::block_on(async {
+        for (name, bytes, format) in [
+            (
+                "study.epub",
+                include_bytes!("../../../tests/fixtures/t04/epub/technical-sample.epub").to_vec(),
+                Format::Epub,
+            ),
+            (
+                "paper.md",
+                b"# Study\nSignal, phase! Next.".to_vec(),
+                Format::Markdown,
+            ),
+            (
+                "paper.markdown",
+                b"Signal, phase! Next.".to_vec(),
+                Format::Markdown,
+            ),
+            (
+                "page.html",
+                b"<html><body><p>Signal, phase! Next.</p></body></html>".to_vec(),
+                Format::Html,
+            ),
+            (
+                "page.htm",
+                b"<!doctype html><p>Signal, phase! Next.</p>".to_vec(),
+                Format::Html,
+            ),
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let doc = import(temp.path().into(), name.into(), bytes, None)
+                .await
+                .unwrap();
+            assert_eq!(doc.format, format.as_str());
+            let db = Store::open(temp.path()).unwrap();
+            assert!(renderable(db.format(&doc.id).unwrap()).is_err());
+            let page = db.page(&doc.id, 1).unwrap();
+            assert!(page.words.iter().all(|w| w.rect == adapters::UNLOCATED));
+            let start = page
+                .words
+                .iter()
+                .position(|w| w.text.ends_with([',', '.']))
+                .unwrap();
+            let expected = format!("{} {}", page.words[start].text, page.words[start + 1].text);
+            let hit = db.search(&doc.id, &expected).unwrap().hits[0].anchor;
+            assert_eq!(hit.range, Some([start as u32, start as u32 + 2]));
+            db.save_note(&doc.id, None, hit, "exact").unwrap();
+            db.position(&doc.id, 1, 0.625).unwrap();
+            drop(db);
+            let reopened = Store::open(temp.path()).unwrap();
+            assert_eq!(reopened.list().unwrap()[0].offset, 0.625);
+            let note = reopened.notes(&doc.id).unwrap().pop().unwrap();
+            assert_eq!(note.anchor.range, hit.range);
+            assert_eq!(note.quote, expected);
+            assert!(doc.eligibility.is_some());
+        }
+    });
+}

@@ -11,6 +11,9 @@ pub struct Document {
     pub page: u32,
     pub offset: f64,
     pub format: String,
+    pub origin: Option<String>,
+    pub revision: Option<String>,
+    pub eligibility: Option<super::adapters::Eligibility>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
