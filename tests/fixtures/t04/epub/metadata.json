@@ -1,0 +1,17 @@
+{
+  "epub": {
+    "chapters": [
+      "Linear Models and Loss",
+      "Convergence and Step Size"
+    ],
+    "file": "technical-sample.epub",
+    "identifier": "urn:graceread:fixture:gradient-descent:1",
+    "sha256": "3e6e3e0936e3bd222e480476503deffd9039e95d628d00f1bb8f72017729190c",
+    "spine_pages": 2,
+    "title": "Small Steps: Gradient Descent Notes"
+  },
+  "rejections": {
+    "corrupted.epub": "94729cbfa75dc1802ec328f972e75a12700dc58489033a883da9f4cf83d9ae6a",
+    "missing-spine.epub": "d26251f8886e79ce79ce9c955d514809c098750ad014d0779c06df5a63d5b9d4"
+  }
+}
