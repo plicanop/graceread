@@ -32,20 +32,21 @@ export function DemoStorageNotice() {
 }
 
 export function DemoSavedNotice() {
-  const {temporary, saved} = useSyncExternalStore(subscribeDemo, demoStatus);
-  return saved ? <div className="demo-receipt glass" role="status">
+  const {temporary, saved, guide} = useSyncExternalStore(subscribeDemo, demoStatus);
+  return saved && !(guide?.focus && guide.revisit && !guide.minimized) ? <div className="demo-receipt glass" role="status">
     <strong>Saved to Kept{temporary && " for this session"}</strong> · Desk → Kept
   </div> : null;
 }
 
-export function DemoMenu({showEntry}: {showEntry: (guided: boolean) => void}) {
+export function DemoMenu({showEntry, start}: {showEntry: () => void; start: () => void}) {
+  const {guide} = useSyncExternalStore(subscribeDemo, demoStatus);
   const [confirm, setConfirm] = useState(false);
   const cancel = useRef<HTMLButtonElement>(null);
   const reset = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (confirm) cancel.current?.focus(); }, [confirm]);
   return <div className="demo-menu">
-    <button onClick={() => showEntry(false)}>About this demo</button>
-    <button onClick={() => showEntry(true)}>Start walkthrough</button>
+    <button onClick={showEntry}>About this demo</button>
+    <button onClick={start}>{guide ? "Restart Guided Demo" : "Start Guided Demo →"}</button>
     <DemoDownload />
     <DemoStorageNotice />
     {confirm ? <div className="demo-reset" role="group" aria-label="Confirm reset">

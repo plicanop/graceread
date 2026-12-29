@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { isWebDemoMode } from "./webDemo";
+import { completeStep } from "./demo/demoState";
 import { bargeInVoice, BROWSER_VOICE_FALLBACK_NOTE, cancelBrowserNarration, getVoiceState,
   pauseBrowserNarration, resumeBrowserNarration, speakBrowserNarration, stopVoice,
   SUPPORTED_VOICE_LANGUAGES, synthesizeVoiceAudio, type VoiceTelemetry } from "./voice";
@@ -88,6 +89,7 @@ export function VoiceCapsule({edition, beat, prose, paused, track, onActive, tri
       onStart: (fallback) => {
         started = true;
         if (sequence.current !== token) return;
+        completeStep("understanding");
         const note = fallback ? BROWSER_VOICE_FALLBACK_NOTE : "";
         browserNote.current = note;
         setMode(browserPaused.current ? "paused" : "playing");

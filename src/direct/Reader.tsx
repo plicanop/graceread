@@ -18,6 +18,8 @@ import { Compose } from "./Compose";
 import { Editor, Notes, Search, type Draft } from "./Tools";
 import { isWebDemoMode } from "./webDemo";
 import { DemoImportNotice, DemoSavedNotice } from "./demo/DemoMenu";
+import { DemoGuide } from "./demo/DemoGuide";
+import { completeStep } from "./demo/demoState";
 
 type Panel = "Navigate" | "Compose Edition" | "External activity" | "Find" | "Notes";
 
@@ -47,7 +49,14 @@ export function Reader({
   }, [bookmarks, bookmarkKey]);
   const [intention, setIntention] = useState("");
   const [pins, setPins] = useState<number[]>([]);
-  const [pinBar, setPinBar] = useState(false);
+  const [pinBar, setPinBar] = useState(demo);
+  const [hint, setHint] = useState("");
+  const pinHintShown = useRef(false);
+  useEffect(() => {
+    if (!hint) return;
+    const timer = window.setTimeout(() => setHint(""), 4800);
+    return () => window.clearTimeout(timer);
+  }, [hint]);
   const [nearTop, setNearTop] = useState(false);
   const header = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -68,8 +77,22 @@ export function Reader({
   type Point = {page: number; offset: number};
   const [history, setHistory] = useState<{back: Point[]; forward: Point[]}>({back: [], forward: []});
   const [page, setPage] = useState(source.page);
-  const ink = useInk(id, page);
+  const ink = useInk(id, page, demo ? setHint : undefined);
   const view = usePageView(source, page);
+  useEffect(() => {
+    if (demo && (view.overview || pins.length || ink.drawing)) completeStep("reader");
+  }, [demo, view.overview, pins.length, ink.drawing]);
+  function togglePin() {
+    if (pins.includes(page)) {
+      unpin(page);
+      return;
+    }
+    setPins([...pins, page]);
+    if (demo && !pinHintShown.current) {
+      pinHintShown.current = true;
+      setHint("Navigate to another page and pin it too to compare side-by-side.");
+    }
+  }
   const stage = useRef<HTMLDivElement>(null);
   const previousPage = view.double ? view.first - 2 : page - 1;
   const nextPage = view.double ? view.first + 2 : page + 1;
@@ -282,7 +305,7 @@ export function Reader({
 
   return (
     <main
-      className="reader" data-toolbar-pinned={pinBar}
+      className="reader" data-toolbar-pinned={pinBar} data-web-demo={demo || undefined}
       onPointerMove={e => {
         if (e.buttons === 0) setNearTop(e.clientY <= 56);
       }}
@@ -343,8 +366,10 @@ export function Reader({
           </button>
           <button title="Bookmark · Ctrl+B" aria-pressed={!!bookmarks?.includes(page)}
             onClick={() => toggleBookmark(page)}>Bookmark</button>
-          <button aria-pressed={ink.drawing} onClick={() => { setPanel(null); ink.setDrawing(!ink.drawing); }}>Instant Draw</button>
-          <button aria-pressed={pins.includes(page)} onClick={() => pins.includes(page) ? unpin(page) : setPins([...pins, page])}>Pin Page</button>
+          <button aria-pressed={ink.drawing} onClick={() => { setPanel(null); setHint(""); ink.setDrawing(!ink.drawing); }}>Instant Draw</button>
+          <button aria-pressed={pins.includes(page)} onClick={togglePin}>
+            Pin Page{demo && pins.length > 0 && " (" + pins.length + ")"}
+          </button>
           <button aria-pressed={ruler} title="Reading ruler · R" onClick={() => setRuler(!ruler)}>Ruler</button>
           {(["Find", "Notes"] as const).map(name => <button key={name} aria-expanded={panel === name}
             aria-pressed={panel === name} onClick={() => {
@@ -385,6 +410,10 @@ export function Reader({
           {ink.error && <div role="alert" className="ink-error glass-frame">{ink.error}</div>}
           {ink.dock(delta => go(page + delta, undefined, undefined, false), pageCount)}
           <div className="glass pager" hidden={ink.drawing}>
+            {demo && (hint || view.overview) && <div className="demo-reader-hint" role="status">
+              {view.overview && <strong>Overview · {Math.min(pageCount, view.columns)} {pageCount === 1 ? "column" : "columns"}</strong>}
+              {hint || "Click to select · Double-click or Enter to read"}
+            </div>}
             <div role="group" aria-label="Page navigation">
               <button
                 aria-label="Previous page"
@@ -467,6 +496,8 @@ export function Reader({
           <button onClick={() => setError("")}>Dismiss</button>
         </div>
       )}
+      {demo && <DemoGuide surface="Reader" blocked={!!draft || ink.drawing || leaving || !!panel}
+        backToDesk={() => void leave()} />}
       {draft && (
         <Editor
           draft={draft}

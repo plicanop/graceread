@@ -2,6 +2,7 @@ import type { PreparedBeat } from "./readingState";
 import type { Cite } from "./VisualStage";
 import { useState } from "react";
 import { isWebDemoMode } from "./webDemo";
+import { completeStep } from "./demo/demoState";
 import { compareSketch, type CritiqueComparison, type SketchEdge, type SketchNode,
   type CleanReconstruction, type EdgeClassification, type NodeClassification } from "./critique";
 
@@ -40,6 +41,7 @@ export function SketchCritique({edition, snapshot, send, full, cite}: {
           result.overlay.editionId !== edition || result.reconstruction.editionId !== edition) throw Error();
       setModel(result);
       setStep(1);
+      if (isWebDemoMode()) completeStep("understanding");
     } catch { setError("Could not compare this sketch. Check the concepts and links, then try again."); }
     finally { setBusy(false); }
   }

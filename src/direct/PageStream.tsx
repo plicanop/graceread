@@ -3,6 +3,7 @@ import { readPage, type Anchor, type Note, type Source } from "./library";
 import { SourcePage } from "./SourcePage";
 import { renderOverview } from "./thumbnails";
 import { SavedInk } from "./Ink";
+import { isWebDemoMode } from "./webDemo";
 
 const modes = ["Single Page", "Double Page", "Continuous Scroll", "Overview Mode"] as const;
 type Mode = typeof modes[number];
@@ -122,6 +123,7 @@ export function ViewControls({view}: {view: View}) {
           {i === 2 && <path d="M4 1v5h12V1M4 19v-5h12v5M4 10h12" />}
           {i === 3 && [3,11].flatMap(x => [3,11].map(y => <rect key={x+','+y} x={x} y={y} width="6" height="6" rx="1"/>))}
         </svg>
+        {i === 3 && isWebDemoMode() && <span className="demo-overview-label">Overview</span>}
       </button>)}
     </div>
     <span className="divider" />

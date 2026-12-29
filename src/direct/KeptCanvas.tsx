@@ -8,7 +8,7 @@ import { listKeptItems, loadExcalidrawScene, saveExcalidrawScene,
 import type { Source } from "./library";
 import { reset, type Opening } from "./readingState";
 import { isWebDemoMode } from "./webDemo";
-import { DEMO_EXAMPLE } from "./demo/demoState";
+import { completeStep, DEMO_EXAMPLE } from "./demo/demoState";
 import "./kept.css";
 
 type Change = NonNullable<ComponentProps<typeof Excalidraw>["onChange"]>;
@@ -137,7 +137,10 @@ export default function KeptCanvas({documents, open, beforeLeave}: {
         if (edition?.summary.scope.documentId === source.id && edition.summary.id === edition_id &&
             edition.blueprint.beats.some(beat => beat.id === beat_id)) {
           const state = await getEditionState(edition_id);
-          if (await flush()) open(source, {edition, state: {...state, ...reset, beatId: beat_id, offset: 0}});
+          if (await flush()) {
+            open(source, {edition, state: {...state, ...reset, beatId: beat_id, offset: 0}});
+            if (demo) completeStep("keep");
+          }
           return;
         }
       }

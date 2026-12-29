@@ -9,9 +9,11 @@ import { Plate } from "./Plates";
 import { Staging, useStaging } from "./Staging";
 import { CategoryEditor, useCategories } from "./Categories";
 import { isWebDemoMode } from "./webDemo";
-import { DemoEntry } from "./demo/DemoEntry";
+import { DemoEntry, loadBitcoin } from "./demo/DemoEntry";
+import { DemoGuide } from "./demo/DemoGuide";
 import { DemoBoundary, DemoMenu, DemoSavedNotice } from "./demo/DemoMenu";
-import { dismissEntry, isDocumentPaste, showEntryOnVisit } from "./demo/demoState";
+import { DEMO_DOCUMENT, dismissEntry, endGuide, isDocumentPaste, nextDeskView,
+  setNextDeskView, showEntryOnVisit, startGuide } from "./demo/demoState";
 import "./desk.css";
 
 const KeptCanvas = lazy(() => import("./KeptCanvas"));
@@ -89,14 +91,19 @@ function Mark() {
 
 export function Desk({ incoming, documents, open, upload, busy, message, retry, resumeId, reduce, setReduce, opaque, setOpaque }: Props) {
   const demo = isWebDemoMode();
-  const [intro, setIntro] = useState<"first" | "about" | "walkthrough" | null>(
+  const [intro, setIntro] = useState<"first" | "about" | null>(
     () => demo && showEntryOnVisit() ? "first" : null);
   const demoButton = useRef<HTMLButtonElement>(null);
-  const [view, setView] = useState<View>("Desk");
+  const [view, setView] = useState<View>(() => demo ? nextDeskView() : "Desk");
+  useLayoutEffect(() => { if (demo) setNextDeskView("Desk"); }, [demo]);
+  const [launching, setLaunching] = useState(false);
+  const [launchError, setLaunchError] = useState(false);
   const [panel, setPanel] = useState<Panel | undefined>(incoming ? "Add" : undefined);
+  const [closing, setClosing] = useState<Panel>();
+  const displayedPanel = panel ?? closing;
   const beforeLeave = useRef<(() => Promise<boolean>) | null>(null);
   const queue = useStaging(incoming);
-  const locked = !!busy || queue.busy;
+  const locked = !!busy || queue.busy || launching;
   const [chosen, setChosen] = useState(resumeId);
   const [query, setQuery] = useState("");
   const [format, setFormat] = useState("");
@@ -133,12 +140,32 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
     setIntro(null);
   }
 
-  async function showEntry(guided: boolean) {
+  async function showEntry() {
     if (beforeLeave.current && !await beforeLeave.current()) return;
     dismiss();
     setView("Desk");
-    setIntro(guided ? "walkthrough" : "about");
+    setIntro("about");
     window.scrollTo(0, 0);
+  }
+
+  async function launch(mode: "start" | "read" | "resume" | "direct") {
+    if (!demo || locked) return;
+    setLaunching(true);
+    setLaunchError(false);
+    if (panel) dismiss();
+    try {
+      const source = documents.find(item => item.id === DEMO_DOCUMENT);
+      if (!source) throw Error();
+      const opening = mode === "direct" ? undefined : await loadBitcoin(source, mode === "start");
+      if (beforeLeave.current && !await beforeLeave.current()) return;
+      if (mode === "start") startGuide();
+      if (mode === "read") endGuide();
+      openWork(source, opening);
+    } catch {
+      setLaunchError(true);
+    } finally {
+      setLaunching(false);
+    }
   }
 
   const openWork: Props["open"] = (doc, publication) => {
@@ -160,6 +187,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
     if (origin) requestAnimationFrame(() => origin.focus());
     trigger.current = null;
     setTarget(undefined);
+    if (demo) setClosing(panel);
     setPanel(undefined);
     queue.clear();
     setIntention("");
@@ -293,7 +321,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
                 }}>{name}</button>
             ))}
             <span className="divider" />
-            {demo && <button ref={demoButton} aria-expanded={panel === "Demo"} disabled={locked}
+            {demo && <button className="demo-trigger" ref={demoButton} aria-expanded={panel === "Demo"} disabled={locked}
               onClick={() => panel === "Demo" ? dismiss() : setPanel("Demo")}>Demo</button>}
             <button ref={settings} aria-label="Settings" aria-expanded={panel === "Settings"}
               disabled={locked} onClick={() => { if (panel) dismiss(); if (panel !== "Settings") setPanel("Settings"); }}>
@@ -306,14 +334,17 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
               onClick={() => panel === "Add" ? dismiss() : setPanel("Add")}>+ Add</button>
           </nav>
           {panel !== "Settings" && <ActivityPill />}
-          <div className="drawer" data-open={!!panel} inert={!panel}>
-            {panel && <section key={panel} aria-label={panel}>
+          <div className="drawer" data-open={!!panel} inert={!panel}
+            onTransitionEnd={demo ? event => {
+              if (event.target === event.currentTarget && event.propertyName === "opacity") setClosing(undefined);
+            } : undefined}>
+            {displayedPanel && <section key={displayedPanel} aria-label={displayedPanel}>
               <div className="row">
-                <h2>{panel === "Demo" ? "Browser demo" : panel === "Add" ? demo ? "Bring your own papers" :
+                <h2>{displayedPanel === "Demo" ? "Browser demo" : displayedPanel === "Add" ? demo ? "Bring your own papers" :
                   target ? "Compose Interactive Edition" : "Add documents" : "Settings"}</h2>
                 <button disabled={locked} aria-label="Close" onClick={dismiss}>×</button>
               </div>
-              {panel === "Demo" ? <DemoMenu showEntry={guided => void showEntry(guided)} /> : panel === "Settings" ? (
+              {displayedPanel === "Demo" ? <DemoMenu showEntry={() => void showEntry()} start={() => void launch("start")} /> : displayedPanel === "Settings" ? (
                 <>
                 {demo ? <DemoBoundary /> : <><Credentials /><Activity /><SoftwareUpdates /></>}
                 <label><input type="checkbox" checked={opaque} onChange={e => setOpaque(e.target.checked)} /> Reduce transparency for this session</label>
@@ -374,8 +405,8 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
               stage.current?.focus({preventScroll: true});
               categories.step(event.key === "ArrowUp" ? -1 : 1);
             }}>
-            {intro && <DemoEntry key={intro} mode={intro} documents={documents} open={openWork}
-              dismiss={() => { hideEntry(); stage.current?.focus({preventScroll: true}); }} />}
+            {intro && <DemoEntry about={intro === "about"} launch={guided => void launch(guided ? "start" : "read")}
+              dismiss={() => { hideEntry(); demoButton.current?.focus({preventScroll: true}); }} />}
             <h1>On the Desk</h1>
             {focal ? <div className="deck">
               <div className="focal">
@@ -430,6 +461,12 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
         </section>}
       </div>
       {customizing && <CategoryEditor desk={categories} documents={documents} close={() => setCustomizing(false)} />}
+      {demo && <DemoGuide surface={view === "Kept" ? "Kept" : "Desk"}
+        blocked={locked || customizing || !!panel || !!intro}
+        openEdition={() => void launch("resume")} openReader={() => void launch("direct")}
+        openKept={view === "Kept" ? undefined : () => setView("Kept")} />}
+      {launchError && <div role="alert" className="notice">Could not open the sample. Try again or read directly from Desk.
+        <button onClick={() => setLaunchError(false)}>Dismiss</button></div>}
       {demo && view !== "Kept" && !panel && <DemoSavedNotice />}
       {busy && <div role="status" className="notice">{busy}</div>}
       {message && <div role="alert" className="notice">{message}<button onClick={retry}>Refresh desk</button></div>}

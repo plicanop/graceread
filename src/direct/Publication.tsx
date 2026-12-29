@@ -15,8 +15,8 @@ import { VoiceCapsule } from "./VoiceCapsule";
 import { SketchCritique } from "./SketchCritique";
 import { isWebDemoMode } from "./webDemo";
 import { DemoDownload, DemoImportNotice, DemoSavedNotice } from "./demo/DemoMenu";
-import { DemoStartingPoint } from "./demo/DemoEntry";
-import { reportKept } from "./demo/demoState";
+import { DemoGuide } from "./demo/DemoGuide";
+import { completeStep, DEMO_DOCUMENT, reportKept, setNextDeskView } from "./demo/demoState";
 import "./publication.css";
 
 // Preserve the published string. Only exact, unambiguous mentions within the
@@ -140,6 +140,9 @@ type Drawer = {mode: DrawerMode; at: number; reference?: Reference};
 
 function EditionReader({source, opening, reduce, close, openDirect}: PublicationProps & {openDirect: () => void}) {
   const demo = isWebDemoMode();
+  useEffect(() => {
+    if (demo && source.id === DEMO_DOCUMENT) completeStep("edition");
+  }, [demo, source.id]);
   const {edition} = opening;
   const {summary, blueprint} = edition;
   const position = useEditionPosition(opening);
@@ -243,7 +246,10 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
       " · p. " + item.page + " · words " + (item.range[0] + 1) + "–" + item.range[1];
     return <button className="citation" key={key ?? label} title={label} aria-label={label}
       onMouseDown={event => event.preventDefault()}
-      onClick={event => inspect("source", at, event.currentTarget, {item, status})}>[p. {item.page}]</button>;
+      onClick={event => {
+        inspect("source", at, event.currentTarget, {item, status});
+        if (demo) completeStep("evidence");
+      }}>[p. {item.page}]</button>;
   }
   function toggle(id: string) {
     const ids = latest.current.expandedBeatIds;
@@ -426,7 +432,7 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
                 <>Edition {summary.version} · {prepared.length} verified beats · {source.format} · {scopeLabel(summary.scope, source)}</>}</div>
               <h1>{blueprint.title || source.title}</h1>
               {summary.scope.intention && <p>{summary.scope.intention}</p>}
-              {demo && <DemoStartingPoint />}
+              {demo && <div className="demo-start">Each beat connects one idea to a diagram and evidence. Select a page citation to check the source in place.</div>}
               <div className="quick-actions">
                 <button onClick={() => {
                   setTucked(false);
@@ -512,7 +518,11 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
           reference={reference} source={source} edition={edition} index={drawer.at} dismiss={dismiss} />}
         {drawer.mode === "diagram" && <VisualStage key={drawer.at} edition={edition} snapshot={prepared[drawer.at]}
           selection={selected(drawer.at)} highlight={highlight(drawer.at)}
-          inspect={selection => select(drawer.at, selection)} hover={selection => hover(drawer.at, selection)}
+          inspect={selection => {
+            select(drawer.at, selection);
+            if (demo && (selection.selectedNodeId !== null || selection.selectedEdgeIndex !== null))
+              completeStep("evidence");
+          }} hover={selection => hover(drawer.at, selection)}
           guidance={!state.guidanceSnoozed} dismissGuidance={dismissGuidance}
           cite={(item, status) => citation(drawer.at, item, status)} />}
         {sketch !== undefined && <div hidden={drawer.mode !== "critique"}>
@@ -532,6 +542,10 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
         </div>}
       </aside>}
     </div>
+    {demo && <DemoGuide surface="Publication" beat={index + 1} blocked={!ready || leaving || card}
+      drawer={!!drawer || preferences || outline}
+      openReader={() => void requestLeave(openDirect)}
+      openKept={() => void requestLeave(() => { setNextDeskView("Kept"); close(); })} />}
     {card && <KeepCard items={items} exiting={!!pendingExit.current}
       cancel={() => { pendingExit.current = undefined; setCard(false); }}
       finish={saved => {
