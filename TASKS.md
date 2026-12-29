@@ -1,6 +1,6 @@
 # GraceRead V1 — Tasks and verification
 
-**2026-12-28 · Concept confirmed · T06 offline-complete on main · 2026-12-29.** This is the handoff for [the V1 contract](PROJECT.md). The product owner confirmed [D-001 through D-016](DECISIONS.md#accepted-decisions). The order below is a proposed engineering sequence. It does not reduce the release scope.
+**2026-12-28 · Concept confirmed · T07 offline-complete on main · 2026-12-29.** This is the handoff for [the V1 contract](PROJECT.md). The product owner confirmed [D-001 through D-016](DECISIONS.md#accepted-decisions). The order below is a proposed engineering sequence. It does not reduce the release scope.
 
 ## Current state
 
@@ -9,8 +9,8 @@ T01 introduces the V1 entry point on `feature/HomePage` after the concept check 
 | Area | What exists | V1 gap |
 | --- | --- | --- |
 | Frontend | [App shell](src/App.tsx), [desk](src/direct/Desk.tsx), [direct reader](src/direct/Reader.tsx) and [typed client](src/direct/library.ts) | See [T05 verification and handoffs](#t05-headquarters-and-direct-reading). |
-| Persistence | [Rust library](src-tauri/src/library/mod.rs), [schema 3](src-tauri/src/library/schema.sql) and [baseline IR](src-tauri/src/library/ir.rs) | Forward migrations cover 1→2→3. Add new entity types and forward migrations. Legacy webview stores remain untouched. |
-| Intelligence | [Native credentials](src-tauri/src/sarvam/credentials.rs), [Rust jobs](src-tauri/src/jobs/mod.rs), Settings and [single-page extraction](src/direct/Scan.tsx) | See [T06 verification and open checks](#t06-permission-and-job-boundaries). Composition dispatch remains closed pending T07. |
+| Persistence | [Rust library](src-tauri/src/library/mod.rs), [schema 4](src-tauri/src/library/schema.sql) and [baseline IR](src-tauri/src/library/ir.rs) | Forward migrations cover 1→2→3→4. Per-edition reading state awaits T08. Legacy webview stores remain untouched. |
+| Intelligence | [Native credentials](src-tauri/src/sarvam/credentials.rs), [Rust jobs](src-tauri/src/jobs/mod.rs), Settings and [single-page extraction](src/direct/Scan.tsx) | See [T06 verification and open checks](#t06-permission-and-job-boundaries). See [T07 composition and live deferrals](#t07-composition-and-verification). |
 | Desktop | [Tauri configuration](src-tauri/tauri.conf.json), [Rust entry point](src-tauri/src/lib.rs), [GitHub release workflow](.github/workflows/release.yml) | One primary window, no V1 overlay or signed in-app updater. Linux and Windows builds currently share a matrix. |
 | Tests | [Desktop checks](tests/README.md) and the [T02 evaluation harness](tests/evaluation/README.md) exercise the webview, Rust importer and storage. | Add each future capability to the same harness and review the reference landmarks independently. |
 
@@ -44,7 +44,7 @@ Each item needs automated unit and integration coverage plus an actual desktop c
 
 ### Publication and thinking
 
-- [ ] **T07 — Compose and verify** · J01–J04, F03–F07. Compare the candidate pipelines in D-014. Build a live evidence-linked blueprint, enrich the IR and generate an intention-specific publication. Verify original anchors, claim types, source-first figures, fallback behaviour and labelled uncertainty. Reject unsupported output without losing the source.
+- [x] **T07 — Compose and verify** · J01–J04, F03–F07. Offline-complete on `main` at verified code `eaf5ecb` plus evidence-only `955c651`. See the [brief](docs/t07-brief.md), [branch results](docs/t07-results.md), [integrated review](docs/t07-review/README.md) and [live deferrals](#t07-composition-and-verification).
 - [ ] **T08 — Read and revisit a durable edition** · J03–J05, J10. Render isolated interactive modules, reversible beats, precise source jumps, progressive depth and snoozable guidance. Verify the uninterrupted reading test and offline reopening without recomposition. Recompose deliberately and recover both versions with their own history.
 - [ ] **T09 — Narrate and think aloud** · J05–J06, F08–F09. Test spoken language independent of prose, reverse seeking, eyes-away intelligibility, explicit sessions, live context, hands-free retrieval, clarification, silence and yielding to speech. Verify using physical microphone and headphones. Check rapid turn changes, duplicate actions and stale audio.
 
@@ -159,7 +159,7 @@ All ten runner tests passed after adding text report coverage for fidelity warni
 
 The desktop rerun exposed an intermittent Ctrl+F timeout after editing a restored note. The driver now waits for the editor to close and the reader to repaint before sending the shortcut. All four cases then passed with the full 93-second idle period, including offline restarts with and without a test key. Eight launches recorded zero external IP attempts. The test display lacked the AT-SPI service, so assistive technology verification remains open.
 
-Olah's HTML digest passed. Web ingestion is complete in T04; the live browser overlay half remains pending T11. Blueprint generation, edition rendering, multilingual narration, sketch critique, Keep and the complete journey remain pending. The separate `python3 tests/evaluation/run.py --live sarvam` command sends a single fixed synthetic prompt and may use credits. It was not run.
+Olah's HTML digest passed. Web ingestion is complete in T04; the live browser overlay half remains pending T11. Live blueprint quality, full edition reading, multilingual narration, sketch critique, Keep and the complete journey remain pending. The separate `python3 tests/evaluation/run.py --live sarvam` command sends a single fixed synthetic prompt and may use credits. It was not run.
 
 ### T04 source adapters and evaluation
 
@@ -186,6 +186,14 @@ Merged on `main` at `05272a5`. The shared seam, per-format contracts and recorde
 - **Reader controls.** `sarvam_connect` saves locally without inference. Settings handles credentials, a separate connection test and External Activity. [Scan.tsx](src/direct/Scan.tsx) offers non-blocking disclosure before sending one selected sparse PDF page for OCR.
 - **Four Rust audit fixes** redact storage and render errors (`2df62fc`), distinguish dormant checkpoints from active runners (`ed9703e`), recheck OCR credentials and notify pending retrievals (`54c767d`), and recover interrupted sends on first access (`c88c9ac`).
 - **Offline evidence · 2026-12-29.** Formatting, strict all-target Clippy, 128 Rust tests (8 ignored), the separate unavailable-keyring test, `npm run build`, 11/11 harness tests and 12/12 offline fixtures passed. The virtual KWin Wayland matrix passed 4/4 including one isolated rerun after compositor exit. Zero external socket attempts, zero live Sarvam calls and ₹0 spend. Injected UI checks do not establish live transport or billing.
-- **Open before live verification.** The scenario inventory covers 26/28 cases. Test simultaneous starts from separate desktop processes and credential replacement during an in-flight status read, then complete independent permission and integrity review. Subject to separate approval and confirmed costs, verify native prompt entry, one connection test and OCR of one sparse PDF page for **≤₹20 total**. Stop on uncertainty and never repeat a submission automatically.
+- **Follow-up.** T07 added both outstanding concurrency tests covering simultaneous starts from separate processes and credential replacement during an in-flight status read. Independent permission and integrity review remains open before live verification.
 
-**Next task — T07.** Compose and verify an evidence-linked edition. [Open decisions](DECISIONS.md#open-decisions) have named evaluation points. Full-book processing, ambient awareness, direct photo markup and platform expansion remain deferred.
+### T07 composition and verification
+
+- **Durability.** The transactional SQLite 3→4 migration adds composition journal actions, durable checkpoints, immutable edition versions, a primary edition pointer, beats, evidence references and publication assets.
+- **Scope and composition.** Rust authorises `ComposeFull` and `ComposeChapter`. Sentinel tests exclude adjacent chapters from the input and prompt prefix. The bounded, cancellable six-pass pipeline includes Sarvam 105B transport and a static prompt-prefix caching hook. Strict blueprint, topology and evidence checks precede trusted SVG rendering. Conservative lexical checks can reject valid paraphrases.
+- **Desktop.** Desk composition shows incremental SVG strokes as blueprint discoveries arrive and uses verified topology for the finished plate. The [integrated review](docs/t07-review/README.md) supersedes the earlier pending UI and desktop status.
+- **Offline gates · 2026-12-29.** Formatting, strict all-target Clippy, 181 Rust tests (8 ignored), `npm run build` (36 modules), 11/11 evaluation contracts, 4/4 T07 fixtures and 12/12 offline corpus cases passed. Virtual KWin Wayland passed 4/4 Direct cases, 3/3 native composition and recovery launches with scripted transport, and Headquarters plus restart. Zero external socket attempts, zero live Sarvam calls and ₹0 spend.
+- **Separate opt-ins after T08 lands.** Inspect the live edition end to end in the beat reader. Confirm approval and enforceable limits separately for T06 (native key entry, one key test and OCR of one sparse PDF page, **≤₹20 total**) and T07 (compose one or two short public fixtures with Sarvam 105B, **≤₹40 total**). Stop on uncertain cost or submission status. The existing synthetic classification probe cannot verify composition. Measure quality, latency, provider billing and reported cache use against [D-014](DECISIONS.md#d-014--prove-model-roles-through-repeated-experiments) and [O-02/O-03](DECISIONS.md#open-decisions). Routing comparisons and release thresholds remain open.
+
+**Next task — T08.** Read, inspect and revisit durable editions offline. Full-book processing, ambient awareness, direct photo markup and platform expansion remain deferred.
