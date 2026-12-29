@@ -20,7 +20,8 @@
   background: var(--gr-paper-raised);
   border: var(--gr-rule);
   border-radius: var(--gr-radius-pill);
-  width: 108px;
+  width: clamp(160px, 20vw, 320px);
+  text-overflow: ellipsis;
   padding: 6px 10px;
   font: var(--gr-type-meta);
 }

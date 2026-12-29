@@ -57,10 +57,7 @@ async fn access_state(
             .map_err(|_| StateError::Storage)?
             .ok_or(StateError::Missing)?;
         match update {
-            Some(value) => {
-                validation::validate(&edition.blueprint, &value)?;
-                state::save(&store, &edition, value)
-            }
+            Some(value) => state::save(&store, &edition, value),
             None => {
                 let value = state::load(&store, &edition)?;
                 validation::validate(&edition.blueprint, &value)

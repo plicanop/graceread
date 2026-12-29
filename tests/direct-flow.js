@@ -12,8 +12,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function check(value, message) {
   if (!value) throw Error(message);
 }
-async function until(test, label) {
-  for (let n = 0; n < 120; n++) {
+async function until(test, label, attempts = 120) {
+  for (let n = 0; n < attempts; n++) {
     if (test()) return;
     await sleep(60);
   }
@@ -745,14 +745,23 @@ async function nativeChapter(phase) {
     await until(() => $(".blueprint")?.innerText.includes("evidence"), "next pass");
   }
   await until(() => $(".plate img.drawing")?.naturalWidth, "Rust topology plate");
+  if (phase === "resume") await capture("desk");
   $(".plate").focus();
   if (phase === "resume") {
     await capture("plate");
     await click("Read Directly");
     await until(() => $(".flow"), "chapter reader");
     await click("Outline");
+    $(".outline button:nth-child(2)").click();
+    await until(() => $(".pager input").value === "2" && $(".flow"), "catchments");
+    await click("Outline");
+    check($(".outline [aria-current]").innerText.includes("Catchments"), "chapter marker");
+    await capture("direct");
     $(".outline button:last-child").click();
     await until(() => $(".pager input").value === "3" && $(".flow"), "appendix");
+    await zoomCheck();
+    $(".viewport").scrollTop = 0;
+    await sleep(500);
     await click("Add note");
     type("dialog textarea", "Direct only");
     await click("Save");
@@ -761,8 +770,12 @@ async function nativeChapter(phase) {
     await until(() => $(".plate img.drawing")?.naturalWidth, "finished artwork");
   } else {
     check(!(await invoke("sarvam_status")), "expected no key");
+    await click("Settings");
+    document.querySelectorAll(".drawer input")[1].click();
+    await click("Close");
     $(".plate").click();
     await until(() => $('.publication[aria-busy=false]'), "primary edition restart");
+    check(getComputedStyle($(".spread")).animationDuration === "0.12s", "reduced edition motion");
     check($('[data-node=Streams][aria-pressed=true]') && !button("Hide detail"), "primary history");
     await returnDesk();
     await until(() => $(".versions summary"), "earlier versions");
@@ -772,6 +785,7 @@ async function nativeChapter(phase) {
   if (phase === "resume") $(".plate").click();
   await until(() => $('.publication[aria-busy=false]'), "saved edition");
   if (phase === "resume") {
+    await nativeBeats();
     await click("Show detail");
     await click("Snooze guidance");
     $('[data-edge="0"]').click();
@@ -781,11 +795,23 @@ async function nativeChapter(phase) {
   }
   await until(() => $(".publication .claim button"), "prepared claims");
   check($(".publication").innerText.includes("source · asserted"), "provenance");
-  $(".claim button").click();
-  await until(() => $("dialog .match"), "chapter evidence");
-  check(Array.from(document.querySelectorAll("dialog .match"), word => word.dataset.word).join() ===
-    "1,2,3,4,5,6,7", "native half-open range");
-  await click("Back to edition");
+  const citation = $(".claim button");
+  const y = $(".narrative").scrollTop;
+  for (const escape of [true, false]) {
+    citation.focus();
+    citation.click();
+    await until(() => $("dialog .match"), "chapter evidence");
+    check(Array.from(document.querySelectorAll("dialog .match"), word => word.dataset.word).join() ===
+      "1,2,3,4,5,6,7", "native half-open range");
+    if (escape) {
+      await capture("source");
+      $("dialog").dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}));
+    } else await click("Back to edition");
+    await until(() => !$("dialog") && document.activeElement === citation, "source focus");
+    check($(".publication").dataset.beatId === "route" && $(".narrative").scrollTop === y &&
+      $('[data-edge="0"][aria-pressed=true]') && button("Hide detail"), "native source return");
+  }
+  await capture("returned");
   await returnDesk();
   if (phase === "resume") {
     await click("Compose again");
@@ -797,13 +823,15 @@ async function nativeChapter(phase) {
     await click("Compose Edition");
     await until(() => $(".disclosure")?.innerText.includes("Page 2"), "fresh scope");
     await click("Start composition");
-    await until(() => $(".versions summary") && $(".plate img.drawing")?.naturalWidth, "new publication");
+    // The debug transport holds pass two for ten seconds on every fresh job.
+    await until(() => $(".versions summary") && $(".plate img.drawing")?.naturalWidth, "new publication", 400);
     $(".plate").click();
     await until(() => $('.publication[aria-busy=false]'), "replacement opened");
     check(!button("Hide detail") && button("Snooze guidance"), "replacement inherited old state");
     $('[data-node=Streams]').click();
     await until(() => $('[data-node=Streams][aria-pressed=true]'), "new selection");
     await returnDesk();
+    await nativeSaveFailures();
   }
   check(!window.forbidden.length, "unexpected paid action on reopen");
 }
@@ -986,6 +1014,11 @@ async function directErgonomics() {
   check($(".outline [aria-current]")?.innerText.includes("Mechanism"), "chapter extent");
   window.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape"}));
   await until(() => !$(".outline") && document.activeElement === button("Outline"), "outline focus");
+  await zoomCheck();
+  await returnDesk();
+}
+
+async function zoomCheck() {
   const view = $(".viewport");
   view.scrollTop = 1234;
   await sleep(80);
@@ -999,7 +1032,6 @@ async function directErgonomics() {
   await click("Reset zoom");
   check(button("Reset zoom").innerText === "100%" &&
     Math.abs(line.getBoundingClientRect().top - before) < 36, "zoom reset");
-  await returnDesk();
 }
 
 async function beatChecks() {
@@ -1157,4 +1189,95 @@ async function figureChecks(edition, states, direct) {
   }
   await returnDesk();
   window.testInvoke = original;
+}
+
+async function nativeBeats() {
+  const view = $(".narrative");
+  const at = id => $(".publication").dataset.beatId === id;
+  const snapshot = () => JSON.stringify([$(".diagram img").src, $(".visual-stage").innerText]);
+  await until(() => $(".diagram img")?.naturalWidth, "verified diagram");
+  window.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowRight"}));
+  await until(() => at("inflow"), "keyboard inflow");
+  const expected = snapshot();
+  check(!$("[data-node=Reservoirs]") && !$('[data-edge="1"]'), "inactive endpoints");
+  await click("Next beat");
+  check(at("outflow") && !$('[data-edge="0"]') && $("[data-node=Reservoirs]"), "visual union");
+  $('[data-edge="1"]').click();
+  await until(() => $(".mention[aria-pressed=true]")?.innerText === "supply", "original edge index");
+  const editionId = $(".publication").dataset.editionId;
+  await sleep(650);
+  const state = await invoke("get_edition_state", {editionId});
+  check(state.beatId === "outflow" && state.selectedEdgeIndex === 1 && state.selectedNodeId === null,
+    "visual-only endpoint persistence");
+  await click("Previous beat");
+  check(snapshot() === expected, "reverse drift");
+  const select = $(".edition-head select");
+  function jump(i) {
+    select.value = String(i);
+    select.dispatchEvent(new Event("change", {bubbles:true}));
+  }
+  jump(0);
+  await until(() => at("route"), "first beat");
+  jump(1);
+  await until(() => at("inflow"), "direct jump");
+  check(snapshot() === expected, "jump drift");
+  for (let n = 0; n < 360; n++) {
+    view.scrollTop = view.children[n % 3].offsetTop + n % 90;
+    await new Promise(requestAnimationFrame);
+  }
+  await until(() => at("outflow"), "scroll end");
+  view.scrollTop = view.children[1].offsetTop;
+  await until(() => at("inflow"), "scroll back");
+  check(snapshot() === expected, "scroll drift");
+  jump(0);
+  await until(() => at("route"), "reset beat");
+  $(".mention").click();
+  await until(() => $('[data-node=Rain][aria-pressed=true]'), "linked node");
+  $('[data-edge="0"]').click();
+  await until(() => $(".mention[aria-pressed=true]")?.innerText === "feeds", "linked edge");
+  await capture("edition");
+  await click("Reset view");
+  check(!$(".publication [aria-pressed=true]") && !$(".selected-item"), "reset selection");
+}
+
+async function nativeSaveFailures() {
+  const original = window.testInvoke;
+  const fault = async name => check((await fetch("/" + name, {method:"POST"})).ok, name);
+  for (const [code, message] of [["storage","free space"], ["invalid","closing some details"],
+    ["missing","no longer"], ["conflict","newer position"]]) {
+    await until(() => $(".plate img.drawing")?.naturalWidth, "retry plate");
+    $(".plate").click();
+    await until(() => $('.publication[aria-busy=false]'), "failure reader");
+    const editionId = $(".publication").dataset.editionId;
+    const state = await invoke("get_edition_state", {editionId});
+    if (code === "storage") await fault("block-write");
+    if (code === "conflict") await invoke("save_edition_state", {editionId, state});
+    // Exercise Rust's actual error serialization with a missing ID or ambiguous selection.
+    window.testInvoke = (cmd, args, options) => {
+      if (cmd === "save_edition_state") {
+        if (code === "missing") args = {...args, editionId:"absent"};
+        if (code === "invalid") args = {...args, state:{...args.state, selectedEdgeIndex:0}};
+      }
+      return original(cmd, args, options);
+    };
+    await click("Snooze guidance");
+    await click("← Desk");
+    await until(() => $(".publication [role=alert]")?.innerText.includes(message) &&
+      button("Retry") && button("Leave without saving"), code);
+    window.testInvoke = original;
+    if (code === "storage") {
+      await fault("allow-write");
+      await click("Retry");
+      await until(() => $(".plate img.drawing"), "retry exit");
+      check((await invoke("get_edition_state", {editionId})).guidanceSnoozed, "retry lost");
+      $(".plate").click();
+      await until(() => $('.publication[aria-busy=false]'), "retry reopen");
+      await click("Restore guidance");
+      await returnDesk();
+    } else {
+      await click("Leave without saving");
+      await until(() => $(".plate"), "discard exit");
+      check(!(await invoke("get_edition_state", {editionId})).guidanceSnoozed, "discard wrote");
+    }
+  }
 }

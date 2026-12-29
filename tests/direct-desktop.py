@@ -54,7 +54,18 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self):
-        if self.path in ("/settings", "/preview", "/activity", "/compose", "/blueprint", "/plate") and self.server.capture:
+        if self.path in ("/block-write", "/allow-write") and self.server.chapter_db:
+            with sqlite3.connect(self.server.chapter_db) as db:
+                if self.path == "/block-write":
+                    db.execute("""CREATE TRIGGER reject_save BEFORE UPDATE ON edition_reading_state
+                                  BEGIN SELECT RAISE(ABORT, 'offline fault'); END""")
+                else:
+                    db.execute("DROP TRIGGER reject_save")
+            self.send_response(200)
+            self.end_headers()
+            return
+        if self.path in ("/desk", "/direct", "/edition", "/source", "/returned",
+                         "/settings", "/preview", "/activity", "/compose", "/blueprint", "/plate") and self.server.capture:
             folder = self.server.capture
             env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=(folder / "bus").read_text().strip(),
                        XDG_CONFIG_HOME=str(folder / "config"), XDG_DATA_HOME=str(folder / "data"))
@@ -88,6 +99,7 @@ def launch(server, folder, identifier, saved, restart, idle, build, headquarters
     capture = Path(folder_name) if folder_name and saved and (phase or build is False) else None
     if capture:
         assert os.environ["WAYLAND_DISPLAY"] == "wayland-" + capture.name
+    server.chapter_db = folder / identifier / "v1/library.sqlite3" if phase == "resume" else None
     server.capture = capture
     params = dict(phase=phase, capture=bool(capture), headquarters=headquarters, saved=saved, restart=restart, idle=idle, identifier=identifier)
     settings = folder / "gtk-3.0"
@@ -107,7 +119,8 @@ def launch(server, folder, identifier, saved, restart, idle, build, headquarters
         window.progressHandler = args.handler;
       if (["start", "resume"].includes(window.directTest.phase) && ["start_job", "resume_job"].includes(command))
         return window.__TAURI_INTERNALS__.invoke(command, args, options);
-      if ((window.linear && command === "render_page") ||
+      if ((command === "save_position" && document.querySelector(".publication")) ||
+          (window.linear && command === "render_page") ||
           ["start_job", "resume_job", "extract_page", "sarvam_test", "sarvam_connect", "sarvam_disconnect"].includes(command)) {
         window.forbidden.push(command);
         return Promise.reject("Forbidden reader command");
@@ -210,7 +223,7 @@ def chapter_case(folder, identifier, port, saved):
                         assert db.execute("SELECT selected_edge_index,selected_node_id,guidance_snoozed "
                                           "FROM edition_reading_state s JOIN editions e ON s.edition=e.id "
                                           "ORDER BY e.version").fetchall() == [(0, None, 1), (None, "Streams", 0)]
-                        assert db.execute("SELECT page FROM documents").fetchall() == [(3,)]
+                        assert db.execute("SELECT page,offset FROM documents").fetchall() == [(3, 0)]
                         assert db.execute("SELECT body FROM notes").fetchall() == [("Direct only",)]
         finally:
             server.shutdown()

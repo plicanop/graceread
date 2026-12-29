@@ -34,9 +34,14 @@ impl CompositionTransport for Offline {
                 Pass::Evidence => {
                     json!({"claims":[{"id":"flow","text":quote,"origin":"source","status":"asserted","evidence":[evidence]}]})
                 }
-                Pass::Visuals => json!({"visuals":[]}),
+                Pass::Visuals => json!({"visuals":[{"id":"outlet","kind":"topology",
+                    "caption":"Streams supply reservoirs.","nodeIds":["Reservoirs"],"evidence":[evidence]}]}),
                 Pass::Narrative => {
-                    json!({"beats":[{"id":"route","prose":quote,"claimIds":["flow"],"nodeIds":["Rain","Streams","Reservoirs"],"visualId":null}]})
+                    json!({"beats":[
+                        {"id":"route","prose":quote,"claimIds":["flow"],"nodeIds":["Rain","Streams","Reservoirs"],"visualId":null},
+                        {"id":"inflow","prose":"Rain feeds streams.","claimIds":["flow"],"nodeIds":["Rain","Streams"],"visualId":null},
+                        {"id":"outflow","prose":"Streams supply reservoirs.","claimIds":["flow"],"nodeIds":["Streams"],"visualId":"outlet"}
+                    ]})
                 }
                 Pass::Verification => json!({"verified":true}),
             };

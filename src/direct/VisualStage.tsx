@@ -37,12 +37,17 @@ function diagram(edition: Edition, snapshot: Snapshot) {
       x: Number(rect.getAttribute("x")), y: Number(rect.getAttribute("y")),
       width: Number(rect.getAttribute("width")), height: Number(rect.getAttribute("height"))});
   }
+  const paper = getComputedStyle(document.documentElement).getPropertyValue("--gr-paper-raised").trim();
   for (const [i, group] of Array.from(links).entries()) {
     const edge = edition.blueprint.edges[i];
     const text = group.querySelector("text");
     if (!text || !group.querySelector("path") || group.getAttribute("data-edge-from") !== edge.from ||
         group.getAttribute("data-edge-to") !== edge.to || group.getAttribute("data-claim-id") !== edge.claimId ||
         text.textContent !== edge.label) return;
+    // Keep a crossing arrow from striking through its label in image mode.
+    text.setAttribute("paint-order", "stroke fill");
+    text.setAttribute("stroke", paper);
+    text.setAttribute("stroke-width", "3");
     const eligible = edges.find(item => item.index === i);
     if (!eligible || (selected && selected.index !== i) ||
         (selectedNodeId && selectedNodeId !== edge.from && selectedNodeId !== edge.to))
@@ -67,7 +72,7 @@ function Drawing({edition, snapshot, inspect}: {
     const view = area.current;
     if (!view) return;
     const selected = view.querySelector<HTMLElement>('[aria-pressed=true]');
-    const targets = selected ? [selected] : Array.from(view.querySelectorAll("button"));
+    const targets = Array.from(view.querySelectorAll("button"));
     // Centre the participating nodes, or the first one if the graph spans
     // multiple viewports. Offsets are relative to the unscaled image.
     if (!targets.length) return;
@@ -75,6 +80,11 @@ function Drawing({edition, snapshot, inspect}: {
     const top = Math.min(...targets.map(item => item.offsetTop));
     const width = Math.max(...targets.map(item => item.offsetLeft + item.offsetWidth)) - left;
     const height = Math.max(...targets.map(item => item.offsetTop + item.offsetHeight)) - top;
+    if (selected && (width > view.clientWidth || height > view.clientHeight)) {
+      view.scrollLeft = selected.offsetLeft + (selected.offsetWidth - view.clientWidth) / 2;
+      view.scrollTop = selected.offsetTop + (selected.offsetHeight - view.clientHeight) / 2;
+      return;
+    }
     view.scrollLeft = left + (Math.min(width, view.clientWidth) - view.clientWidth) / 2;
     view.scrollTop = top + (Math.min(height, view.clientHeight) - view.clientHeight) / 2;
   }, [drawing]);
