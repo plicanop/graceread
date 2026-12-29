@@ -26,13 +26,20 @@ export function staticDrawing(svg: string) {
 }
 
 function imageSource(svg: string) {
-  return staticDrawing(svg) && "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  const root = staticDrawing(svg);
+  if (!root) return;
+  root.classList.add("gr-svg-plate");
+  // CSS outside the image cannot reach its children. Strip stage detail from
+  // this detached copy, including labels from editions predating semantic hooks.
+  root.querySelectorAll('.gr-stage-only, .gr-edge-label, g[data-kind="edge"] text')
+    .forEach(element => element.remove());
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(root));
 }
 
 export function Topology({edition}: {edition: Edition}) {
   const src = useMemo(() => imageSource(edition.topologySvg), [edition.topologySvg]);
   const [failed, setFailed] = useState(false);
-  return src && !failed ? <img className="drawing" alt={"Verified topology · " + edition.summary.title}
+  return src && !failed ? <img className="drawing gr-svg-plate" alt={"Verified topology · " + edition.summary.title}
     src={src} onError={() => setFailed(true)} /> : null;
 }
 

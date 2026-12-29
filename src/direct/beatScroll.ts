@@ -68,5 +68,5 @@ export function useBeatScroll({edition}: Opening, {latest, update}: Position) {
     update({beatId: beats[index].id, offset: 0, ...reset});
     place();
   }, [beats, place, ready, update]);
-  return {pane, ready, jump, sample};
+  return {pane, ready, jump, sample, place};
 }

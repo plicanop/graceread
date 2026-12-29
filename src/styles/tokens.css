@@ -1,27 +1,36 @@
 /* DESIGN.md · Shared values only. Each surface owns its selectors. */
 :root {
-  --gr-paper: #f8f5ed;
-  --gr-paper-raised: #fdfbf6;
-  --gr-paper-tint: #eae8df;
-  --gr-ink: #23261f;
-  --gr-ink-muted: #565b50;
-  --gr-ink-rule: #c9c9bf;
-  --gr-ink-accent: #934121;
-  --gr-ink-focus: var(--gr-ink-accent);
-  --gr-glass: rgb(250 249 244 / 85%);
-  --gr-glass-edge: rgb(43 45 34 / 18%);
-  --gr-glass-blur: 16px;
-  --gr-glass-fallback: var(--gr-paper-raised);
+  --paper-canvas: #F5F2EB;
+  --paper-sheet: #FAF8F3;
+  --paper-recess: #ECE7DC;
+  --ink-primary: #161513;
+  --ink-muted: #57534C;
+  --rule-hairline: #D5CFC2;
+  --ink-accent: #B83B24;
 
-  --gr-font-sans: "Futura", "Avenir Next", "Inter", "Adwaita Sans", system-ui, sans-serif;
-  --gr-type-prose: 400 clamp(1.125rem, 1.45vw, 1.3125rem) / 1.72 var(--gr-font-sans);
-  --gr-measure: 64ch;
-  --gr-font-math: "STIX Two Math", "Latin Modern Math", "Cambria Math", math, serif;
-  --gr-font-mono: "Adwaita Mono", "Noto Sans Mono", ui-monospace, monospace;
+  --gr-paper: var(--paper-canvas);
+  --gr-paper-raised: var(--paper-sheet);
+  --gr-paper-tint: var(--paper-recess);
+  --gr-ink: var(--ink-primary);
+  --gr-ink-muted: var(--ink-muted);
+  --gr-ink-rule: var(--rule-hairline);
+  --gr-ink-accent: var(--ink-accent);
+  --gr-ink-focus: var(--ink-accent);
+  --gr-glass: rgba(245, 242, 235, 0.80);
+  --gr-glass-edge: var(--rule-hairline);
+  --gr-glass-blur: 18px;
+  --gr-glass-fallback: rgba(245, 242, 235, 0.94);
+  --gr-elevation: inset 0 1px 0 #ffffffde, 0 5px 18px #1615130a, 0 1px 3px #16151308;
+
+  --gr-font-sans: "Instrument Sans", "IBM Plex Sans", Inter, "Adwaita Sans", system-ui, sans-serif;
+  --gr-type-prose: 400 18px / 1.65 var(--gr-font-sans);
+  --gr-measure: 60ch;
+  --gr-font-math: "KaTeX_Main", "STIX Two Math", "Latin Modern Math", math, serif;
+  --gr-font-mono: "IBM Plex Mono", "Adwaita Mono", "Noto Sans Mono", ui-monospace, monospace;
   --gr-type-title: 500 clamp(2rem, 3.4vw, 3.5rem) / 1.18 var(--gr-font-sans);
   --gr-type-body: 400 1rem / 1.55 var(--gr-font-sans);
   --gr-type-control: 500 0.875rem / 1.4 var(--gr-font-sans);
-  --gr-type-math: 400 1em / 1.5 var(--gr-font-math);
+  --gr-type-math: 400 1.08em / 1.5 var(--gr-font-math);
   --gr-type-meta: 400 0.75rem / 1.5 var(--gr-font-mono);
 
   --gr-hairline: 1px;

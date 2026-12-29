@@ -122,6 +122,33 @@ function JobLine({job}: {job: Job}) {
   </li>;
 }
 
+export function ActivityPill() {
+  const {jobs} = useActivity();
+  const running = jobs.filter(active).length;
+  const recovery = jobs.some(job => job.state === "uncertain" || job.state === "failed");
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function outside(event: PointerEvent) {
+      if (ref.current && !ref.current.contains(event.target as Node)) ref.current.open = false;
+    }
+    window.addEventListener("pointerdown", outside);
+    return () => window.removeEventListener("pointerdown", outside);
+  }, []);
+  if (!running && !recovery) return null;
+  return <details className="activity micro" ref={ref} onKeyDown={e => {
+    if (e.key === "Escape") {
+      e.currentTarget.open = false;
+      e.currentTarget.querySelector("summary")?.focus();
+      e.stopPropagation();
+    }
+  }}>
+    <summary className="glass" aria-label="External activity">
+      <span role="status">{running ? running + " active" : "Review activity"}</span>
+    </summary>
+    <Activity expanded />
+  </details>;
+}
+
 export function Activity({expanded = false}: {expanded?: boolean}) {
   const {jobs, warning, refresh} = useActivity();
   const running = jobs.filter(active).length;

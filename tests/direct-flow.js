@@ -61,21 +61,23 @@ async function upload(path, name, drop = false) {
     input.dispatchEvent(new Event("change", { bubbles: true }));
   }
   await until(() => $(".drawer button.solid:not(:disabled)"), "local import");
-  await click("Read Directly");
+  await click("Read Directly (Local)");
+  await until(() => $(".reader, .queue [role=alert]") || button("Open locally"), "import result");
+  if (button("Open locally")) await click("Open locally");
 }
 
 async function headquarters() {
-  await until(() => $(".empty") || $(".plate"), "headquarters");
+  await until(() => $(".canvas > .empty") || $(".plate"), "headquarters");
   const input = $("input[type=file]");
   check(input.accept === ".pdf,.epub,.md,.markdown,.html,.htm", "chooser filters");
   if (!restart) {
     await click("+ Add");
     type("input[type=url]", "https://example.invalid/article");
     await until(() => $(".drawer").innerText.includes("URL fetching"), "offline guidance");
-    check(button("Read Directly").disabled && button("Compose Edition").disabled, "URL action");
+    check(button("Read Directly (Local)").disabled && button("Compose Edition").disabled, "URL action");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     await click("Kept");
-    check($(".empty h1").innerText === "Kept", "empty Kept");
+    check($(".kept-stage h1").innerText === "Kept", "empty Kept");
     await click("Desk");
     for (const [path, ext] of [["sample","pdf"], ["epub","epub"], ["markdown","md"],
       ["markdown","markdown"], ["html","html"], ["html","htm"]]) {
@@ -90,7 +92,7 @@ async function headquarters() {
   const docs = await invoke("list_documents");
   check(docs.map(d => d.format).sort().join() === "epub,html,markdown,pdf", "deduplicated formats");
   check(docs.every(d => !d.origin && d.eligibility), "private metadata");
-  check(document.querySelectorAll(".archive .plate").length === 3, "archive");
+  check(document.querySelectorAll(".peek .plate, .archive .plate").length === 3, "archive");
   await click("Library");
   check(document.querySelectorAll(".archive .plate").length === 4, "library");
   $(".plate").focus();
@@ -147,7 +149,7 @@ async function linearSources(pdf) {
   check($(".reduce") &&
     getComputedStyle(meta).transitionDuration === "0.12s" &&
     getComputedStyle(meta).transform === "none", "reduced motion");
-  check(getComputedStyle($(".glass")).backgroundColor === "rgb(253, 251, 246)", "solid fallback");
+  check(getComputedStyle($(".glass")).backgroundColor === "rgba(245, 242, 235, 0.94)", "solid fallback");
   window.linear = true;
   for (const [path, ext] of [["epub","epub"],["markdown","md"],["html","htm"],["olah","html"],["hostile","html"]]) {
     if (!restart) await upload("/" + path, path + "." + ext);
@@ -155,6 +157,7 @@ async function linearSources(pdf) {
       const bytes = await (await fetch("/" + path)).arrayBuffer();
       const digest = new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
       const id = Array.from(digest, n => n.toString(16).padStart(2,"0")).join("");
+      await click("Library");
       $('[data-id="' + id + '"]').click();
     }
     await until(() => $(".flow"), "flow " + path);
@@ -232,6 +235,7 @@ async function linearSources(pdf) {
   }
   window.linear = false;
   if (!restart) {
+    await click("Library");
     const markdown = (await invoke("list_documents")).find(doc => doc.format === "markdown");
     const plate = $('[data-id="' + markdown.id + '"]');
     plate.closest(".work").querySelector(".plate-meta button:last-of-type").click();
@@ -245,6 +249,7 @@ async function linearSources(pdf) {
     await click("Close");
   }
   check(window.forbidden.length === 0, "unexpected bitmap or OCR");
+  await click("Library");
   $('[data-id="' + pdf.id + '"]').click();
   await page(4);
 }
@@ -343,8 +348,8 @@ async function credentials() {
 }
 
 async function checkpoints() {
-  await until(() => $(".canvas .activity summary"), "startup journal");
-  $(".canvas .activity summary").click();
+  await until(() => $(".micro summary"), "startup journal");
+  $(".micro summary").click();
   await until(() => button("Resume"), "acknowledged checkpoint");
   check(!$('[data-state=uncertain] button') &&
     $('[data-state=uncertain]').innerText.includes("May already have been charged"), "unsafe recovery");
@@ -468,13 +473,16 @@ function previewBridge() {
 
 async function previewChecks() {
   await until(() => $(".plate"), "preview library");
+  check(matchMedia("(prefers-reduced-motion: reduce)").matches === window.directTest.reduced,
+    "GTK motion preference did not reach WebKit");
+  await galleryChecks();
   const scan = $('[data-id="scan"]').closest(".work");
   check(scan.innerText.includes("Missing text") &&
     scan.querySelector(".plate-meta button:last-of-type").disabled, "deferred scan");
   await click("+ Add");
   type("input[type=url]", "https://example.invalid/article");
   await until(() => $(".drawer").innerText.includes("URL fetching"), "offline guidance");
-  check(button("Compose Edition").disabled && button("Read Directly").disabled, "URL actions");
+  check(button("Compose Edition").disabled && button("Read Directly (Local)").disabled, "URL actions");
   const transfer = new DataTransfer();
   transfer.items.add(new File(["# Sample"], "notes.md"));
   const input = $("input[type=file]");
@@ -506,7 +514,11 @@ async function previewChecks() {
   await click("Settings");
   document.querySelectorAll(".drawer input")[1].click();
   await click("Close");
+  $(".archive .plate").focus();
+  await sleep(200);
+  check(getComputedStyle($(".archive .work")).transform === "none", "reduced gallery lift");
   await directErgonomics();
+  await click("Library");
   await compositionFlow("short");
 }
 
@@ -587,18 +599,22 @@ async function compositionFlow(id) {
         if ($(".reduce")) check(getComputedStyle(path).animationDuration === "0.12s" &&
           getComputedStyle(path).animationName === "appear", "motion fallback");
         emit("job_changed", {...job, state:"fetching", version:3, externalActive:false});
+        await until(() => !$(".micro"), "paused job stays in Settings");
+        await click("Settings");
+        $(".drawer .activity summary").click();
         await until(() => button("Resume") && $(".activity").innerText.includes("Sarvam may use credits"),
           "explicit checkpoint recovery");
         await click("Cancel");
         await until(() => $('[data-state=cancelled]') && !$(".blueprint"), "cancelled");
+        await click("Close");
         continue;
       }
       emit("composition_progress", {...progress, verified:true, version:3, pass:"verification"});
       await until(() => $('[data-verified=true] .relationship'), "verified link");
       edition = {summary:{id:"local", version:2, title:"Notes", scope:job.scope},
         topologySvg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120">' +
-          nodes.map(({id}, i) => `<g data-kind="node" data-node-id="${id}" data-label="${id}"><rect x="${i*200+10}" y="40" width="100" height="40" stroke="black" fill="none"/><text x="${i*200+30}" y="65">${id}</text></g>`).join("") +
-          '<g data-kind="edge" data-edge-from="Input" data-edge-to="Output" data-claim-id="c"><path stroke="black" d="M110 60H210"/><text x="160" y="54" text-anchor="middle">supports</text></g></svg>',
+          nodes.map(({id}, i) => `<g class="gr-node" data-kind="node" data-node-id="${id}" data-label="${id}"><rect x="${i*200+10}" y="40" width="100" height="40" stroke="black" fill="none"/><text x="${i*200+30}" y="65">${id}</text></g>`).join("") +
+          '<g class="gr-edge" data-edge-index="0" data-kind="edge" data-edge-from="Input" data-edge-to="Output" data-claim-id="c"><path stroke="black" d="M110 60H210"/><rect class="gr-edge-label-bg gr-stage-only" x="130" y="40" width="60" height="15" fill="#faf8f3"/><text class="gr-edge-label gr-stage-only" x="160" y="54" text-anchor="middle">supports</text></g></svg>',
         blueprint:{schemaVersion:1, title:"Notes", nodes, edges, visuals:[],
           claims:[{id:"c", origin:"commentary", status:"hypothesis", text:"A hypothesis", evidence:[evidence]}],
           beats:["Opening", "Reasoning", "Conclusion"].map((name, i) => ({id:name,
@@ -609,6 +625,9 @@ async function compositionFlow(id) {
       emit("job_changed", {...job, version:3, state:"sending", externalActive:true});
     }
     await until(() => plate().querySelector("img.drawing")?.naturalWidth, "published SVG");
+    check(!$(".micro") && !document.body.innerText.includes("External activity completed"), "completed desk chrome");
+    const plateSvg = decodeURIComponent(plate().querySelector("img").src.split(",")[1]);
+    check(plateSvg.includes("gr-svg-plate") && !/gr-edge-label|gr-stage-only/.test(plateSvg), "plate detail");
     const direct = window.directWrites;
     const open = async () => {
       await until(() => plate()?.getAttribute("aria-busy") === "false", "loaded plate");
@@ -620,6 +639,9 @@ async function compositionFlow(id) {
       $(".claim small").innerText.includes("commentary · hypothesis"), "continuous reading");
     check(getComputedStyle($(".spread")).animationDuration === "0.12s", "reduced transition");
     check(!writes, "wrote during restore");
+    check(!$(".companion") && document.querySelectorAll(".inline .visual-stage").length === 3,
+      "reduced motion must unpin and interleave");
+    check(getComputedStyle(activeStage()).animationDuration === "0.12s", "inline crossfade");
     await beatChecks();
     check(writes < 50, "scroll writes not coalesced");
     const selected = () => $('[data-edge="0"][aria-pressed=true]');
@@ -643,7 +665,7 @@ async function compositionFlow(id) {
     check(writes === count && selected() && button("Restore guidance") && button("Hide detail") &&
       Math.abs($(".narrative").scrollTop - place) < 2, "lost resume");
     failing = true;
-    await click("Reset view");
+    activeStage().querySelector(".figure-head button").click();
     await click("← Desk");
     await until(() => button("Leave without saving") && button("Retry"), "failed exit");
     check($(".publication") && !$(".desk"), "closed on failure");
@@ -668,8 +690,25 @@ async function compositionFlow(id) {
     document.querySelectorAll(".drawer input")[1].click();
     await click("Close");
     await open();
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+    if (window.directTest.reduced) {
+      check(!$(".reduce") && !$(".companion") && $(".inline .visual-stage") &&
+        getComputedStyle($(".spread")).animationDuration === "0.12s", "system reduced motion");
+    } else {
       check(getComputedStyle($(".spread")).animationDuration === "0.325s", "plate continuity");
+    }
+    visualChecks();
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      check(getComputedStyle($(".companion")).position === "sticky", "stage not pinned");
+      const pin = $(".narrative [aria-current=step] .prose .citation");
+      const rect = $(".visual-stage").getBoundingClientRect();
+      pin.click();
+      await until(() => $(".aperture .match"), "inline citation");
+      const slot = $(".aperture").getBoundingClientRect();
+      check(!$(".publication dialog") && slot.left === rect.left && slot.top === rect.top &&
+        slot.width === rect.width && slot.height === rect.height, "aperture moved the stage");
+      window.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape"}));
+      await until(() => document.activeElement === pin, "citation return");
+    }
     const other = {...states.get("local"), revision:states.get("local").revision + 1};
     states.set("local", other);
     await click("Next beat");
@@ -693,7 +732,7 @@ async function compositionFlow(id) {
 
 async function nativeChapter(phase) {
   if (phase === "start") {
-    await until(() => $(".empty"), "isolated desk");
+    await until(() => $(".canvas > .empty"), "isolated desk");
     await click("+ Add");
     const source = "# River systems\n" + "UPSTREAM ".repeat(15000) +
       "\n# Catchments\nRain feeds streams and streams supply reservoirs.\n# Appendix\n" +
@@ -727,8 +766,10 @@ async function nativeChapter(phase) {
       if (cancel) {
         $(".activity summary").click();
         await click("Cancel");
-        await until(() => $('[data-state=cancelled]') && !$(".blueprint"), "cancel committed");
-        $(".activity summary").click();
+        await until(() => !$(".micro") && !$(".blueprint"), "cancel committed");
+        await click("Settings");
+        check($('[data-state=cancelled]'), "cancellation absent from journal");
+        await click("Close");
       } else {
         await capture("blueprint");
       }
@@ -737,11 +778,12 @@ async function nativeChapter(phase) {
   }
   if (phase === "resume") {
     await until(() => $('[data-restored=true] path'), "restored checkpoint");
-    $(".activity summary").click();
+    await click("Settings");
+    $(".drawer .activity summary").click();
     await until(() => button("Resume"), "explicit resume");
     check($(".activity").innerText.includes("Sarvam may use credits"), "resume disclosure");
     await click("Resume");
-    $(".activity summary").click();
+    await click("Close");
     await until(() => $(".blueprint")?.innerText.includes("evidence"), "next pass");
   }
   await until(() => $(".plate img.drawing")?.naturalWidth, "Rust topology plate");
@@ -798,16 +840,16 @@ async function nativeChapter(phase) {
   const citation = $(".claim button");
   const y = $(".narrative").scrollTop;
   for (const escape of [true, false]) {
-    citation.focus();
+    citation.focus({preventScroll:true});
     citation.click();
-    await until(() => $("dialog .match"), "chapter evidence");
-    check(Array.from(document.querySelectorAll("dialog .match"), word => word.dataset.word).join() ===
+    await until(() => $(".aperture .match"), "chapter evidence");
+    check(Array.from(document.querySelectorAll(".aperture .match"), word => word.dataset.word).join() ===
       "1,2,3,4,5,6,7", "native half-open range");
     if (escape) {
       await capture("source");
-      $("dialog").dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}));
-    } else await click("Back to edition");
-    await until(() => !$("dialog") && document.activeElement === citation, "source focus");
+      $(".aperture").dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}));
+    } else await click($(".aperture button").innerText);
+    await until(() => !$(".aperture") && document.activeElement === citation, "source focus");
     check($(".publication").dataset.beatId === "route" && $(".narrative").scrollTop === y &&
       $('[data-edge="0"][aria-pressed=true]') && button("Hide detail"), "native source return");
   }
@@ -845,7 +887,7 @@ async function verify() {
   if (window.directTest.phase) return nativeChapter(window.directTest.phase);
   if (window.directTest.headquarters) return headquarters();
   check((await invoke("sarvam_status")) === saved, "Unexpected keyring state");
-  await until(() => $(".plate") || $(".empty"), "local desk");
+  await until(() => $(".plate") || $(".canvas > .empty"), "local desk");
   check(!!$(".plate") === restart, "Unexpected starting library");
   await credentials();
   if (restart) await checkpoints();
@@ -878,14 +920,15 @@ async function verify() {
     await until(() => $(".plate"), "desk after annotation");
     await upload("/broken", "broken.pdf");
     await until(
-      () => $(".notice")?.innerText.includes("PDF"),
+      () => $(".queue [role=alert]")?.innerText.includes("PDF"),
       "invalid PDF error",
     );
     check(
       document.querySelectorAll(".plate").length === 1,
       "Corrupt file was added",
     );
-    await click("Refresh desk");
+    check(button("Retry"), "failed row lost recovery");
+    await click("Close");
     await until(() => $(".plate"), "preserved library");
     await upload("/image", "scan.pdf", true);
     await page(1);
@@ -1040,24 +1083,29 @@ async function zoomCheck() {
 async function beatChecks() {
   const view = $(".narrative");
   const sections = Array.from(view.children);
-  const snapshot = () => JSON.stringify([$(".publication").dataset.beatId, $(".diagram img")?.src,
-    $(".visual-stage").innerText, $(".visual-stage [aria-pressed=true]")?.title]);
+  const snapshot = () => JSON.stringify([$(".publication").dataset.beatId, activeStage().querySelector(".diagram img")?.src,
+    activeStage().innerText, activeStage().querySelector("[aria-pressed=true]")?.title]);
   const at = id => $(".publication").dataset.beatId === id;
   const key = key => window.dispatchEvent(new KeyboardEvent("keydown", {key}));
-  await until(() => $(".diagram img")?.naturalWidth, "interactive drawing");
+  await until(() => activeStage().querySelector(".diagram img")?.naturalWidth, "interactive drawing");
   key("ArrowRight");
   await until(() => at("Reasoning"), "keyboard beat");
-  await until(() => $(".diagram img")?.naturalWidth, "linked diagram");
+  await until(() => activeStage().querySelector(".diagram img")?.naturalWidth, "linked diagram");
+  visualChecks();
   const expected = snapshot();
+  const rail = $(".elevation");
+  const tick = rail.children[1];
+  tick.focus();
+  tick.dispatchEvent(new KeyboardEvent("keydown", {key:"Home", bubbles:true, cancelable:true}));
+  await until(() => at("Opening") && document.activeElement === rail.children[0], "rail home");
+  rail.children[0].dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowDown", bubbles:true, cancelable:true}));
+  await until(() => at("Reasoning") && document.activeElement === tick, "rail down");
+  check(tick.matches('[aria-current="step"]') && tick.querySelector(".glass"), "active tick");
   key("ArrowRight");
   await until(() => at("Conclusion"), "last beat");
   await click("Previous beat");
   check(snapshot() === expected, "previous beat mismatch");
-  const select = $(".edition-head select");
-  const jump = i => {
-    select.value = String(i);
-    select.dispatchEvent(new Event("change", {bubbles:true}));
-  };
+  const jump = i => $(".elevation").children[i].click();
   jump(0);
   await until(() => at("Opening"), "jump back");
   jump(1);
@@ -1076,11 +1124,21 @@ async function beatChecks() {
   view.scrollTop = sections[1].offsetTop + 75;
   await until(() => at("Reasoning"), "soak recovery");
   const beat = sections[1];
-  beat.querySelector(".mention").click();
+  const term = beat.querySelector(".mention");
+  const before = snapshot();
+  term.dispatchEvent(new PointerEvent("pointerover", {bubbles:true}));
+  await until(() => activeStage().querySelector('[data-node="Output"][data-ghost=true]'), "preview from prose");
+  check(!activeStage().querySelector('[aria-pressed=true]'), "hover persisted selection");
+  term.dispatchEvent(new PointerEvent("pointerout", {bubbles:true}));
+  await until(() => snapshot() === before, "hover release");
+  term.click();
   await until(() => $('[data-node="Input"][aria-pressed=true]'), "prose to visual");
-  check($('[data-node="Output"][data-ghost=true]'), "ghost cue");
-  $(".diagram button:last-of-type").click();
+  check(activeStage().querySelector('[data-node="Output"][data-ghost=true]'), "ghost cue");
+  const svg = () => decodeURIComponent(activeStage().querySelector("img").src.split(",")[1]);
+  check(svg().includes('opacity="0.25"') && svg().toUpperCase().includes("#B83B24"), "ghost ink");
+  activeStage().querySelector(".diagram button:last-of-type").click();
   await until(() => beat.querySelector('.mention[aria-pressed=true]')?.innerText === "supports", "visual to prose");
+  check(!/gr-edge-label-bg[^>]*stroke=/.test(svg()), "boxed edge label");
   beat.querySelector(".depth button").click();
   await click("Snooze guidance");
   await until(() => button("Hide detail") && button("Restore guidance"), "depth and guidance");
@@ -1094,16 +1152,18 @@ async function beatChecks() {
   const resized = view.scrollTop;
   spread.style.width = "";
   await until(() => Math.abs(view.scrollTop - place) < 2, "resize anchor " + place + " via " + resized);
+  visualChecks();
   const source = $(".selected-item .citation");
   for (const escape of [true, false]) {
-    source.focus();
+    source.focus({preventScroll:true});
     source.click();
-    await until(() => $("dialog .match"), "exact source jump");
-    check(Array.from(document.querySelectorAll("dialog .match"), el => el.dataset.word).join() === "0,1" &&
-      !$("dialog .scan"), "wrong source span");
-    if (escape) $("dialog").dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}));
-    else await click("Back to edition");
-    await until(() => !$("dialog") && document.activeElement === source, "exact focus");
+    await until(() => $(".aperture .match"), "exact source jump");
+    check($(".aperture button").innerText === "← Return to Beat 2" && !$(".publication dialog"), "return label");
+    check(Array.from(document.querySelectorAll(".aperture .match"), el => el.dataset.word).join() === "0,1" &&
+      !$(".aperture .scan"), "wrong source span");
+    if (escape) $(".aperture").dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}));
+    else await click($(".aperture button").innerText);
+    await until(() => !$(".aperture") && document.activeElement === source, "exact focus");
     check(at("Reasoning") && view.scrollTop === place && $('[data-edge="0"][aria-pressed=true]') &&
       button("Hide detail"), "source return lost state");
   }
@@ -1113,7 +1173,7 @@ async function figureChecks(edition, states, direct) {
   const original = window.testInvoke;
   const docId = edition.summary.scope.documentId;
   const anchor = {page: 2, range: [1,3], quote:"the result"};
-  const visual = {id:"fig", kind:"sourceFigure", caption:"The recorded result", nodeIds:[],
+  const visual = {id:"fig", kind:"sourceFigure", caption:"The recorded result. ".repeat(23), nodeIds:[],
     evidence:[anchor, {...anchor, quote:"different"}, {...anchor, page:1}, {...anchor, range:[1,9]}]};
   const pdf = {...edition, summary:{...edition.summary, scope:{kind:"composeChapter",
     documentId:docId, chapterIndex:0, firstPage:2, pageCount:1, intention:null}},
@@ -1145,23 +1205,24 @@ async function figureChecks(edition, states, direct) {
   $(".plate").click();
   await until(() => $('.publication[aria-busy=false]'), "figure ready");
   const y = $(".narrative").scrollTop;
-  const height = $(".artwork").clientHeight;
-  await until(() => $(".artwork img")?.naturalWidth, "delayed figure");
+  const height = activeStage().querySelector(".artwork").clientHeight;
+  await until(() => activeStage().querySelector(".artwork img")?.naturalWidth, "delayed figure");
   check($(".figure-head").innerText.includes("Original figure") &&
-    $(".narrative").scrollTop === y && $(".artwork").clientHeight === height, "figure layout shifted");
+    $(".narrative").scrollTop === y && activeStage().querySelector(".artwork").clientHeight === height, "figure layout shifted");
+  visualChecks();
   for (const i of [0, 0, 1, 2, 3]) {
-    document.querySelectorAll("figcaption .citation")[i].click();
+    activeStage().querySelectorAll("figcaption .citation")[i].click();
     if (missing) {
-      await until(() => $("dialog [role=alert]")?.innerText.includes("Unresolved"), "unresolved evidence");
-      check(!$("dialog .match") && $("dialog blockquote").textContent === visual.evidence[i].quote,
+      await until(() => $(".aperture [role=alert]")?.innerText.includes("Unresolved"), "unresolved evidence");
+      check(!$(".aperture .match") && $(".aperture blockquote").textContent === visual.evidence[i].quote,
         "invalid highlight or lost quote");
     } else {
-      await until(() => $("dialog .sheet img")?.naturalWidth, "PDF source");
-      check(Array.from(document.querySelectorAll("dialog .match"), el => el.dataset.word).join() === "1,2" &&
-        !$("dialog .scan"), "read-only PDF span");
+      await until(() => $(".aperture .sheet img")?.naturalWidth, "PDF source");
+      check(Array.from(document.querySelectorAll(".aperture .match"), el => el.dataset.word).join() === "1,2" &&
+        !$(".aperture .scan"), "read-only PDF span");
     }
-    await click("Back to edition");
-    await until(() => !$("dialog"), "dialog closed");
+    await click($(".aperture button").innerText);
+    await until(() => !$(".aperture"), "aperture closed");
     missing = true;
   }
   await returnDesk();
@@ -1197,14 +1258,15 @@ async function figureChecks(edition, states, direct) {
 async function nativeBeats() {
   const view = $(".narrative");
   const at = id => $(".publication").dataset.beatId === id;
-  const snapshot = () => JSON.stringify([$(".diagram img").src, $(".visual-stage").innerText]);
-  await until(() => $(".diagram img")?.naturalWidth, "verified diagram");
+  const snapshot = () => JSON.stringify([activeStage().querySelector(".diagram img").src, activeStage().innerText]);
+  await until(() => activeStage().querySelector(".diagram img")?.naturalWidth, "verified diagram");
   window.dispatchEvent(new KeyboardEvent("keydown", {key:"ArrowRight"}));
   await until(() => at("inflow"), "keyboard inflow");
+  visualChecks();
   const expected = snapshot();
-  check(!$("[data-node=Reservoirs]") && !$('[data-edge="1"]'), "inactive endpoints");
+  check(!activeStage().querySelector('[data-node=Reservoirs], [data-edge="1"]'), "inactive endpoints");
   await click("Next beat");
-  check(at("outflow") && !$('[data-edge="0"]') && $("[data-node=Reservoirs]"), "visual union");
+  check(at("outflow") && !activeStage().querySelector('[data-edge="0"]') && activeStage().querySelector("[data-node=Reservoirs]"), "visual union");
   $('[data-edge="1"]').click();
   await until(() => $(".mention[aria-pressed=true]")?.innerText === "supply", "original edge index");
   const editionId = $(".publication").dataset.editionId;
@@ -1214,11 +1276,7 @@ async function nativeBeats() {
     "visual-only endpoint persistence");
   await click("Previous beat");
   check(snapshot() === expected, "reverse drift");
-  const select = $(".edition-head select");
-  function jump(i) {
-    select.value = String(i);
-    select.dispatchEvent(new Event("change", {bubbles:true}));
-  }
+  const jump = i => $(".elevation").children[i].click();
   jump(0);
   await until(() => at("route"), "first beat");
   jump(1);
@@ -1283,4 +1341,86 @@ async function nativeSaveFailures() {
       check(!(await invoke("get_edition_state", {editionId})).guidanceSnoozed, "discard wrote");
     }
   }
+}
+
+function activeStage() {
+  return $(".companion .visual-stage, .narrative > [aria-current=step] .visual-stage");
+}
+
+function visualChecks() {
+  check(!$(".edition-head select") && $(".elevation [aria-current=step]"), "missing rail");
+  check(!$(".micro") && !document.body.innerText.includes("External activity completed"), "completed edition chrome");
+  check(!$(".relationships, .concepts, .link-row") &&
+    !/→.+→|View source · p\./.test($(".narrative").innerText), "IR or locator leakage");
+  for (const el of document.querySelectorAll(".visual-stage, .artwork, .diagram, .inspection")) {
+    check(el.clientWidth && el.clientHeight && el.scrollWidth <= el.clientWidth &&
+      el.scrollHeight <= el.clientHeight, "stage overflow " + el.className + " " +
+      [el.clientWidth, el.clientHeight, el.scrollWidth, el.scrollHeight]);
+    check(!["scroll", "auto"].includes(getComputedStyle(el).overflowY), "scrolling diagram");
+  }
+}
+
+async function galleryChecks() {
+  check($("input[type=file]").multiple, "single file picker");
+  check(!$(".drop") && !$(".micro"), "desk at rest");
+  const first = $(".focal .plate").dataset.id;
+  for (const key of ["ArrowRight", "ArrowLeft"]) {
+    window.dispatchEvent(new KeyboardEvent("keydown", {key}));
+    await until(() => ($(".focal .plate").dataset.id === first) === (key === "ArrowLeft"), "desk keys");
+  }
+  await click("Kept");
+  check($(".kept-stage").clientWidth === innerWidth && $(".kept-stage").getBoundingClientRect().bottom === innerHeight,
+    "Kept viewport");
+  await click("Desk");
+  for (const tab of ["Desk", "Library"]) {
+    await click(tab);
+    await sleep(240);
+    const work = Array.from(document.querySelectorAll(".work:not(:hover)")).find(el => el.querySelector(".plate-meta"));
+    check(work && getComputedStyle(work.querySelector(".plate-meta")).opacity === "0", tab + " metadata visible");
+    const height = work.offsetHeight;
+    work.querySelector(".plate").focus();
+    await sleep(260);
+    if (tab === "Library" && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+      check(Math.abs(work.getBoundingClientRect().width / work.offsetWidth - 1.03) < .005, "gallery scale");
+    check(getComputedStyle(work.querySelector(".plate-meta")).opacity === "1" && work.offsetHeight === height,
+      tab + " focus reveal");
+  }
+  const filter = $(".filters select");
+  filter.value = "pdf";
+  filter.dispatchEvent(new Event("change", {bubbles:true}));
+  await until(() => !$(".archive .work"), "format filter");
+  filter.value = "";
+  filter.dispatchEvent(new Event("change", {bubbles:true}));
+  type(".filters input[type=search]", "Collected");
+  await until(() => document.querySelectorAll(".archive .work").length === 1, "title search");
+  type(".filters input[type=search]", "");
+  type(".filters input[type=range]", "390");
+  await until(() => $(".archive").style.gridTemplateColumns.includes("390px"), "plate density");
+  const transfer = new DataTransfer();
+  for (const name of ["one.md", "two.md", "bad.md", "remove.md"])
+    transfer.items.add(new File(["# Sample"], name));
+  const drop = type => $(".desk").dispatchEvent(new DragEvent(type, {dataTransfer:transfer,bubbles:true,cancelable:true}));
+  drop("dragover");
+  await until(() => $(".drop")?.innerText.includes("DROP TO OPEN OR COMPOSE"), "drop frame");
+  drop("drop");
+  await until(() => document.querySelectorAll(".queue li").length === 4 && !$(".drop"), "staged batch");
+  await click("Remove remove.md");
+  const original = window.testInvoke;
+  let count = 0, running = 0, max = 0;
+  window.testInvoke = async (command, ...args) => {
+    if (command === "import_pdf") {
+      max = Math.max(max, ++running);
+      await sleep(40);
+      running--;
+      if (++count === 3) throw Error("Damaged file");
+    }
+    return original(command, ...args);
+  };
+  await click("Read Directly (Local)");
+  await until(() => $(".queue [role=alert]") && button("Retry"), "partial failure");
+  check(max === 1 && count === 3 && $(".queue").innerText.includes("Duplicate"), "duplicate or parallel import");
+  await click("Retry");
+  await until(() => !$(".queue [role=alert]") && count === 4, "retry only failed row");
+  window.testInvoke = original;
+  await click("Close");
 }

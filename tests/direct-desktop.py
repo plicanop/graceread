@@ -19,6 +19,19 @@ SAMPLE = Path("/usr/share/doc/ijs/ijs_spec.pdf")
 HOST = "127.0.0.1"
 
 
+def check_radii(root):
+    failures = []
+    for path in sorted(Path(root).rglob("*.css")):
+        css = re.sub(r"/\*.*?\*/", "", path.read_text(), flags=re.S)
+        for match in re.finditer(r"\bborder(?:-[\w-]+)?-radius\s*:\s*([^;}]+)", css, re.I):
+            value = match[1].strip()
+            if not re.fullmatch(r"0(?:px)?|9999px|50%|var\(--[\w-]+\)", value):
+                failures.append(f"{path} line {css.count(chr(10), 0, match.start()) + 1} — {value}")
+    if failures:
+        raise AssertionError("Intermediate radii found in " + ", ".join(failures))
+    print(f"PASS  binary radii throughout {root}")
+
+
 def files():
     png = sp.check_output(["pdftoppm", "-f", "1", "-l", "1", "-scale-to", "640",
                            "-png", "-singlefile", SAMPLE])
@@ -263,7 +276,7 @@ def matrix(quick, chapter_only=False):
                 sp.run(["secret-tool", "clear", *attrs], check=True)
 
 
-def composition_preview(port):
+def composition_preview(port, reduced):
     """Exercise the built frontend in ephemeral WebKit with no native command bridge."""
     import gi
     gi.require_version("Gtk", "3.0")
@@ -276,15 +289,18 @@ def composition_preview(port):
         server.files = {"/assets/" + path.name: path.read_bytes()
                         for path in Path("dist/assets").iterdir() if path.suffix in (".js", ".css")}
         server.files["/check.js"] = Path("tests/direct-flow.js").read_bytes()
-        bootstrap = '<script>window.directTest={preview:true}</script><script src="/check.js"></script>'
+        params = json.dumps(dict(preview=True, reduced=reduced))
+        bootstrap = f'<script>window.directTest={params}</script><script src="/check.js"></script>'
         server.files["/"] = Path("dist/index.html").read_text().replace("<head>", "<head>" + bootstrap).encode()
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        # Override the preference only in this disposable GTK process.
+        Gtk.Settings.get_default().set_property("gtk-enable-animations", not reduced)
         view = WebKit2.WebView.new_with_context(WebKit2.WebContext.new_ephemeral())
         window = Gtk.Window(title="GraceRead · Offline composition preview")
         # Drive only the scripted input in this mock profile. In particular,
         # desktop wheel events must not race the restore and zoom measurements.
         window.set_accept_focus(False)
-        window.set_default_size(1100, 820)
+        window.set_default_size(*((920, 600) if reduced else (1100, 820)))
         view.connect("scroll-event", lambda *_: True)
         window.add(view)
         window.show_all()
@@ -303,29 +319,35 @@ def composition_preview(port):
         server.shutdown()
         if server.result != "PASS":
             raise RuntimeError(f"Composition preview result {server.result}")
-        print("PASS  offline WebKit composition preview with mock IPC")
+        print("PASS  offline WebKit composition preview with mock IPC, reduced motion", reduced)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("--radii", action="store_true", help="audit every stylesheet under src, including retired surfaces")
     parser.add_argument("--headquarters", action="store_true", help="exercise the local import capsule and plates")
     parser.add_argument("--composition-preview", action="store_true", help="run built UI with mock IPC only")
     parser.add_argument("--chapter", action="store_true", help="only run isolated native composition")
     parser.add_argument("--quick", action="store_true", help="omit the 90 second idle regression")
     parser.add_argument("--isolated", nargs=5, help=argparse.SUPPRESS)
     parser.add_argument("--webkit-port", type=int, help=argparse.SUPPRESS)
+    parser.add_argument("--webkit-reduced", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
-    if args.composition_preview:
+    if args.radii:
+        check_radii("src")
+    elif args.composition_preview:
+        check_radii("dist/assets")
         with tempfile.TemporaryDirectory(prefix="graceread-preview-") as folder:
             trace = Path(folder) / "trace"
             with socket.socket() as sock:
                 sock.bind((HOST, 0))
                 port = sock.getsockname()[1]
-            sp.run(["strace", "-s", "0", "-f", "-e", "trace=connect,sendto,sendmsg,sendmmsg",
-                    "-o", trace, sys.executable, __file__, "--webkit-port", str(port)], check=True)
-            check_trace(trace, port)
+            for flags in ([], ["--webkit-reduced"]):
+                sp.run(["strace", "-s", "0", "-f", "-e", "trace=connect,sendto,sendmsg,sendmmsg",
+                        "-o", trace, sys.executable, __file__, "--webkit-port", str(port), *flags], check=True)
+                check_trace(trace, port)
     elif args.webkit_port:
-        composition_preview(args.webkit_port)
+        composition_preview(args.webkit_port, args.webkit_reduced)
     elif args.headquarters:
         with tempfile.TemporaryDirectory(prefix="graceread-desk-") as folder, ThreadingHTTPServer((HOST, 0), Handler) as server:
             server.files = files()

@@ -59,7 +59,7 @@ input,
 textarea {
   border: 1px solid var(--line);
   background: transparent;
-  border-radius: 0;
+  border-radius: var(--gr-radius-frame);
   padding: 6px 9px;
 }
 h1,
@@ -79,6 +79,7 @@ h2 {
   display: flex;
   align-items: center;
   background: var(--gr-glass-fallback);
+  box-shadow: var(--gr-elevation);
   border: var(--gr-glass-border);
   border-radius: var(--gr-radius-pill);
   padding: 4px;
@@ -215,20 +216,21 @@ small {
 }
 .words span::selection {
   color: transparent;
-  background: #5b949a55;
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
 }
 .marked {
   background: #e7be484f;
 }
 .match {
-  background: #d8723066;
-  outline: 1px solid #a14a2970;
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  outline: 1px solid var(--accent);
 }
 .pager {
   position: absolute;
   bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
+  font: var(--gr-type-meta);
   font-variant-numeric: tabular-nums;
 }
 .pager button {
@@ -238,6 +240,7 @@ small {
 .pager button:not([aria-label="Reset zoom"]) {
   font-size: 18px;
 }
+.pager form input { font-family: inherit; }
 .pager form {
   white-space: nowrap;
   font-size: 14px;
@@ -322,7 +325,7 @@ aside {
   overflow-wrap: anywhere;
   width: 100%;
   text-align: left;
-  border-radius: 0;
+  border-radius: var(--gr-radius-frame);
   padding: 16px 10px;
   border-top: 1px solid var(--line);
   font-weight: 400;
@@ -367,14 +370,15 @@ textarea {
   justify-content: flex-end;
 }
 [role="alert"] {
-  color: #88331d;
+  color: var(--accent);
 }
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }
 }
 .viewport:has(.linear) { background: var(--gr-paper); }
 .linear {
-  max-width: min(720px, var(--gr-measure));
+  font: var(--gr-type-prose);
+  max-width: var(--gr-measure);
   margin: 2vh auto;
   overflow-wrap: anywhere;
 }
@@ -399,7 +403,7 @@ textarea {
   padding-left: 16px;
   font: var(--gr-type-control);
 }
-.flow { margin-top: 26px; line-height: 1.75; user-select: text; }
+.flow { margin-top: 26px; font: var(--gr-type-prose); user-select: text; }
 .flow .match, .flow .marked { scroll-margin-block: 90px; }
 
 button, input, select, textarea { font-family: var(--gr-font-sans); }

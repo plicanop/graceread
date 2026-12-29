@@ -1,6 +1,6 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Activity } from "./Activity";
+import { ActivityPill } from "./Activity";
 import { useBeatScroll } from "./beatScroll";
 import type { Evidence } from "./editions";
 import type { Source } from "./library";
@@ -8,12 +8,13 @@ import { ReadingContext, reset, useEditionPosition, usePublicationSnapshot, type
   type PreparedBeat, type Selection } from "./readingState";
 import { inScope, scopeLabel } from "./scope";
 import { SourcePage } from "./SourcePage";
-import { VisualStage, type Inspect } from "./VisualStage";
+import { VisualStage } from "./VisualStage";
 import "./publication.css";
 
 // Preserve the published string. Only exact, unambiguous mentions within the
 // beat become controls. No generated HTML, math interpreter or inferred links.
-const Prose = memo(function Prose({item, selected, inspect, index}: {
+const Prose = memo(function Prose({item, selected, inspect, index, hover, citation}: {
+  hover: (index: number, selection?: Selection) => void; citation: ReactNode;
   item: PreparedBeat; selected?: Selection; inspect: (index: number, selection: Selection) => void; index: number;
 }) {
   const {beat, nodes, edges} = item;
@@ -38,6 +39,7 @@ const Prose = memo(function Prose({item, selected, inspect, index}: {
       parts.push(selection ? <button key={parts.length} className="mention"
         aria-pressed={selected?.selectedNodeId === selection.selectedNodeId &&
           selected?.selectedEdgeIndex === selection.selectedEdgeIndex}
+        onPointerEnter={() => hover(index, selection)} onPointerLeave={() => hover(index)}
         onClick={() => inspect(index, selection)}>{part}</button> : part);
     }
   }
@@ -48,48 +50,79 @@ const Prose = memo(function Prose({item, selected, inspect, index}: {
     at = match.index! + match[0].length;
   }
   text(beat.prose.slice(at));
-  return <p className="prose">{parts}</p>;
+  return <p className="prose">{parts}{citation}</p>;
 });
 
-function EvidenceDialog({item, source, opening, dismiss}: {
-  item: Evidence; source: Source; opening: Opening; dismiss: () => void;
+const motion = matchMedia("(prefers-reduced-motion: reduce)");
+function subscribe(callback: () => void) {
+  motion.addEventListener("change", callback);
+  return () => motion.removeEventListener("change", callback);
+}
+
+function ElevationRail({prepared, index, jump}: {
+  prepared: PreparedBeat[]; index: number; jump: (index: number) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => { dialog.current?.showModal(); }, []);
-  return <dialog ref={dialog} aria-label="Source evidence" onClose={dismiss}
-    onKeyDown={e => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.currentTarget.close();
-      }
-    }}>
+  const rail = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const current = rail.current?.children[index] as HTMLElement;
+    current.scrollIntoView({block:"nearest"});
+  }, [index]);
+  return <nav className="elevation" aria-label="Jump to beat" ref={rail} onKeyDown={event => {
+    const keys: Record<string, number> = {ArrowUp:index - 1, ArrowLeft:index - 1, ArrowDown:index + 1,
+      ArrowRight:index + 1, Home:0, End:prepared.length - 1};
+    if (!Object.prototype.hasOwnProperty.call(keys, event.key)) return;
+    event.preventDefault();
+    const next = keys[event.key];
+    if (!prepared[next]) return;
+    jump(next);
+    (rail.current?.children[next] as HTMLElement).focus({preventScroll:true});
+  }}>
+    {prepared.map(({beat}, i) => <button key={beat.id} tabIndex={i === index ? 0 : -1}
+      aria-label={"Beat " + (i + 1) + " · " + beat.prose.slice(0, 100)}
+      aria-current={index === i ? "step" : undefined} onClick={() => jump(i)}>
+      <span className="glass">{String(i + 1).padStart(2, "0")} · {beat.prose.slice(0, 100)}</span>
+    </button>)}
+  </nav>;
+}
+
+function Aperture({item, source, opening, index, dismiss}: {
+  item: Evidence; source: Source; opening: Opening; index: number; dismiss: () => void;
+}) {
+  return <section className="aperture" aria-label="Source evidence">
     <div className="row">
-      <button className="solid" onClick={() => dialog.current?.close()}>Back to edition</button>
-      <small>Page {item.page} · Read only</small>
+      <button className="glass" autoFocus onClick={dismiss}>← Return to Beat {index + 1}</button>
+      <small>p. {item.page} · {item.range[0] + 1}–{item.range[1]} · Read only</small>
     </div>
-    <blockquote>{item.quote}</blockquote>
+    <blockquote tabIndex={0}>{item.quote}</blockquote>
     {inScope(opening.edition.summary.scope, source, item.page) ?
       <div className="evidence">
         <SourcePage source={source} page={item.page} notes={[]} evidence={item} offset={0} zoom={760} />
       </div> : <p role="alert">Unresolved evidence. This page is outside the edition’s scope.</p>}
-  </dialog>;
+  </section>;
 }
 
-export function Publication({source, opening, close}: {
-  source: Source; opening: Opening; close: () => void;
+export function Publication({source, opening, reduce, close}: {
+  source: Source; opening: Opening; reduce: boolean; close: () => void;
 }) {
+  const prefersReduced = useSyncExternalStore(subscribe, () => motion.matches);
+  const inline = reduce || prefersReduced;
   const {edition} = opening;
   const {summary, blueprint} = edition;
   const position = useEditionPosition(opening);
   const {state, latest, update, error} = position;
   const current = usePublicationSnapshot(edition, state);
   const {index, visual, prepared} = current;
-  const {ready, pane, jump, sample} = useBeatScroll(opening, position);
+  const {ready, pane, jump, sample, place} = useBeatScroll(opening, position);
   const select = useCallback((i: number, selection: Selection) => {
     if (latest.current.beatId !== prepared[i].beat.id) jump(i);
     update(selection);
   }, [prepared, latest, jump, update]);
-  const [anchor, setAnchor] = useState<Evidence>();
+  const [anchor, setAnchor] = useState<{item: Evidence; beat: number}>();
+  const [preview, setPreview] = useState<{index: number; selection: Selection}>();
+  const hover = useCallback((index: number, selection?: Selection) => {
+    setPreview(selection ? {index, selection} : undefined);
+  }, []);
+  useLayoutEffect(() => setPreview(undefined), [index, anchor]);
   useLayoutEffect(() => {
     if (ready) pane.current?.focus({preventScroll: true});
   }, [ready, pane]);
@@ -99,7 +132,7 @@ export function Publication({source, opening, close}: {
 
   async function leave(done: () => void) {
     if (exit.current) return;
-    sample();
+    if (!anchor) sample();
     exit.current = done;
     setLeaving(true);
     if (await position.flush()) done();
@@ -111,7 +144,6 @@ export function Publication({source, opening, close}: {
     const app = getCurrentWindow();
     const listener = app.onCloseRequested(event => {
       event.preventDefault();
-      document.querySelector<HTMLDialogElement>(".publication dialog")?.close();
       void requestClose.current(async () => {
         // This window has close permission. Remove the guard before reissuing
         // the request so the normal native close path runs after the flush.
@@ -124,6 +156,10 @@ export function Publication({source, opening, close}: {
 
   useLayoutEffect(() => {
     function key(event: KeyboardEvent) {
+      if (anchor && event.key === "Escape") {
+        event.preventDefault();
+        setAnchor(undefined);
+      }
       if (anchor || leaving || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey ||
           event.target instanceof HTMLSelectElement) return;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
@@ -136,11 +172,40 @@ export function Publication({source, opening, close}: {
     return () => window.removeEventListener("keydown", key);
   }, [anchor, leaving, jump, latest, prepared]);
 
-  function cite(item: Evidence, i: number) {
-    return <button className="citation" key={i} title={item.quote} onClick={e => {
+  // Keep the trigger mounted while the source occupies its stage. Inline
+  // diagrams may need a temporary scroll, isolated from the saved cursor.
+
+  useLayoutEffect(() => {
+    if (!pane.current || !trigger.current) return;
+    if (anchor) {
+      if (inline) pane.current.querySelector(".aperture")?.scrollIntoView({block:"center"});
+    } else {
+      place();
+      trigger.current.focus({preventScroll:true});
+      trigger.current = null;
+    }
+  }, [anchor, inline, pane, place]);
+  function cite(item: Evidence, i: number, beat = index) {
+    const label = "View source · p. " + item.page + " · words " + (item.range[0] + 1) + "–" + item.range[1];
+    return <button className="citation" key={i} title={label} aria-label={label} onClick={e => {
+      sample();
       trigger.current = e.currentTarget;
-      setAnchor(item);
-    }}>View source · p. {item.page} · words {item.range[0] + 1}–{item.range[1]} ↗</button>;
+      setAnchor({item, beat});
+    }}>[{item.page}{i ? "·" + (i + 1) : ""}]</button>;
+  }
+  function stage(i: number) {
+    const visible = anchor && (!inline || i === anchor.beat);
+    const snapshot = i === index ? visual : {...prepared[i], ...reset};
+    return <div className="stage-slot">
+      <div className="stage-content" inert={!!anchor} aria-hidden={!!visible}>
+        <VisualStage inline={inline} active={i === index} edition={edition} source={source} snapshot={snapshot}
+          inspect={selection => select(i, selection)} hover={selection => hover(i, selection)}
+          highlight={preview?.index === i ? preview.selection : snapshot}
+          cite={(item, n) => cite(item, n, i)} />
+      </div>
+      {visible && <Aperture item={anchor.item} source={source} opening={opening} index={index}
+        dismiss={() => setAnchor(undefined)} />}
+    </div>;
   }
   function toggle(id: string) {
     const ids = latest.current.expandedBeatIds;
@@ -150,75 +215,70 @@ export function Publication({source, opening, close}: {
   return <ReadingContext.Provider value={current}>
   <main className="publication" data-edition-id={current.edition_id} data-beat-id={current.beat_id}
     aria-busy={!ready}>
-    <header className="edition-head" inert={leaving}>
+    <header className="edition-head" inert={leaving || !!anchor}>
       <button autoFocus onClick={() => void leave(close)}>← Desk</button>
-      <nav className="glass" aria-label="Beat navigation">
-        <button disabled={!ready || !index} onClick={() => jump(index - 1)}>Previous beat</button>
-        <select aria-label="Jump to beat" value={index} disabled={!ready}
-          onChange={event => jump(Number(event.target.value))}>
-          {prepared.map(({beat}, i) => <option key={beat.id} value={i}>
-            {i + 1} / {prepared.length} · {beat.prose.slice(0, 72)}
-          </option>)}
-        </select>
-        <button disabled={!ready || index === prepared.length - 1} onClick={() => jump(index + 1)}>Next beat</button>
-      </nav>
+      <div className="edition-tools">
+        <nav className="glass" aria-label="Beat navigation">
+          <button aria-label="Previous beat" disabled={!ready || !index} onClick={() => jump(index - 1)}>←</button>
+          <small>{String(index + 1).padStart(2,"0")} / {String(prepared.length).padStart(2,"0")}</small>
+          <button aria-label="Next beat" disabled={!ready || index === prepared.length - 1} onClick={() => jump(index + 1)}>→</button>
+        </nav>
+        <ActivityPill />
+      </div>
       <button disabled={!ready} onClick={() => update({guidanceSnoozed: !state.guidanceSnoozed})}>
         {state.guidanceSnoozed ? "Restore guidance" : "Snooze guidance"}
       </button>
     </header>
-    <div className="spread" inert={!ready || leaving}>
-      <div className="narrative" ref={pane} tabIndex={0} aria-label="Edition text" onScroll={sample}>
+    <div className={inline ? "spread inline" : "spread"} inert={!ready || leaving}>
+      <div className="narrative" ref={pane} tabIndex={anchor ? -1 : 0} aria-label="Edition text"
+        data-reading-source={!!anchor} onScroll={anchor ? undefined : sample}>
         {prepared.map((item, i) => {
-          const {beat, claims, edges} = item;
+          const {beat, edges} = item;
+          const claims = [...new Set([...item.claims, ...edges.map(edge => edge.claim)])];
           const expanded = state.expandedBeatIds.includes(beat.id);
           const active = i === index;
-          const inspect: Inspect = selection => select(i, selection);
-          return <section data-inspecting={active && (visual.selectedNodeId !== null || visual.selectedEdgeIndex !== null)}
-            key={beat.id} aria-label={"Beat " + (i + 1)} aria-current={active ? "step" : undefined}>
-            {!i && <header>
-              <small>{source.title} · {scopeLabel(summary.scope, source)} · Edition {summary.version}</small>
-              <h1>{blueprint.title}</h1>
-              {summary.scope.intention && <p>{summary.scope.intention}</p>}
-              <Activity />
-            </header>}
-            <button className="folio" aria-label={"Go to beat " + (i + 1)}
-              onClick={() => jump(i)}>{String(i + 1).padStart(2, "0")}</button>
-            <Prose item={item} selected={active ? visual : undefined} inspect={select} index={i} />
-            {claims.map(claim => {
-              const caveat = claim.status !== "demonstrated" && claim.status !== "asserted";
-              if (!expanded && !caveat) return null;
-              return <div className="claim" key={claim.id} data-status={claim.status}
-                data-linked={active && edges.some(edge => edge.index === state.selectedEdgeIndex && edge.claimId === claim.id)}>
-                <small>{claim.origin} · {claim.status}</small>
-                <p>{claim.text}</p>
-                {claim.evidence.map(cite)}
-              </div>;
-            })}
-            {expanded && <div className="relationships">
-              {item.nodes.map(node => <div key={node.id}>
-                <button onClick={() => inspect({...reset, selectedNodeId: node.id})}>{node.label}</button>
-                {cite(node.evidence, 0)}
-              </div>)}
-              {edges.map(edge => <div key={edge.index} data-status={edge.claim.status}>
-                <button onClick={() => inspect({...reset, selectedEdgeIndex: edge.index})}>{edge.description}</button>
-                <small>{edge.claim.origin} · {edge.claim.status}</small>
-                {edge.claim.evidence.map(cite)}
-              </div>)}
-              {item.visual?.evidence.map(cite)}
-            </div>}
-            <div className="depth">
-              <button aria-expanded={expanded} onClick={() => toggle(beat.id)}>
-                {expanded ? "Hide detail" : "Show detail"}
-              </button>
-              {!expanded && claims[0]?.evidence[0] && ["demonstrated", "asserted"].includes(claims[0].status) &&
-                <><small>{claims[0].origin} · {claims[0].status}</small>{cite(claims[0].evidence[0], 0)}</>}
+          const first = claims[0]?.evidence[0] ?? item.visual?.evidence[0] ?? item.nodes[0]?.evidence;
+          const selection = preview?.index === i ? preview.selection : active ? visual : undefined;
+          return <section key={beat.id} aria-label={"Beat " + (i + 1)} aria-current={active ? "step" : undefined}>
+            <div inert={!!anchor}>
+              {!i && <header>
+                <small>{source.title} · {scopeLabel(summary.scope, source)} · Edition {summary.version}</small>
+                <h1>{blueprint.title}</h1>
+                {summary.scope.intention && <p>{summary.scope.intention}</p>}
+              </header>}
+              <button className="folio" aria-label={"Go to beat " + (i + 1)}
+                onClick={() => jump(i)}>{String(i + 1).padStart(2, "0")}</button>
+              <Prose item={item} selected={selection} inspect={select} hover={hover} index={i}
+                citation={first && cite(first, 0, i)} />
+              {claims.map(claim => {
+                const caveat = claim.status !== "demonstrated" && claim.status !== "asserted";
+                if (!expanded && (!caveat || !item.claims.includes(claim))) return null;
+                return <div className="claim" key={claim.id} data-status={claim.status}
+                  data-linked={edges.some(edge => edge.index === selection?.selectedEdgeIndex && edge.claimId === claim.id)}>
+                  <small>{claim.origin} · {claim.status}</small>
+                  <p>{claim.text} {expanded && claim.evidence.map((item, n) => cite(item, n, i))}</p>
+                </div>;
+              })}
+              {expanded && item.visual && <div className="claim">
+                <small>Visual evidence</small>
+                <p>{item.visual.caption} {item.visual.evidence.map((source, n) => cite(source, n, i))}</p>
+              </div>}
+              {(!!claims.length || item.visual) && <div className="depth">
+                <button aria-expanded={expanded} onClick={() => toggle(beat.id)}>
+                  {expanded ? "Hide detail" : "Show detail"}
+                </button>
+              </div>}
             </div>
+            {inline && stage(i)}
           </section>;
         })}
       </div>
-      <div className="companion">
-        <VisualStage edition={edition} source={source} snapshot={visual} inspect={update} cite={cite} />
-        {!state.guidanceSnoozed && <small>Use ← and → to move between beats. Select a term or link to inspect its evidence.</small>}
+      {!inline && <div className="companion">
+        {stage(preview?.index ?? index)}
+        {!state.guidanceSnoozed && <small aria-hidden={!!anchor}>← → Change beat · Select a term or link to inspect its evidence.</small>}
+      </div>}
+      <div inert={!!anchor} className="rail-slot">
+        <ElevationRail prepared={prepared} index={index} jump={jump} />
       </div>
     </div>
     {error && <div role="alert" className="notice">
@@ -226,10 +286,6 @@ export function Publication({source, opening, close}: {
       <button onClick={async () => { if (await position.retry()) exit.current?.(); }}>Retry</button>
       <button onClick={() => (exit.current ?? close)()}>Leave without saving</button>
     </div>}
-    {anchor && <EvidenceDialog item={anchor} source={source} opening={opening} dismiss={() => {
-      setAnchor(undefined);
-      trigger.current?.focus({preventScroll: true});
-    }} />}
   </main>
   </ReadingContext.Provider>;
 }

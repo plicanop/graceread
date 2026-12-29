@@ -10,7 +10,8 @@ import type { Source } from "./library";
 const formats = { pdf: "PDF", markdown: "Markdown", epub: "EPUB", html: "Web snapshot" };
 const units = { pdf: "Page", markdown: "Section", epub: "Chapter", html: "Essay" };
 
-export function Plate({ doc, open, compose }: {
+export function Plate({ doc, open, compose, peek }: {
+  peek?: () => void;
   doc: Source;
   open: (source: Source, edition?: Opening) => void;
   compose: (source: Source, button: HTMLButtonElement) => void;
@@ -102,13 +103,13 @@ export function Plate({ doc, open, compose }: {
   return (
     <article className="work">
       <button className="plate" ref={plate} data-id={doc.id} aria-busy={loading || opening}
-        aria-disabled={opening} onClick={() => void enter()}>
+        aria-disabled={opening} onClick={peek ?? (() => void enter())} tabIndex={peek ? -1 : 0} title={doc.title}>
         <span className="plate-title">{doc.title}</span>
         {!running.length && edition && <Topology key={edition.summary.id} edition={edition} />}
         {fraction > 0 && <span className="progress" style={{ width: fraction * 100 + "%" }} />}
       </button>
       {running.map(job => <LiveBlueprint key={job.id} id={job.id} />)}
-      <div className="plate-meta">
+      {!peek && <div className="plate-meta">
         <span>{formats[doc.format]} · {edition
           ? "Edition " + edition.summary.version + (progress ? " · Beat " + (progress.index + 1) +
             " / " + edition.blueprint.beats.length : "")
@@ -119,12 +120,13 @@ export function Plate({ doc, open, compose }: {
             Edition {item.version} · {item.scope.intention || item.title}
           </button>)}</div>
         </details>}
+        {edition && <button disabled={opening} onClick={() => void enter()}>Resume</button>}
         <button disabled={opening} onClick={() => open(doc)}>Read Directly</button>
         <button disabled={opening || !!reason || !!running.length}
           onClick={event => compose(doc, event.currentTarget)}>{edition ? "Compose again" : "Compose Edition"}</button>
         {reason && <span>{reason}</span>}
         {error && <span role="alert">{error} <button onClick={() => setAttempt(n => n + 1)}>Retry</button></span>}
-      </div>
+      </div>}
     </article>
   );
 }
