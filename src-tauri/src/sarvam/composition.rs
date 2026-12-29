@@ -654,7 +654,10 @@ mod tests {
         );
         assert!(payload.len() > 512 * 1024);
         assert!(payload.len() < MAX_RESPONSE_BYTES);
-        assert_eq!(parse_completion(payload.as_bytes(), "secret-key").unwrap(), "{\"ok\":true}");
+        assert_eq!(
+            parse_completion(payload.as_bytes(), "secret-key").unwrap(),
+            "{\"ok\":true}"
+        );
     }
 
     #[test]

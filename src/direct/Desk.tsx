@@ -1,4 +1,5 @@
 import { Activity, ActivityPill, Credentials, active, useActivity } from "./Activity";
+import { invoke } from "@tauri-apps/api/core";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { extensions, type Source } from "./library";
 import { composition } from "./scope";
@@ -25,6 +26,51 @@ type Props = {
   opaque: boolean;
   setOpaque: (value: boolean) => void;
 };
+
+type UpdateInfo = {
+  currentVersion: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  releaseUrl: string;
+  status: "up_to_date" | "update_available" | "unavailable";
+};
+
+function SoftwareUpdates() {
+  const [info, setInfo] = useState<UpdateInfo>();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  async function check() {
+    setBusy(true);
+    setNote("");
+    try {
+      setInfo(await invoke<UpdateInfo>("check_for_updates"));
+    } catch {
+      setInfo({ currentVersion: "", latestVersion: null, updateAvailable: false,
+        releaseUrl: "https://github.com/plicanop/graceread/releases", status: "unavailable" });
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function copy(url: string) {
+    try { await navigator.clipboard.writeText(url); setNote("Release URL copied"); }
+    catch { setNote("Copy the release URL manually"); }
+  }
+  return <div className="software-updates" style={{ display: "grid", gap: 8 }}>
+    <div className="row">
+      <strong>Software Updates</strong>
+      {info?.currentVersion && <small>Version v{info.currentVersion}</small>}
+    </div>
+    {info && (info.status === "update_available" && info.latestVersion ? <>
+      <p>Update available: v{info.latestVersion}</p>
+      <p><a href={info.releaseUrl} target="_blank" rel="noreferrer">{info.releaseUrl}</a></p>
+      <button onClick={() => void copy(info.releaseUrl)}>Copy link</button>
+    </> : info.status === "up_to_date" ? <p>You are up to date</p>
+      : <p>Offline — check GitHub Releases later</p>)}
+    <button disabled={busy} onClick={() => void check()}>{busy ? "Checking…" : "Check for Updates"}</button>
+    {note && <small role="status">{note}</small>}
+  </div>;
+}
+
 type View = "Desk" | "Library" | "Kept";
 type Panel = "Add" | "Settings";
 
@@ -229,6 +275,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
                 <>
                 <Credentials />
                 <Activity />
+                <SoftwareUpdates />
                 <label><input type="checkbox" checked={opaque} onChange={e => setOpaque(e.target.checked)} /> Reduce transparency for this session</label>
                 <label><input type="checkbox" checked={reduce} onChange={e => setReduce(e.target.checked)} /> Reduce motion for this session</label>
                 </>

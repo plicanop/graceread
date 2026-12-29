@@ -119,6 +119,15 @@ pub fn voice_stop(runtime: State<'_, VoiceRuntime>) -> Result<VoiceTelemetry, Co
     stop(runtime.inner())
 }
 
+#[tauri::command]
+pub async fn voice_synthesize_beat(
+    app: tauri::AppHandle,
+    text: String,
+    language_code: String,
+) -> std::result::Result<crate::sarvam::voice::SynthesizedVoiceAudio, &'static str> {
+    crate::sarvam::voice::synthesize_beat(&app, &text, &language_code).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

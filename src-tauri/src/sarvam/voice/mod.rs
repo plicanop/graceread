@@ -6,12 +6,23 @@ mod stt;
 mod tests;
 mod tts;
 
+pub use tts::SynthesizedVoiceAudio;
+
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 use tokio::sync::watch;
 
 type Result<T> = std::result::Result<T, &'static str>;
+
+pub async fn synthesize_beat(
+    app: &AppHandle,
+    text: &str,
+    language: &str,
+) -> Result<SynthesizedVoiceAudio> {
+    let key = super::saved_key(app).await?;
+    tts::synthesize(&key, text, language).await
+}
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
