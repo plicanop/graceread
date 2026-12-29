@@ -20,10 +20,10 @@ function instruction(stop: Stop, surface: Surface, beat?: number) {
   if (surface !== stop.surface) {
     switch (stop.surface) {
       case "Desk": return "Open Desk to bring a neighboring paper into focus.";
-      case "Library": return "Open Library to see all three samples together and filter the gallery.";
+      case "Library": return "Open Library to see all three prepared resource types together — Bitcoin Interactive Edition, HarnessKG 10-page PDF and Backpropagation essay — and filter the gallery.";
       case "Publication": return "Open the prepared Bitcoin Interactive Edition to try this on Beat 01.";
       case "Kept": return "Open Kept and select your saved card or the Proof-of-Work example to follow its source link.";
-      case "Reader": return "Open Direct Reader below, or read Attention Is All You Need directly from Library to try the page tools.";
+      case "Reader": return "Open Direct Reader below, or open HarnessKG from Library to try the 10-page PDF page tools.";
     }
   }
   if (stop.id === "evidence" && beat !== 1)

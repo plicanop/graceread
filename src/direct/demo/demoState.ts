@@ -43,13 +43,13 @@ export function dismissEntry() {
 export const steps = [
   {
     id: "desk", surface: "Desk", badge: "Desk", title: "Desk — Spatial Focus & Research Triage",
-    why: "Bring one paper into focus while keeping its neighbors within reach. Create a category for each research question so you can pick up a thread without reopening a dozen PDF tabs.",
-    hint: "Click a neighboring plate, or use Customize to group papers and ↑ / ↓ to switch categories. Then open Library.",
+    why: "Bring one paper into focus while keeping its neighbors within reach. The demo includes 3 prepared resource types: an Interactive Edition (Bitcoin), a 10-page Research Paper PDF (HarnessKG), and a Reflowable Technical Essay (Backpropagation). Create a category for each research question so you can pick up a thread without reopening a dozen PDF tabs.",
+    hint: "Click a neighboring plate to move between the Interactive Edition, the HarnessKG PDF and the Backpropagation essay, or use Customize to group papers and ↑ / ↓ to switch categories. Then open Library.",
   },
   {
     id: "library", surface: "Library", badge: "Library", title: "Library — A Local-First Visual Archive",
-    why: "On Linux, your PDFs, EPUBs, Markdown and HTML stay on disk with a private SQLite index and Poppler previews for PDFs. Search and read offline without uploading your library or paying a subscription.",
-    hint: "Scan the plates, search for “Bitcoin” or filter by PDF, then open the Bitcoin Interactive Edition.",
+    why: "On Linux, your PDFs, EPUBs, Markdown and HTML stay on disk with a private SQLite index and Poppler previews for PDFs. The demo Library holds the same 3 prepared resource types: Bitcoin (Interactive Edition), HarnessKG (10-page PDF), and Backpropagation (reflowable essay). Search and read offline without uploading your library or paying a subscription.",
+    hint: "Scan the plates, search for “HarnessKG” or “Bitcoin”, filter by PDF, then open the HarnessKG 10-page PDF or the Bitcoin Interactive Edition.",
   },
   {
     id: "evidence", surface: "Publication", badge: "Edition", title: "Interactive Edition & Source Aperture",
@@ -73,8 +73,8 @@ export const steps = [
   },
   {
     id: "reader", surface: "Reader", badge: "Reader", title: "Direct Reader — Compare Pages Side by Side",
-    why: "Read directly without AI calls or credits, even before composing an edition. Keep a figure in view while checking an equation several pages away, or sketch a derivation on the page.",
-    hint: "Try Overview for a three-column map on wide screens, use Pin Page on two different pages, or draw with Instant Draw and click Done.",
+    why: "Read directly without AI calls or credits, even before composing an edition. Open HarnessKG or Bitcoin from Library, keep a figure in view while checking an equation several pages away, or sketch a derivation on the page.",
+    hint: "Open HarnessKG from Library to try its 10-page PDF: use Overview for a three-column map on wide screens, Pin Page on two different pages, or draw with Instant Draw and click Done.",
   },
 ] as const;
 
