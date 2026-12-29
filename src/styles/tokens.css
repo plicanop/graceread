@@ -1,8 +1,8 @@
 /* DESIGN.md · Shared values only. Each surface owns its selectors. */
 :root {
-  --paper-canvas: #F5F2EB;
+  --paper-canvas: #EAE4D7;
   --paper-sheet: #FAF8F3;
-  --paper-recess: #ECE7DC;
+  --paper-recess: #F1ECE1;
   --ink-primary: #161513;
   --ink-muted: #57534C;
   --rule-hairline: #D5CFC2;
@@ -16,14 +16,18 @@
   --gr-ink-rule: var(--rule-hairline);
   --gr-ink-accent: var(--ink-accent);
   --gr-ink-focus: var(--ink-accent);
-  --gr-glass: rgba(245, 242, 235, 0.80);
-  --gr-glass-edge: var(--rule-hairline);
+  --gr-glass: rgba(250, 248, 243, 0.78);
+  --gr-glass-edge: #54452c29;
+  --gr-glass-light: #ffffffed;
+  --gr-wash: rgba(184, 59, 36, 0.14);
   --gr-glass-blur: 18px;
-  --gr-glass-fallback: rgba(245, 242, 235, 0.94);
-  --gr-elevation: inset 0 1px 0 #ffffffde, 0 5px 18px #1615130a, 0 1px 3px #16151308;
+  --gr-glass-fallback: #FAF8F3;
+  --gr-elevation: 0 1px 2px #4938180a, 0 5px 16px #4938180e, 0 12px 32px #49381808;
 
+  --font-display: "Instrument Serif", "Newsreader", "Source Serif 4", "Noto Serif", "Liberation Serif", Georgia, serif;
   --gr-font-sans: "Instrument Sans", "IBM Plex Sans", Inter, "Adwaita Sans", system-ui, sans-serif;
-  --gr-type-prose: 400 18px / 1.65 var(--gr-font-sans);
+  --gr-prose-size: 17.5px;
+  --gr-type-prose: 400 var(--gr-prose-size) / 1.66 var(--gr-font-sans);
   --gr-measure: 60ch;
   --gr-font-math: "KaTeX_Main", "STIX Two Math", "Latin Modern Math", math, serif;
   --gr-font-mono: "IBM Plex Mono", "Adwaita Mono", "Noto Sans Mono", ui-monospace, monospace;

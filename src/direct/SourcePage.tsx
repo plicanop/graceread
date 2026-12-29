@@ -72,6 +72,23 @@ function includes(range: Anchor["range"], index: number) {
   return range && index >= range[0] && index < range[1];
 }
 
+// Merge only neighbouring boxes on the same line. A column gap or a line
+// break starts another wash, leaving the selectable word geometry intact.
+function evidenceLines(data: Page, [start, end]: Evidence["range"]) {
+  const lines: {left: number; top: number; right: number; bottom: number}[] = [];
+  for (const {rect: [x, y, w, h]} of data.words.slice(start, end)) {
+    const last = lines[lines.length - 1];
+    if (last && y + h / 2 >= last.top && y + h / 2 <= last.bottom &&
+        x <= last.right + h && x + w >= last.left - h) {
+      last.left = Math.min(last.left, x);
+      last.top = Math.min(last.top, y);
+      last.right = Math.max(last.right, x + w);
+      last.bottom = Math.max(last.bottom, y + h);
+    } else lines.push({left: x, top: y, right: x + w, bottom: y + h});
+  }
+  return lines;
+}
+
 export function SourcePage({
   source,
   page,
@@ -211,10 +228,14 @@ export function SourcePage({
           </header>
           {missing && <p className="limitation">Remote images are unavailable offline, including any equations stored as MathJax images.</p>}
           {data.sparse && <p className="limitation">Little or no text was found in this section.</p>}
-          <p className="flow" style={{ fontSize: 18 * zoom / 760 }}
+          <p className="flow" style={{ fontSize: `calc(var(--gr-prose-size) * ${zoom / 760})` }}
             onMouseUp={selection} onKeyUp={selection}>
             {data.words.map(({ text }, i) => (
-              <Fragment key={i}>{i > 0 && " "}<span data-word={i} className={mark(i)}>{text}</span></Fragment>
+              <Fragment key={i}>
+                {i > 0 && (evidence && !issue && i > evidence.range[0] && i < evidence.range[1]
+                  ? <span className="wash"> </span> : " ")}
+                <span data-word={i} className={mark(i)}>{text}</span>
+              </Fragment>
             ))}
           </p>
         </article>
@@ -243,6 +264,11 @@ export function SourcePage({
               onError={() => setError("Could not display this page.")}
             />
             <div className="words" onMouseUp={selection} onKeyUp={selection}>
+              {evidence && !issue && evidenceLines(data, evidence.range).map(({left, top, right, bottom}, i) =>
+                <div key={i} className="wash" aria-hidden="true" style={{
+                  left: left * 100 + "%", top: top * 100 + "%",
+                  width: (right - left) * 100 + "%", height: (bottom - top) * 100 + "%",
+                }} />)}
               {data.words.map(({ text, rect }, i) => {
                 if (!rect || rect.length !== 4) return null;
                 const [x, y, w, h] = rect;

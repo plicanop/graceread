@@ -4,6 +4,11 @@ import { localError, type Source } from "./library";
 type Row = { file: File; doc?: Source; status: string; failed?: boolean; started?: boolean };
 const stageFiles = (files: File[]): Row[] => files.map(file => ({file, status: "Ready"}));
 
+function fileSize(bytes: number) {
+  if (bytes < 1024) return bytes + " B";
+  return bytes < 1024 ** 2 ? (bytes / 1024).toFixed(1) + " KiB" : (bytes / 1024 ** 2).toFixed(1) + " MiB";
+}
+
 export function useStaging(incoming?: File[] | string) {
   const [rows, setRows] = useState(() => stageFiles(Array.isArray(incoming) ? incoming : []));
   const [url, setUrl] = useState(typeof incoming === "string" ? incoming : "");
@@ -75,9 +80,10 @@ export function Staging({queue, documents, upload, choose, open, compose, intent
     {!!rows.length && <ul className="queue" aria-live="polite">
       {rows.map(({file, doc, failed, status, started}, i) =>
         <li key={i}>
-          <div>
-            <strong>{file.name}</strong> · {file.size.toLocaleString()} B
-            <div role={failed ? "alert" : undefined}>{status}</div>
+          <div className="file-row">
+            <strong>{file.name}</strong>
+            <span>{fileSize(file.size)}</span>
+            <span role={failed ? "alert" : undefined}>{status}</span>
           </div>
           {failed && <button disabled={busy} onClick={() => void run(mode, rows[i])}>Retry</button>}
           {doc && !busy && !started && (mode === "compose"

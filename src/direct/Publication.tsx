@@ -216,7 +216,7 @@ export function Publication({source, opening, reduce, close}: {
   <main className="publication" data-edition-id={current.edition_id} data-beat-id={current.beat_id}
     aria-busy={!ready}>
     <header className="edition-head" inert={leaving || !!anchor}>
-      <button autoFocus onClick={() => void leave(close)}>← Desk</button>
+      <button className="glass" autoFocus onClick={() => void leave(close)}>← Desk</button>
       <div className="edition-tools">
         <nav className="glass" aria-label="Beat navigation">
           <button aria-label="Previous beat" disabled={!ready || !index} onClick={() => jump(index - 1)}>←</button>
@@ -225,7 +225,7 @@ export function Publication({source, opening, reduce, close}: {
         </nav>
         <ActivityPill />
       </div>
-      <button disabled={!ready} onClick={() => update({guidanceSnoozed: !state.guidanceSnoozed})}>
+      <button className="glass" disabled={!ready} onClick={() => update({guidanceSnoozed: !state.guidanceSnoozed})}>
         {state.guidanceSnoozed ? "Restore guidance" : "Snooze guidance"}
       </button>
     </header>

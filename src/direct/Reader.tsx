@@ -28,6 +28,7 @@ export function Reader({
     item.title.trim() && Number.isInteger(item.first_page) && item.first_page >= 1 &&
     Number.isInteger(item.page_count) && item.page_count > 0 &&
     item.first_page + item.page_count - 1 <= pageCount) ?? [];
+  const pageOutline = !chapters.length && source.format === "pdf" && pageCount > 1;
   const [page, setPage] = useState(source.page);
   const [zoom, setZoom] = useState(760);
   const stage = useRef<HTMLDivElement>(null);
@@ -47,6 +48,8 @@ export function Reader({
   const [error, setError] = useState("");
   const {jobs, warning} = useActivity();
   const running = jobs.filter(active).length;
+  const recovery = !!warning || jobs.some(job =>
+    ["uncertain", "failed", "submitted", "fetching"].includes(job.state));
   const [exit, setExit] = useState<{ input?: File[] | string; failed: boolean }>();
   const leaving = !!exit;
   const [saveFailed, setSaveFailed] = useState(false);
@@ -141,6 +144,23 @@ export function Reader({
     setTarget(undefined);
   }
 
+  function jumpFromOutline(first: number) {
+    go(first);
+    if (page === first) stage.current?.querySelector(".viewport")?.scrollTo(0, 0);
+    closePanel();
+  }
+
+  useEffect(() => {
+    if (panel !== "Outline") return;
+    function outside(event: PointerEvent) {
+      if (event.target instanceof Element && !event.target.closest("#reader-outline, .reader-head nav")) {
+        setPanel(null);
+      }
+    }
+    window.addEventListener("pointerdown", outside);
+    return () => window.removeEventListener("pointerdown", outside);
+  }, [panel]);
+
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
       if (event.ctrlKey && event.key.toLowerCase() === "o") {
@@ -234,8 +254,6 @@ export function Reader({
         </button>
         <h1 title={title}>{title}</h1>
         <nav className="glass" aria-label="Reading tools">
-          {chapters.length > 0 && <button aria-pressed={panel === "Outline"}
-            onClick={() => setPanel(panel === "Outline" ? null : "Outline")}>Outline</button>}
           <button
             aria-pressed={panel === "Find"}
             onClick={() => {
@@ -262,8 +280,14 @@ export function Reader({
           </button>
           {(jobs.length > 0 || warning) && <button aria-pressed={panel === "External activity"}
             onClick={() => setPanel(panel === "External activity" ? null : "External activity")}>
-            Activity <span role="status">{running ? running + " active" : jobs[0]?.state}</span>
+            Activity {running > 0 || recovery ? <span role="status">{running ? running + " active" : "Review"}</span> : null}
           </button>}
+          {(chapters.length > 0 || pageOutline) && <button aria-pressed={panel === "Outline"}
+            aria-expanded={panel === "Outline"} aria-controls={panel === "Outline" ? "reader-outline" : undefined}
+            onClick={() => {
+              setTarget(undefined);
+              setPanel(panel === "Outline" ? null : "Outline");
+            }}>Outline</button>}
         </nav>
         <span
           className="progress"
@@ -347,7 +371,7 @@ export function Reader({
           </div>
         </div>
         {panel && (
-          <aside aria-label={panel}>
+          <aside className="glass" aria-label={panel} id={panel === "Outline" ? "reader-outline" : undefined}>
             <div className="tools-head">
               <h2>{panel}</h2>
               <button
@@ -358,16 +382,18 @@ export function Reader({
               </button>
             </div>
             {panel === "Outline" ? (
-              <nav className="results outline" aria-label="Chapters">
+              pageOutline ? <nav className="results page-index" aria-label="Pages">
+                <small>Page {page} of {pageCount}</small>
+                {Array.from({length: pageCount}, (_, i) =>
+                  <button key={i} autoFocus={i + 1 === page} aria-label={"Page " + (i + 1)}
+                    aria-current={i + 1 === page ? "page" : undefined}
+                    onClick={() => jumpFromOutline(i + 1)}>{i + 1}</button>)}
+              </nav> : <nav className="results outline" aria-label="Chapters">
                 {chapters.map(({title, first_page, page_count}, i) => {
                   const current = page >= first_page && page < first_page + page_count;
                   return <button key={i} autoFocus={current || i === 0}
                     aria-current={current ? "location" : undefined}
-                    onClick={() => {
-                      go(first_page);
-                      if (page === first_page) stage.current?.querySelector(".viewport")?.scrollTo(0, 0);
-                      closePanel();
-                    }}>
+                    onClick={() => jumpFromOutline(first_page)}>
                     <small>{current && "Current · "}{pages(first_page, page_count)}</small>
                     {title}
                   </button>;
