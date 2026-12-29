@@ -13,6 +13,7 @@ const TOO_LARGE: Error =
 const RENDER: Error =
     Error("Could not render this PDF page. Check your local source or try another page.");
 pub const MAX_BYTES: usize = 128 * 1024 * 1024;
+pub const THUMBNAIL_MAX_WIDTH: u32 = 420;
 
 async fn run(tool: &str, args: &[&str], source: &Path, max: u64) -> Result<Vec<u8>> {
     // No shell, no user-supplied paths, no inherited stdin, no private parser logs.
@@ -81,6 +82,51 @@ pub async fn render(source: &Path, page: u32) -> Result<Vec<u8>> {
         return Err(RENDER);
     }
     Ok(image)
+}
+
+/// Render page 1 as a small PNG bounded to `THUMBNAIL_MAX_WIDTH` pixels wide.
+/// The width limit is enforced both in Poppler's arguments and by the caller
+/// checking the decoded PNG header.
+pub async fn render_thumbnail(source: &Path) -> Result<Vec<u8>> {
+    if !source.is_file() {
+        return Err(Error(
+            "Local PDF missing. Reimport the original file to restore it.",
+        ));
+    }
+    let width = THUMBNAIL_MAX_WIDTH.to_string();
+    let image = run(
+        "pdftoppm",
+        &[
+            "-cropbox",
+            "-f",
+            "1",
+            "-l",
+            "1",
+            "-singlefile",
+            "-scale-to-x",
+            &width,
+            "-scale-to-y",
+            "-1",
+            "-png",
+        ],
+        source,
+        4 * 1024 * 1024,
+    )
+    .await?;
+    if png_dimensions(&image).is_none() {
+        return Err(RENDER);
+    }
+    Ok(image)
+}
+
+/// Read PNG IHDR dimensions without decoding the image.
+pub fn png_dimensions(image: &[u8]) -> Option<(u32, u32)> {
+    if image.len() < 24 || !image.starts_with(b"\x89PNG\r\n\x1a\n") || &image[12..16] != b"IHDR" {
+        return None;
+    }
+    let width = u32::from_be_bytes(image[16..20].try_into().ok()?);
+    let height = u32::from_be_bytes(image[20..24].try_into().ok()?);
+    (width > 0 && height > 0).then_some((width, height))
 }
 
 pub struct Import {
