@@ -20,6 +20,7 @@ const MAX_TEST_RESPONSE: usize = 64 * 1024;
 const MAX_RESULTS_COMPRESSED: usize = 8 * 1024 * 1024;
 const MAX_RESULTS_DECOMPRESSED: usize = 8 * 1024 * 1024;
 const MAX_TRANSCRIPTION_BYTES: usize = 1024 * 1024;
+const TEST_ENDPOINT: &str = "v2/chat/completions";
 const TEST_MODEL: &str = "sarvam-105b-conversations";
 const TEST_PROMPT: &str = "Reply OK";
 
@@ -245,7 +246,7 @@ impl ProviderTransport for SarvamTransport {
         Box::pin(async move {
             validate_key(key)?;
             let body = test_connection_body();
-            let request = client::request(Method::POST, "v2/chat/completions", key)
+            let request = client::request(Method::POST, TEST_ENDPOINT, key)
                 .map_err(|_| JobError::offline())?
                 .json(&body);
             let response = client::send_job(request).await?;
@@ -469,6 +470,8 @@ mod tests {
 
     #[test]
     fn connection_test_uses_only_the_fixed_synthetic_prompt() {
+        assert_eq!(TEST_ENDPOINT, "v2/chat/completions");
+        assert_eq!(TEST_MODEL, "sarvam-105b-conversations");
         let body = test_connection_body();
         assert_eq!(body["messages"].as_array().unwrap().len(), 1);
         assert_eq!(body["messages"][0]["role"], "user");
