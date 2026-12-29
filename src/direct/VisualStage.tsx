@@ -1,17 +1,39 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { staticDrawing } from "./Blueprint";
-import type { Edition, Evidence } from "./editions";
+import type { Edition, Evidence, Status } from "./editions";
 import { render, type Source } from "./library";
-import { reset, type Selection, type Snapshot } from "./readingState";
+import { SourcePage } from "./SourcePage";
+import { reset, type PreparedBeat, type Selection } from "./readingState";
 import { inScope } from "./scope";
 
 export type Inspect = (selection: Selection) => void;
-export type Cite = (item: Evidence, index: number) => React.ReactNode;
+export type Cite = (item: Evidence, status?: Status) => React.ReactNode;
+export type DrawerMode = "source" | "diagram" | "critique";
+export type Reference = {item: Evidence; status?: Status};
+
+export function firstReference(beat: PreparedBeat, preferred?: Evidence): Reference | undefined {
+  const claims = [...beat.claims, ...beat.edges.map(edge => edge.claim)];
+  const item = preferred ?? claims[0]?.evidence[0] ?? beat.visual?.evidence[0] ?? beat.nodes[0]?.evidence;
+  if (!item) return;
+  const claim = claims.find(c => c.evidence.some(e => e.page === item.page &&
+    e.range[0] === item.range[0] && e.range[1] === item.range[1]));
+  return {item, status:claim?.status};
+}
 
 function OriginalPage({id, page}: {id: string; page: number}) {
+  const host = useRef<HTMLSpanElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver(entries => {
+      setVisible(entries.some(entry => entry.isIntersecting));
+    }, {rootMargin: "400px"});
+    observer.observe(host.current!);
+    return () => observer.disconnect();
+  }, []);
   const [url, setUrl] = useState("");
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (!visible || failed) return;
     let closed = false;
     let image = "";
     void render(id, page).then(blob => {
@@ -23,11 +45,12 @@ function OriginalPage({id, page}: {id: string; page: number}) {
     return () => {
       closed = true;
       if (image) URL.revokeObjectURL(image);
+      setUrl("");
     };
-  }, [id, page]);
-  if (failed) return <small>Page image unavailable. See the caption and citations.</small>;
-  return url ? <img src={url} alt={"Original page " + page} onError={() => setFailed(true)}
-    onLoad={e => { if (e.currentTarget.naturalWidth < 240) setFailed(true); }} /> : <small>Opening page…</small>;
+  }, [id, page, visible, failed]);
+  return <span className="page-preview" ref={host}>{failed ?
+    <small>Page image unavailable. See the caption and citations.</small> : url ? <img src={url} alt={"Original page " + page} onError={() => setFailed(true)}
+    onLoad={e => { if (e.currentTarget.naturalWidth < 240) setFailed(true); }} /> : <small>Opening page…</small>}</span>;
 }
 
 type Spot = {
@@ -38,7 +61,7 @@ type Hover = (selection?: Selection) => void;
 
 // The publication stays in image mode. Only bounded geometry for native
 // controls and path coordinates for pointer hit testing leave the detached SVG.
-function diagram(edition: Edition, snapshot: Snapshot, highlight: Selection) {
+function diagram(edition: Edition, snapshot: PreparedBeat, highlight: Selection) {
   if (!edition.topologySvg || !(snapshot.nodes.length || snapshot.edges.length)) return;
   const root = staticDrawing(edition.topologySvg);
   if (!root) return;
@@ -53,10 +76,10 @@ function diagram(edition: Edition, snapshot: Snapshot, highlight: Selection) {
   const groups = root.querySelectorAll('.gr-node[data-node-id], g[data-kind="node"]');
   const links = root.querySelectorAll('.gr-edge[data-edge-index], g[data-kind="edge"]');
   if (groups.length !== edition.blueprint.nodes.length || links.length !== edition.blueprint.edges.length) return;
-  const styles = getComputedStyle(document.querySelector(".publication") ?? document.documentElement);
-  const accent = styles.getPropertyValue("--ink-accent").trim();
-  const ink = styles.getPropertyValue("--ink-primary").trim();
-  const paper = styles.getPropertyValue("--paper-sheet").trim();
+  const styles = getComputedStyle(document.documentElement);
+  const accent = styles.getPropertyValue("--gr-vermilion").trim();
+  const ink = styles.getPropertyValue("--gr-carbon").trim();
+  const paper = styles.getPropertyValue("--gr-archival-paper").trim();
   const seen = new Set<string>();
   function paint(group: Element, ghost: boolean) {
     if (ghost) {
@@ -76,10 +99,13 @@ function diagram(edition: Edition, snapshot: Snapshot, highlight: Selection) {
         group.getAttribute("data-label") !== node.label) return;
     seen.add(node.id);
     const eligible = nodes.includes(node);
-    const ghost = !eligible || (id !== null && id !== node.id) ||
+    if (!eligible) {
+      group.remove();
+      continue;
+    }
+    const ghost = (id !== null && id !== node.id) ||
       (!!selected && selected.from !== node.id && selected.to !== node.id);
     paint(group, ghost);
-    if (!eligible) continue;
     const n = (key: string) => Number(shape.getAttribute(key));
     const rx = n("rx") || n("r"), ry = n("ry") || n("r");
     const box = shape.tagName === "rect"
@@ -100,118 +126,207 @@ function diagram(edition: Edition, snapshot: Snapshot, highlight: Selection) {
         (group.hasAttribute("data-edge-label") && group.getAttribute("data-edge-label") !== edge.label)) return;
     seenEdges.add(i);
     const eligible = edges.find(item => item.index === i);
-    const ghost = !eligible || (index !== null && index !== i) ||
+    if (!eligible) {
+      group.remove();
+      continue;
+    }
+    const ghost = (index !== null && index !== i) ||
       (id !== null && id !== edge.from && id !== edge.to);
     paint(group, ghost);
     text.setAttribute("paint-order", "stroke fill");
     text.setAttribute("stroke", paper);
     text.setAttribute("stroke-width", "3");
-    if (eligible) spots.push({label: eligible.description, selection: {...reset, selectedEdgeIndex: i}, ghost, path,
+    spots.push({label: eligible.description, selection: {...reset, selectedEdgeIndex: i}, ghost, path,
       x: Math.max(0, Math.min(width - 68, Number(text.getAttribute("x")) - 34)),
       y: Math.max(0, Math.min(height - 28, Number(text.getAttribute("y")) - 14)), width: 68, height: 28});
   }
   if (spots.some(s => !(s.width > 0 && s.height > 0 && s.x >= 0 && s.y >= 0 &&
       s.x + s.width <= width && s.y + s.height <= height))) return;
-  root.removeAttribute("width");
-  root.removeAttribute("height");
+  // Crop the edition-wide canvas to this beat. Include the control points of
+  // routed curves so backward arrows and cycles keep their original geometry.
+  if (!spots.length) return;
+  const xs = spots.flatMap(s => [s.x, s.x + s.width]);
+  const ys = spots.flatMap(s => [s.y, s.y + s.height]);
+  for (const {path} of spots) {
+    if (!path) continue;
+    if (!/^M[0-9., +\-]+C[0-9., +\-]+$/.test(path)) {
+      xs.push(0, width);
+      ys.push(0, height);
+      break;
+    }
+    const points = path.match(/-?\d+(?:\.\d+)?/g)?.map(Number);
+    if (points?.length !== 8) return;
+    points.forEach((point,i) => (i % 2 ? ys : xs).push(point));
+  }
+  const x = Math.max(0, Math.min(...xs) - 24);
+  const y = Math.max(0, Math.min(...ys) - 24);
+  const w = Math.min(width, Math.max(...xs) + 24) - x;
+  const h = Math.min(height, Math.max(...ys) + 24) - y;
+  const viewBox = [x, y, w, h].join(" ");
+  root.setAttribute("viewBox", viewBox);
+  root.setAttribute("width", String(w));
+  root.setAttribute("height", String(h));
   root.classList.add("gr-svg-stage");
   const src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(root));
-  return {width, height, spots, src};
+  return {width:w, height:h, viewBox, spots:spots.map(s => ({...s, x:s.x-x, y:s.y-y})), src};
 }
 
-type DrawingProps = {
-  edition: Edition; snapshot: Snapshot; inspect: Inspect; hover: Hover; highlight: Selection;
+type FigureProps = {
+  edition: Edition; snapshot: PreparedBeat; highlight: Selection;
 };
 
-type Diagram = NonNullable<ReturnType<typeof diagram>>;
-
-function Drawing({edition, drawing, snapshot, inspect, hover, onError}: DrawingProps & {
-  drawing: Diagram; onError: () => void;
-}) {
-  const {width, height, spots, src} = drawing;
-  const area = useRef<HTMLDivElement>(null);
-  // Tall topologies stay readable at native scale. Bring the first relevant
-  // concept into the figure viewport without scrolling the publication.
-  useLayoutEffect(() => {
-    const view = area.current?.parentElement;
-    const spot = spots[0];
-    if (!view || !spot) return;
-    view.scrollTop = (spot.y + spot.height / 2) * view.scrollWidth / width - view.clientHeight / 2;
-    view.scrollLeft = (spot.x + spot.width / 2) * view.scrollWidth / width - view.clientWidth / 2;
-  }, [snapshot.beat, width]);
-  return <div ref={area} className="diagram" aria-label="Verified topology"
-    style={{minWidth: width, aspectRatio: width / height}}>
-    <img alt={edition.summary.title} src={src} onError={onError} />
-    <svg aria-hidden="true" viewBox={`0 0 ${width} ${height}`}>
-      {spots.map(({selection, path}, i) => path && <path key={i} d={path} fill="none" stroke="transparent"
-        strokeWidth="14" vectorEffect="non-scaling-stroke" onPointerEnter={() => hover(selection)}
-        onPointerLeave={() => hover()} onClick={() => inspect(selection)} />)}
-    </svg>
-    {spots.map(({label, selection, ghost, ...spot}, i) =>
-      <button key={i} title={label} aria-label={label} data-ghost={ghost}
-        data-node={selection.selectedNodeId} data-edge={selection.selectedEdgeIndex}
-        aria-pressed={selection.selectedNodeId === snapshot.selectedNodeId &&
-          selection.selectedEdgeIndex === snapshot.selectedEdgeIndex}
-        onPointerEnter={() => hover(selection)} onPointerLeave={() => hover()}
-        style={{left:spot.x * 100 / width + "%", top:spot.y * 100 / height + "%",
-          width:spot.width * 100 / width + "%", height:spot.height * 100 / height + "%"}}
-        onClick={() => inspect(selection)} />)}
-  </div>;
+function useDrawing({edition, snapshot, highlight}: FigureProps) {
+  const [failed, setFailed] = useState(false);
+  const drawing = useMemo(() => diagram(edition, snapshot, highlight),
+    [edition, snapshot, highlight.selectedNodeId, highlight.selectedEdgeIndex]);
+  return {drawing: failed ? undefined : drawing, onError: () => setFailed(true)};
 }
 
-export function VisualStage(props: DrawingProps & {
-  critique: () => void; source: Source; cite: Cite;
-  showSource: boolean; changeView: (source: boolean) => void;
-}) {
-  const {edition, source, snapshot, highlight, inspect, cite} = props;
-  const {nodes, edges, visual, selectedNodeId, selectedEdgeIndex} = snapshot;
-  const node = nodes.find(item => item.id === selectedNodeId);
-  const edge = edges.find(item => item.index === selectedEdgeIndex);
-  const drawing = useMemo(() => diagram(edition, snapshot, highlight),
-    [edition, snapshot.beat, highlight.selectedNodeId, highlight.selectedEdgeIndex]);
-  const [failed, setFailed] = useState(false);
-  const hasDiagram = !!drawing && !failed;
-  const evidence = visual?.evidence[0] ?? snapshot.claims[0]?.evidence[0] ??
-    nodes[0]?.evidence ?? edges[0]?.claim.evidence[0];
-  const page = evidence?.page;
-  const sourceKind = visual?.kind === "sourceFigure" ? "Original figure" :
-    visual?.kind === "table" ? "Source table" : "";
-  const showSource = !!evidence && (props.showSource || !hasDiagram);
-  const caption = visual?.caption.trim();
-  const repeated = caption && [snapshot.beat.prose, ...snapshot.claims.map(claim => claim.text)]
-    .some(text => text.replace(/\s+/g, " ").includes(caption.replace(/\s+/g, " ")));
-  const references = visual?.evidence.length ? visual.evidence : evidence ? [evidence] : [];
+const normalize = (text: string) => text.trim().replace(/\s+/g, " ");
 
-  return <figure className="visual-stage" aria-label="Beat visual">
-    <div className="figure-head">
-      <nav aria-label="Figure view">
-        {hasDiagram && <button aria-pressed={!showSource} onClick={() => props.changeView(false)}>Diagram</button>}
-        {evidence && <button aria-pressed={showSource} onClick={() => props.changeView(true)}>Source</button>}
-        <button onClick={props.critique}>Critique</button>
-      </nav>
-      {!showSource && (node || edge) && <button onClick={() => inspect(reset)}>Reset view</button>}
+export const FigurePlate = memo(function FigurePlate(props: FigureProps & {
+  source: Source;
+  open: (mode: DrawerMode, button: HTMLButtonElement, reference?: Reference) => void;
+}) {
+  const {snapshot, edition, source, open, highlight} = props;
+  const {nodes, edges, visual, beat} = snapshot;
+  const {drawing, onError} = useDrawing(props);
+  const reference = firstReference(snapshot, visual?.evidence[0]);
+  const evidence = reference?.item;
+  const original = visual?.kind === "sourceFigure" || visual?.kind === "table";
+  const selected = highlight.selectedNodeId !== null || highlight.selectedEdgeIndex !== null;
+  const showDrawing = !original || selected || !evidence;
+  const caption = visual?.caption.trim().replace(/(?:\s*·)+\s*$/, "");
+  const description = edges.map(edge => edge.description).join(". ") || nodes.map(n => n.label).join(", ");
+  if (!nodes.length && !visual) return null;
+
+  return <figure className="figure-plate">
+    <div className="plate-viewport">
+      {showDrawing && drawing ? <img src={drawing.src} alt={description} onError={onError} /> :
+        evidence && inScope(edition.summary.scope, source, evidence.page) ?
+          source.format === "pdf" ? <OriginalPage id={source.id} page={evidence.page} /> :
+            <blockquote>{evidence.quote}</blockquote> :
+          <span>{description || "No linked visual available."}</span>}
     </div>
-    <div className="artwork" key={showSource ? "source" : "diagram"} tabIndex={0}
-      role="region" aria-label={showSource ? "Original source" : "Beat diagram"}>
-      {showSource && evidence ? inScope(edition.summary.scope, source, evidence.page)
-        ? source.format === "pdf" ? <OriginalPage key={page} id={source.id} page={evidence.page} />
-          : <blockquote>{evidence.quote}</blockquote>
-        : <small>This page is outside the edition’s scope.</small>
-        : drawing && !failed ? <Drawing {...props} drawing={drawing} onError={() => setFailed(true)} />
-          : <p>{caption || "This beat has no diagram or linked source page."}</p>}
-    </div>
-    <figcaption className="inspection">
-      {!showSource && (node || edge) ? <div className="selected-item" aria-live="polite" data-status={edge?.claim.status}>
-        {node && <><strong>{node.label}</strong> {cite(node.evidence, 0)}</>}
-        {edge && <>
-          <small>{edge.claim.origin} · {edge.claim.status}</small>
-          <p>{edge.claim.text} {edge.claim.evidence.slice(0, 4).map(cite)}</p>
-        </>}
-      </div> : <>
-        <small>{showSource ? <>Page {page}{sourceKind && " · " + sourceKind}</>
-          : hasDiagram ? "Conceptual reconstruction" : "Reading notes"}</small>
-        <p>{(hasDiagram || showSource) && !repeated && caption} {references.slice(0, 4).map(cite)}</p>
-      </>}
+    <figcaption>
+      <p>{caption && normalize(caption) !== normalize(beat.prose) ? caption :
+        showDrawing && drawing ? "Conceptual reconstruction" :
+          evidence ? "Source page " + evidence.page : "Mapped concepts"}</p>
+      <div className="figure-actions">
+        {!!nodes.length && <button onClick={e => open("diagram", e.currentTarget)}>Inspect diagram ↗</button>}
+        {evidence && <button onClick={e => open("source", e.currentTarget, reference)}>
+          View source p. {evidence.page}
+        </button>}
+        <button onClick={e => open("critique", e.currentTarget)}>Critique</button>
+      </div>
     </figcaption>
   </figure>;
+});
+
+export function VisualStage(props: FigureProps & {
+  inspect: Inspect; hover: Hover; selection: Selection; cite: Cite;
+  guidance: boolean; dismissGuidance: () => void;
+}) {
+  const {snapshot, selection, inspect, hover, cite, guidance, dismissGuidance} = props;
+  const {nodes, edges, beat} = snapshot;
+  const node = nodes.find(n => n.id === selection.selectedNodeId);
+  const edge = edges.find(e => e.index === selection.selectedEdgeIndex);
+  const {drawing, onError} = useDrawing(props);
+  const area = useRef<HTMLDivElement>(null);
+
+  function resetView() {
+    inspect(reset);
+    hover();
+    if (area.current) area.current.scrollTo(0, 0);
+  }
+
+  const relationship = (link: PreparedBeat["edges"][number]) => {
+    if (normalize(link.description) !== normalize(beat.prose)) return link.description;
+    return [nodes.find(n => n.id === link.from)?.label, link.label,
+      nodes.find(n => n.id === link.to)?.label].join(" → ");
+  };
+  const related = node ? edges.filter(e => e.from === node.id || e.to === node.id) : edges;
+  return <section className="explorer" aria-label="Diagram explorer" onClick={dismissGuidance}>
+    <div className="row">
+      <small>{nodes.length} {nodes.length === 1 ? "concept" : "concepts"} · {edges.length} {edges.length === 1 ? "link" : "links"}</small>
+      <button onClick={resetView}>Reset view</button>
+    </div>
+    {drawing ? <div className="artwork" ref={area} tabIndex={0} aria-label="Verified topology">
+      <div className="diagram" style={{width: drawing.width, minWidth: drawing.width * .82,
+        aspectRatio: drawing.width / drawing.height}}>
+        <img src={drawing.src} alt={nodes.map(n => n.label).join(", ")} onError={onError} />
+        <svg aria-hidden="true" viewBox={drawing.viewBox}>
+          {drawing.spots.map(({selection, path}, i) => path && <path key={i} d={path} fill="none"
+            stroke="transparent" strokeWidth="14" vectorEffect="non-scaling-stroke"
+            onPointerEnter={() => hover(selection)} onPointerLeave={() => hover()} onClick={() => inspect(selection)} />)}
+        </svg>
+        {drawing.spots.map(({label, selection: target, ghost, x, y, width, height}, i) =>
+          <button key={i} title={label} aria-label={label} data-ghost={ghost}
+            aria-pressed={target.selectedNodeId === selection.selectedNodeId &&
+              target.selectedEdgeIndex === selection.selectedEdgeIndex}
+            onPointerEnter={() => hover(target)} onPointerLeave={() => hover()}
+            style={{left:x * 100 / drawing.width + "%", top:y * 100 / drawing.height + "%",
+              width:width * 100 / drawing.width + "%", height:height * 100 / drawing.height + "%"}}
+            onClick={() => inspect(target)} />)}
+      </div>
+    </div> : <p>{nodes.length ? "Drawing unavailable. Explore the verified concepts below." :
+      "This beat has no mapped diagram. Open the source to check its evidence."}</p>}
+    {guidance && !!nodes.length && <small>Tab to a concept or link, then press Enter to see its evidence.</small>}
+    <div className="inspection" aria-live="polite">
+      {node && <p><strong>{node.label}</strong> {cite(node.evidence)}</p>}
+      {edge ? <>
+        <small>{edge.claim.origin} · {edge.claim.status}</small>
+        <p><strong>{relationship(edge)}</strong></p>
+        {normalize(edge.claim.text) !== normalize(beat.prose) &&
+          normalize(edge.claim.text) !== normalize(edge.description) && <p>{edge.claim.text}</p>}
+        {edge.claim.evidence.map(item => cite(item, edge.claim.status))}
+      </> : <>
+        {(!drawing || !edges.length) && !node && nodes.map(n =>
+          <button key={n.id} onClick={() => inspect({...reset, selectedNodeId: n.id})}>{n.label}</button>)}
+        {related.map(e => <div key={e.index}>
+          <button onClick={() => inspect({...reset, selectedEdgeIndex: e.index})}>{relationship(e)}</button>
+          {e.claim.evidence[0] && cite(e.claim.evidence[0], e.claim.status)}
+        </div>)}
+        {!!nodes.length && !related.length && <p>No verified links for {node ? "this concept" : "this beat"}.</p>}
+      </>}
+    </div>
+  </section>;
+}
+
+export function Aperture({reference, source, edition, index, dismiss}: {
+  reference?: Reference; source: Source; edition: Edition; index: number; dismiss: () => void;
+}) {
+  const [zoom, setZoom] = useState(100);
+  const area = useRef<HTMLDivElement>(null);
+  const evidence = reference?.item;
+  const status = reference?.status;
+  useLayoutEffect(() => {
+    const view = area.current?.querySelector<HTMLElement>(".viewport");
+    const match = view?.querySelector(".match");
+    if (!view || !match) return;
+    const rect = match.getBoundingClientRect(), bounds = view.getBoundingClientRect();
+    view.scrollLeft += rect.left - bounds.left + (rect.width - bounds.width) / 2;
+    view.scrollTop += rect.top - bounds.top + (rect.height - bounds.height) / 2;
+  }, [zoom]);
+  return <section className="source-aperture" aria-label="Source evidence">
+    <div className="row">
+      <button onClick={dismiss}>← Return to Beat {index + 1}</button>
+      {evidence && <div className="zoom-controls" role="group" aria-label="Source zoom">
+        <button aria-label="Zoom out" disabled={zoom <= 75} onClick={() => setZoom(zoom - 25)}>−</button>
+        <button title={zoom + "% · Fit page width"} onClick={() => setZoom(100)}>Fit</button>
+        <button aria-label="Zoom in" disabled={zoom >= 300} onClick={() => setZoom(zoom + 25)}>+</button>
+      </div>}
+    </div>
+    {!evidence ? <p>No source passage is linked to this beat.</p> :
+      !inScope(edition.summary.scope, source, evidence.page) ?
+        <p role="alert">Unresolved evidence. This page is outside the edition’s scope.</p> : <>
+        <small>Page {evidence.page} · Words {evidence.range[0] + 1}–{evidence.range[1]}
+          {status && " · " + status[0].toUpperCase() + status.slice(1)}</small>
+        <blockquote tabIndex={0}><mark>{evidence.quote}</mark></blockquote>
+        <div className="evidence" ref={area} style={{"--page-width": zoom + "%"} as CSSProperties}>
+          <SourcePage source={source} page={evidence.page} notes={[]} evidence={evidence}
+            offset={0} zoom={760 * zoom / 100} />
+        </div>
+      </>}
+  </section>;
 }

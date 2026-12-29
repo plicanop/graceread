@@ -1,15 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { bargeInVoice, getVoiceState, stopVoice, SUPPORTED_VOICE_LANGUAGES,
   synthesizeVoiceAudio, type VoiceTelemetry } from "./voice";
-
-const preference = "graceread.voice.language";
-function savedLanguage(): string {
-  try {
-    const code = localStorage.getItem(preference);
-    if (SUPPORTED_VOICE_LANGUAGES.some(language => language.code === code)) return code!;
-  } catch { /* Private sessions can still narrate. */ }
-  return "en-IN";
-}
 
 function message(error: unknown) {
   const detail = typeof error === "object" && error && "message" in error ? error.message : error;
@@ -18,11 +9,12 @@ function message(error: unknown) {
 
 type Mode = "idle" | "loading" | "playing" | "paused" | "conversation" | "error";
 
-export function VoiceCapsule({edition, beat, prose, paused, track, onActive}: {
+export function VoiceCapsule({edition, beat, prose, paused, track, onActive, trigger, language, changeLanguage}: {
+  trigger: RefObject<HTMLButtonElement | null>;
+  language: string; changeLanguage: (language: string) => void;
   edition: string; beat: string; prose: string; paused: boolean;
   track: (id: string | null) => void; onActive: (active: boolean) => void;
 }) {
-  const [language, setLanguage] = useState(savedLanguage);
   const [mode, setMode] = useState<Mode>("idle");
   const [status, setStatus] = useState("");
   const sequence = useRef(0);
@@ -31,7 +23,7 @@ export function VoiceCapsule({edition, beat, prose, paused, track, onActive}: {
   const meter = useRef<HTMLSpanElement>(null);
   const frame = useRef(0);
   const conversation = useRef(false);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const hold = useRef(false);
   const group = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
 
@@ -50,6 +42,7 @@ export function VoiceCapsule({edition, beat, prose, paused, track, onActive}: {
     context.current = null;
     if (conversation.current) void stopVoice().catch(() => {});
     conversation.current = false;
+    hold.current = false;
     restoreFocus.current = !!group.current?.contains(document.activeElement);
     setMode("idle");
     setStatus("");
@@ -61,7 +54,7 @@ export function VoiceCapsule({edition, beat, prose, paused, track, onActive}: {
   useLayoutEffect(() => {
     if (restoreFocus.current && mode === "idle") trigger.current?.focus({preventScroll: true});
     restoreFocus.current = false;
-  }, [mode]);
+  }, [mode, trigger]);
 
   const fail = useCallback((token: number, error: unknown) => {
     if (sequence.current !== token) return;
@@ -108,24 +101,33 @@ export function VoiceCapsule({edition, beat, prose, paused, track, onActive}: {
         measure();
       }
       audio.onplaying = () => {
+        if (hold.current || token !== sequence.current) return;
         setMode("playing");
         setStatus("");
         track(beat);
       };
       audio.onended = stop;
       audio.onerror = () => fail(token, audio.error?.message || "Could not play this audio.");
-      await audio.play();
-    } catch (error) { fail(token, error); }
+      if (!hold.current) await audio.play();
+    } catch (error) {
+      if (!hold.current || !player.current) fail(token, error);
+    }
   }
 
   function pauseOrResume() {
     const audio = player.current;
-    if (!audio) return;
-    if (audio.paused) {
+    hold.current = mode !== "paused";
+    if (!audio) {
+      setMode(hold.current ? "paused" : "loading");
+      setStatus(hold.current ? "" : "Preparing…");
+      return;
+    }
+    if (!hold.current) {
       const token = sequence.current;
       void audio.play().catch(error => fail(token, error));
     } else {
       audio.pause();
+      setStatus("");
       track(null);
       setMode("paused");
     }
@@ -164,28 +166,30 @@ export function VoiceCapsule({edition, beat, prose, paused, track, onActive}: {
   }, [speak, paused]);
 
   const expanded = mode !== "idle" && mode !== "error";
-  return <div className="voice" role="group" aria-label="Voice and thinking" ref={group}>
+  return <div className="voice" role="group" aria-label="Voice and thinking" ref={group} data-expanded={expanded}>
     {!expanded && <button ref={trigger} disabled={paused || !prose.trim()} title="Narrate this beat · Alt+V to speak"
       onClick={() => void narrate(language)}>Narrate</button>}
-    {expanded && <>
-      {mode !== "conversation" && <select aria-label="Narration language" value={language}
+    {mode !== "conversation" && <label className="voice-language">
+      <select aria-label="Narration language" value={language} disabled={paused}
         onChange={event => {
           const code = event.target.value;
-          setLanguage(code);
-          try { localStorage.setItem(preference, code); } catch { /* Session only. */ }
-          void narrate(code);
+          changeLanguage(code);
+          if (expanded) void narrate(code);
         }}>
         {SUPPORTED_VOICE_LANGUAGES.map(({code, shortLabel, label}) =>
           <option value={code} key={code} aria-label={label} title={label}>{shortLabel}</option>)}
-      </select>}
+      </select>
+    </label>}
+    {expanded && <>
       <span className="amplitude" aria-hidden="true"><span ref={meter} /></span>
-      {(mode === "playing" || mode === "paused") &&
-        <button onClick={pauseOrResume}>{mode === "paused" ? "Resume" : "Pause"}</button>}
-      {mode !== "conversation" && <button title="Interrupt and speak · Alt+V" aria-keyshortcuts="Alt+V"
-        onClick={() => void speak()}>Speak</button>}
-      <button onClick={stop}>Stop</button>
+      {mode !== "conversation" && <button onClick={pauseOrResume}>
+        {mode === "paused" ? "Resume" : "Pause"}
+      </button>}
+      <button title="Stop immediately · Alt+V to speak" onClick={stop}>Stop</button>
     </>}
-    {status && <small role="status" title={status}>{status}</small>}
-    {mode === "error" && <button aria-label="Dismiss narration error" onClick={stop}>×</button>}
+    {status && <div className="voice-status glass" role="status">
+      <span>{status}</span>
+      {mode === "error" && <button aria-label="Dismiss narration error" onClick={stop}>×</button>}
+    </div>}
   </div>;
 }

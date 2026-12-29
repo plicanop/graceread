@@ -2,13 +2,13 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type R
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ActivityPill } from "./Activity";
 import { useBeatScroll } from "./beatScroll";
-import type { Evidence } from "./editions";
+import type { Beat, Evidence, Status } from "./editions";
 import type { Source } from "./library";
 import { ReadingContext, reset, useEditionPosition, usePublicationSnapshot, type Opening,
   type PreparedBeat, type Selection } from "./readingState";
-import { inScope, scopeLabel } from "./scope";
-import { SourcePage } from "./SourcePage";
-import { VisualStage } from "./VisualStage";
+import { scopeLabel } from "./scope";
+import { Reader } from "./Reader";
+import { Aperture, FigurePlate, VisualStage, firstReference, type DrawerMode, type Reference } from "./VisualStage";
 import { KeepCard } from "./KeepCard";
 import type { KeptCandidate } from "./kept";
 import { VoiceCapsule } from "./VoiceCapsule";
@@ -17,8 +17,9 @@ import "./publication.css";
 
 // Preserve the published string. Only exact, unambiguous mentions within the
 // beat become controls. No generated HTML, math interpreter or inferred links.
-const Prose = memo(function Prose({item, selected, inspect, index, hover, citation}: {
-  hover: (index: number, selection?: Selection) => void; citation: ReactNode;
+const Prose = memo(function Prose({item, selected, inspect, index, hover, references, cite}: {
+  hover: (index: number, selection?: Selection) => void;
+  references: Map<number, Reference>; cite: (ref: Reference, key: number) => ReactNode;
   item: PreparedBeat; selected?: Selection; inspect: (index: number, selection: Selection) => void; index: number;
 }) {
   const {beat, nodes, edges} = item;
@@ -33,7 +34,7 @@ const Prose = memo(function Prose({item, selected, inspect, index, hover, citati
   const parts: ReactNode[] = [];
   // Delimiters remain visible. Mathematical notation is text, even when malformed.
   const math = /\$\$[^$]+\$\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$[^$\n]+\$/g;
-  function text(value: string) {
+  function termsIn(value: string) {
     if (!tokens.size) return parts.push(value);
     const labels = Array.from(tokens.keys()).sort((a,b) => b.length - a.length)
       .map(label => label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
@@ -47,6 +48,22 @@ const Prose = memo(function Prose({item, selected, inspect, index, hover, citati
         onClick={() => inspect(index, selection)}>{part}</button> : part);
     }
   }
+  // Convert only page numbers backed by this beat. Other bracketed text
+  // (including formulae and unrelated bibliography entries) stays intact.
+  const remaining = new Map(references);
+  function text(value: string) {
+    let start = 0;
+    for (const match of value.matchAll(/\[(?:p\.\s*)?(\d+)\]/g)) {
+      const page = Number(match[1]);
+      const ref = references.get(page);
+      if (!ref) continue;
+      termsIn(value.slice(start, match.index));
+      parts.push(cite(ref, parts.length));
+      remaining.delete(page);
+      start = match.index! + match[0].length;
+    }
+    termsIn(value.slice(start));
+  }
   let at = 0;
   for (const match of beat.prose.matchAll(math)) {
     text(beat.prose.slice(at, match.index));
@@ -54,105 +71,179 @@ const Prose = memo(function Prose({item, selected, inspect, index, hover, citati
     at = match.index! + match[0].length;
   }
   text(beat.prose.slice(at));
-  return <p className="prose">{parts}{citation}</p>;
+  for (const ref of remaining.values()) parts.push(cite(ref, parts.length));
+  return <p className="prose">{parts}</p>;
 });
 
-function ElevationRail({prepared, index, jump}: {
+const padded = (value: number) => String(value).padStart(2, "0");
+
+function heading(beat: Beat) {
+  for (const key of ["heading", "title"] as const) {
+    const value = (beat as Beat & {heading?: string; title?: string})[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+}
+
+function Contents({prepared, index, jump, open}: {
+  open: boolean;
   prepared: PreparedBeat[]; index: number; jump: (index: number) => void;
 }) {
-  const rail = useRef<HTMLDivElement>(null);
+  const rail = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    const current = rail.current?.children[index] as HTMLElement;
+    const current = rail.current?.children[index + 1] as HTMLElement;
     const list = rail.current;
     if (!list || !current) return;
     if (current.offsetTop < list.scrollTop) list.scrollTop = current.offsetTop;
     else if (current.offsetTop + current.offsetHeight > list.scrollTop + list.clientHeight)
       list.scrollTop = current.offsetTop + current.offsetHeight - list.clientHeight;
-  }, [index]);
-  return <nav className="elevation" aria-label="Beat Map" onKeyDown={event => {
-    const keys: Record<string, number> = {ArrowUp:index - 1, ArrowLeft:index - 1, ArrowDown:index + 1,
-      ArrowRight:index + 1, Home:0, End:prepared.length - 1};
+    if (open) current.focus({preventScroll:true});
+  }, [index, open]);
+  return <nav className="contents" id="edition-contents" data-open={open} ref={rail} aria-label="Contents" onKeyDown={event => {
+    const focused = Array.from(event.currentTarget.children).indexOf(event.target as Element) - 1;
+    const keys: Record<string, number> = {ArrowUp:focused - 1, ArrowLeft:focused - 1, ArrowDown:focused + 1,
+      ArrowRight:focused + 1, Home:0, End:prepared.length - 1};
     if (!Object.prototype.hasOwnProperty.call(keys, event.key)) return;
     event.preventDefault();
     const next = keys[event.key];
     if (!prepared[next]) return;
-    jump(next);
-    (rail.current?.children[next] as HTMLElement).focus({preventScroll:true});
+    const button = rail.current?.children[next + 1] as HTMLElement;
+    button.focus({preventScroll:true});
+    if (open) button.scrollIntoView({block:"nearest"});
+    else jump(next);
   }}>
-    <div className="map-heading">Beat Map</div>
-    <div className="map-list" ref={rail}>
-      {prepared.map(({beat}, i) => <button key={beat.id} tabIndex={i === index ? 0 : -1}
-        aria-label={"Beat " + (i + 1) + " · " + beat.prose.slice(0, 100)}
+    <div className="eyebrow">Contents</div>
+    {prepared.map(({beat}, i) => {
+      const label = heading(beat) ?? beat.prose.trim().split(/\s+/, 6).join(" ");
+      return <button key={beat.id} tabIndex={i === index ? 0 : -1} title={label}
         aria-current={index === i ? "step" : undefined} onClick={() => jump(i)}>
-        <span><b>{String(i + 1).padStart(2, "0")}</b>{beat.prose.slice(0, 100)}</span>
-      </button>)}
-    </div>
+        <b>{padded(i + 1)}</b><span>{label}</span>
+      </button>;
+    })}
   </nav>;
 }
 
-function Aperture({item, source, opening, index, dismiss}: {
-  item: Evidence; source: Source; opening: Opening; index: number; dismiss: () => void;
-}) {
-  return <section className="aperture" aria-label="Source evidence">
-    <div className="row">
-      <button className="glass" autoFocus onClick={dismiss}>← Return to Beat {index + 1}</button>
-      <small>p. {item.page} · {item.range[0] + 1}–{item.range[1]} · Read only</small>
-    </div>
-    <blockquote tabIndex={0}><mark>{item.quote}</mark></blockquote>
-    {inScope(opening.edition.summary.scope, source, item.page) ?
-      <div className="evidence">
-        <SourcePage source={source} page={item.page} notes={[]} evidence={item} offset={0} zoom={760} />
-      </div> : <p role="alert">Unresolved evidence. This page is outside the edition’s scope.</p>}
-  </section>;
+type PublicationProps = {
+  source: Source; opening: Opening; reduce: boolean; close: (input?: File[] | string) => void;
+};
+
+export function Publication(props: PublicationProps) {
+  const [direct, setDirect] = useState(false);
+  return direct ? <Reader source={props.source} close={props.close} /> :
+    <EditionReader {...props} openDirect={() => setDirect(true)} />;
 }
 
-export function Publication({source, opening, reduce, close}: {
-  source: Source; opening: Opening; reduce: boolean; close: () => void;
-}) {
+type Drawer = {mode: DrawerMode; at: number; reference?: Reference};
+
+function EditionReader({source, opening, reduce, close, openDirect}: PublicationProps & {openDirect: () => void}) {
   const {edition} = opening;
   const {summary, blueprint} = edition;
   const position = useEditionPosition(opening);
   const {state, latest, update, error} = position;
   const current = usePublicationSnapshot(edition, state);
   const {index, visual, prepared} = current;
-  const {ready, pane, jump, sample} = useBeatScroll(opening, position);
+  const {ready, pane, jump, sample} = useBeatScroll(opening, position, reduce);
   const [tucked, setTucked] = useState(false);
   const [preferences, setPreferences] = useState(false);
   const [voiceActive, setVoiceActive] = useState(false);
-  const [showSource, setShowSource] = useState(false);
-  const [anchor, setAnchor] = useState<Evidence>();
+  const [language, setLanguage] = useState("en-IN");
+  const narrate = useRef<HTMLButtonElement>(null);
+  const instruments = useRef<HTMLDivElement>(null);
+  const [outline, setOutline] = useState(false);
+  const [drawer, setDrawer] = useState<Drawer>();
   const [sketch, setSketch] = useState<number>();
-  const inCritique = sketch === index;
-  // Persist the one-time hint through the existing edition preference. Only
-  // an explicit Restore guidance should show it again.
+  const panel = useRef<HTMLElement>(null);
+  const outlineButton = useRef<HTMLButtonElement>(null);
+  const preferenceButton = useRef<HTMLButtonElement>(null);
+  const origin = useRef<{button: HTMLButtonElement; top?: number; y: number; range?: Range} | null>(null);
+  const [picked, setPicked] = useState<{index: number; selection: Selection}>();
+  const [preview, setPreview] = useState<{index: number; selection: Selection}>();
   const dismissGuidance = useCallback(() => {
     if (!latest.current.guidanceSnoozed) update({guidanceSnoozed: true});
   }, [latest, update]);
-  const previousBeat = useRef(index);
-  const preferenceButton = useRef<HTMLButtonElement>(null);
-  const stage = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    if (index !== previousBeat.current) {
-      dismissGuidance();
-      setShowSource(false);
-      previousBeat.current = index;
-    }
-  }, [index, dismissGuidance]);
   const select = useCallback((i: number, selection: Selection) => {
-    if (latest.current.beatId !== prepared[i].beat.id) jump(i);
-    setShowSource(false);
-    setSketch(undefined);
-    update(selection);
-  }, [prepared, latest, jump, update]);
-  const [preview, setPreview] = useState<{index: number; selection: Selection}>();
+    if (latest.current.beatId === prepared[i].beat.id) update(selection);
+    else setPicked({index: i, selection});
+    dismissGuidance();
+  }, [prepared, latest, update, dismissGuidance]);
   const hover = useCallback((index: number, selection?: Selection) => {
     setPreview(selection ? {index, selection} : undefined);
   }, []);
-  useLayoutEffect(() => setPreview(undefined), [index, anchor]);
+  function selected(i: number) {
+    return index === i ? visual : picked?.index === i ? picked.selection : reset;
+  }
+  function highlight(i: number) {
+    return preview?.index === i ? preview.selection : selected(i);
+  }
+
   useLayoutEffect(() => {
     if (ready) pane.current?.focus({preventScroll: true});
   }, [ready, pane]);
-  const origin = useRef<{button: HTMLButtonElement; top: number; range?: Range} | null>(null);
+  useLayoutEffect(() => {
+    setPreview(undefined);
+    setPicked(undefined);
+    // Keep a work-in-progress critique attached to its own beat.
+    setDrawer(old => old && old.mode !== "critique" ? {mode:old.mode, at:index} : old);
+  }, [index]);
+
+  useLayoutEffect(() => {
+    if (drawer) {
+      panel.current!.scrollTop = 0;
+      return;
+    }
+    const saved = origin.current;
+    const view = pane.current;
+    if (!saved || !view) return;
+    origin.current = null;
+    if (saved.top !== undefined) {
+      view.scrollTop = saved.top;
+      sample(true);
+    } else if (saved.button.isConnected && view.contains(saved.button)) {
+      view.scrollTop += saved.button.getBoundingClientRect().top - saved.y;
+      sample(true);
+    }
+    (saved.button.isConnected ? saved.button : view).focus({preventScroll:true});
+    const selection = window.getSelection();
+    if (saved.range && selection && saved.range.startContainer.isConnected) {
+      selection.removeAllRanges();
+      selection.addRange(saved.range);
+    }
+  }, [drawer, pane, sample]);
+
+  function inspect(mode: DrawerMode, at: number, button: HTMLButtonElement, reference?: Reference) {
+    sample(true);
+    if (!panel.current?.contains(button)) {
+      const selection = window.getSelection();
+      origin.current = {button, top: drawer ? undefined : pane.current?.scrollTop,
+        y:button.getBoundingClientRect().top,
+        range: selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined};
+    }
+    if (mode === "critique") setSketch(at);
+    setOutline(false);
+    setTucked(false);
+    setPreview(undefined);
+    setDrawer({mode, at, reference: reference ?? (drawer?.at === at ? drawer.reference : undefined)});
+    requestAnimationFrame(() => panel.current?.querySelector<HTMLButtonElement>("[aria-pressed=true]")
+      ?.focus({preventScroll:true}));
+  }
+
+  function dismiss() {
+    if (!origin.current) pane.current?.focus({preventScroll:true});
+    setDrawer(undefined);
+    setSketch(undefined);
+    setPreview(undefined);
+  }
+
+  function citation(at: number, item: Evidence, status?: Status, key?: number) {
+    const label = "View source · p. " + item.page + " · words " + (item.range[0] + 1) + "–" + item.range[1];
+    return <button className="citation" key={key ?? label} title={label} aria-label={label}
+      onMouseDown={event => event.preventDefault()}
+      onClick={event => inspect("source", at, event.currentTarget, {item, status})}>[p. {item.page}]</button>;
+  }
+  function toggle(id: string) {
+    const ids = latest.current.expandedBeatIds;
+    update({expandedBeatIds: ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id]});
+  }
+
   const [leaving, setLeaving] = useState(false);
   const exit = useRef<(() => void) | undefined>(undefined);
 
@@ -162,8 +253,8 @@ export function Publication({source, opening, reduce, close}: {
   const pendingExit = useRef<(() => void) | undefined>(undefined);
 
   function stageItem(i: number, reconstruction?: string) {
-    const {beat, claims, nodes, visual} = prepared[i];
-    const evidence = claims[0]?.evidence[0] ?? visual?.evidence[0] ?? nodes[0]?.evidence;
+    const {beat} = prepared[i];
+    const evidence = firstReference(prepared[i])?.item;
     const kind = reconstruction ? "critique" : "explanation";
     const candidate: KeptCandidate = {
       id: [summary.id, beat.id, kind].join("-"),
@@ -193,7 +284,7 @@ export function Publication({source, opening, reduce, close}: {
 
   async function leave(done: () => void) {
     if (exit.current) return;
-    if (!anchor) sample();
+    sample(true);
     exit.current = done;
     setLeaving(true);
     if (await position.flush()) done();
@@ -223,17 +314,19 @@ export function Publication({source, opening, reduce, close}: {
         preferenceButton.current?.focus();
         return;
       }
-      if (!anchor && inCritique && event.key === "Escape") {
-        closeSketch();
+      if (outline && event.key === "Escape") {
+        setOutline(false);
+        outlineButton.current?.focus();
         return;
       }
-      if (anchor && event.key === "Escape") {
+      if (drawer && event.key === "Escape") {
         event.preventDefault();
-        setAnchor(undefined);
+        dismiss();
+        return;
       }
-      if (anchor || leaving || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey ||
+      if (leaving || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey ||
           event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement ||
-          event.target instanceof HTMLTextAreaElement) return;
+          event.target instanceof HTMLTextAreaElement || panel.current?.contains(event.target as Node)) return;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
         setTucked(false);
@@ -243,75 +336,49 @@ export function Publication({source, opening, reduce, close}: {
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [anchor, leaving, jump, latest, prepared, card, inCritique, preferences]);
+  }, [drawer, leaving, jump, latest, prepared, card, outline, preferences]);
 
-  function closeSketch() {
-    setSketch(undefined);
-    requestAnimationFrame(() => stage.current?.querySelector<HTMLButtonElement>(".figure-head nav button:last-child")
-      ?.focus({preventScroll: true}));
+  const sourceLabel = source.format === "pdf" ? "Source PDF" : "Source";
+  const reference = drawer && (drawer.reference ?? firstReference(prepared[drawer.at]));
+  const sourceOpen = drawer?.mode === "source";
+  function splitSource(button: HTMLButtonElement) {
+    if (sourceOpen) dismiss();
+    else inspect("source", index, button);
   }
-
-  // Keep both the prose and the original stage mounted and inert during
-  // verification. Returning must not round-trip through a fractional cursor.
-  useLayoutEffect(() => {
-    const saved = origin.current;
-    if (anchor || !saved || !pane.current) return;
-    pane.current.scrollTop = saved.top;
-    saved.button.focus({preventScroll:true});
-    const selection = window.getSelection();
-    if (saved.range && selection && saved.range.startContainer.isConnected) {
-      selection.removeAllRanges();
-      selection.addRange(saved.range);
-    }
-    origin.current = null;
-  }, [anchor, pane]);
-
-  function cite(item: Evidence, i: number) {
-    const label = "View source · p. " + item.page + " · words " + (item.range[0] + 1) + "–" + item.range[1];
-    return <button className="citation" key={i} title={label} aria-label={label}
-      onMouseDown={event => event.preventDefault()} onClick={event => {
-        sample();
-        const selection = window.getSelection();
-        origin.current = {button: event.currentTarget, top: pane.current!.scrollTop,
-          range: selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : undefined};
-        setAnchor(item);
-      }}>[{item.page}{i ? "·" + (i + 1) : ""}]</button>;
-  }
-  function toggle(id: string) {
-    const ids = latest.current.expandedBeatIds;
-    update({expandedBeatIds: ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id]});
-  }
-
   return <ReadingContext.Provider value={current}>
   <main className="publication" data-edition-id={current.edition_id} data-beat-id={current.beat_id}
-    aria-busy={!ready} data-reduce={reduce}
+    aria-busy={!ready} data-reduce={reduce} data-split={!!drawer}
     onPointerMove={event => { if (event.clientY <= 52) setTucked(false); }}
     onPointerDownCapture={event => {
-      if (!(event.target as Element).closest(".edition-preferences")) setPreferences(false);
-    }}
-    onClickCapture={event => {
-      if (!(event.target as Element).closest(".edition-preferences")) dismissGuidance();
-    }}
-    onKeyDownCapture={event => {
-      if (!(event.target as Element).closest(".edition-preferences") && event.key !== "Tab") dismissGuidance();
+      const target = event.target as Element;
+      if (!target.closest(".edition-preferences")) setPreferences(false);
+      if (!target.closest(".contents, .outline-toggle")) setOutline(false);
     }}>
-    <header className="edition-head" inert={leaving || !!anchor} data-tucked={tucked && !voiceActive && !preferences}>
-      <button className="glass" autoFocus onClick={() => void requestLeave(close)}>← Desk</button>
-      <div className="edition-tools glass">
+    <header className="edition-head" inert={leaving}
+      data-tucked={tucked && !voiceActive && !preferences && !outline}>
+      <button className="glass" onClick={() => void requestLeave(close)}>← Desk</button>
+      <div ref={instruments} className="edition-tools glass">
+        <button className="outline-toggle" ref={outlineButton} aria-controls="edition-contents"
+          aria-expanded={outline} onClick={() => setOutline(!outline)}>Outline</button>
         <nav aria-label="Beat navigation">
           <button aria-label="Previous beat" disabled={!ready || !index} onClick={() => jump(index - 1)}>←</button>
-          <small>{String(index + 1).padStart(2,"0")} / {String(prepared.length).padStart(2,"0")}</small>
-          <button aria-label="Next beat" disabled={!ready || index === prepared.length - 1} onClick={() => jump(index + 1)}>→</button>
+          <small>{padded(index + 1)} / {padded(prepared.length)}</small>
+          <button aria-label="Next beat" disabled={!ready || index === prepared.length - 1}
+            onClick={() => jump(index + 1)}>→</button>
         </nav>
         <VoiceCapsule edition={summary.id} beat={current.beat_id} prose={visual.beat.prose}
-          paused={!ready || leaving || !!anchor || card || inCritique} track={setSpoken} onActive={setVoiceActive} />
-        <button className="keep-trigger" disabled={!ready} onClick={() => stageItem(index)}>
-          {items.length === 3 ? "Review Keep Card" : items.length ? "Keep · " + items.length : "Keep"}
+          paused={!ready || leaving || card} track={setSpoken} onActive={setVoiceActive}
+          trigger={narrate} language={language} changeLanguage={setLanguage} />
+        <button disabled={!ready} aria-pressed={sourceOpen} onClick={e => splitSource(e.currentTarget)}>Split Source</button>
+        <button disabled={!ready} aria-pressed={drawer?.mode === "critique"}
+          onClick={e => inspect("critique", index, e.currentTarget)}>Critique</button>
+        <button disabled={!ready} onClick={() => stageItem(index)}>
+          {items.length ? "Keep · " + items.length : "Keep"}
         </button>
         <div className="edition-preferences" onBlur={event => {
           if (!event.currentTarget.contains(event.relatedTarget)) setPreferences(false);
         }}>
-          <button ref={preferenceButton} aria-label="Preferences" aria-expanded={preferences}
+          <button ref={preferenceButton} aria-label="More options" aria-expanded={preferences}
             onClick={() => setPreferences(!preferences)}>···</button>
           {preferences && <div className="glass-frame">
             <button disabled={!ready} onClick={() => {
@@ -319,82 +386,138 @@ export function Publication({source, opening, reduce, close}: {
               setPreferences(false);
               preferenceButton.current?.focus();
             }}>{state.guidanceSnoozed ? "Restore guidance" : "Snooze guidance"}</button>
+            <button disabled={!ready} onClick={() => {
+              setPreferences(false);
+              void requestLeave(openDirect);
+            }}>Open in Direct Reader</button>
           </div>}
         </div>
       </div>
     </header>
-    <div className="edition-activity" inert={!!anchor || leaving}><ActivityPill externalOnly /></div>
+    <div className="edition-activity" inert={leaving}><ActivityPill onlyActive /></div>
     <div className="spread" inert={!ready || leaving}>
-      <div className="narrative" ref={pane} tabIndex={anchor ? -1 : 0} aria-label="Edition text"
-        inert={!!anchor} data-reading-source={!!anchor} onScroll={() => {
-          if (anchor) return;
-          const down = sample();
-          if (down !== undefined) {
-            setTucked(down);
-            dismissGuidance();
-          }
-        }}>
-        {prepared.map((item, i) => {
-          const {beat, edges} = item;
-          const claims = [...new Set([...item.claims, ...edges.map(edge => edge.claim)])];
-          const expanded = state.expandedBeatIds.includes(beat.id);
-          const active = i === index;
-          const first = claims[0]?.evidence[0] ?? item.visual?.evidence[0] ?? item.nodes[0]?.evidence;
-          const selection = preview?.index === i ? preview.selection : active ? visual : undefined;
-          return <section key={beat.id} data-spoken={beat.id === spoken} aria-label={"Beat " + (i + 1)} aria-current={active ? "step" : undefined}>
-            {!i && <header>
-              <small>{source.title} · {scopeLabel(summary.scope, source)} · Edition {summary.version}</small>
-              <h1>{blueprint.title}</h1>
+      <div className="narrative" ref={pane} tabIndex={0} aria-label="Edition text" onScroll={() => {
+        const down = sample();
+        if (down === undefined) return;
+        setTucked(down);
+        // Once the reader moves on, closing the split preserves the new place.
+        if (drawer) origin.current = null;
+      }}>
+        <div className="reading-grid">
+          <Contents prepared={prepared} index={index} open={outline} jump={i => {
+            if (outline) {
+              setOutline(false);
+              pane.current?.focus({preventScroll:true});
+            }
+            jump(i);
+          }} />
+          <article className="edition-article">
+            <header className="paper-hero">
+              <div className="eyebrow">Edition {summary.version} · {prepared.length} verified beats · {source.format} · {scopeLabel(summary.scope, source)}</div>
+              <h1>{blueprint.title || source.title}</h1>
               {summary.scope.intention && <p>{summary.scope.intention}</p>}
-            </header>}
-            <div className="beat-body">
-              <button className="folio" aria-label={"Go to beat " + (i + 1)}
-                onClick={() => jump(i)}>{String(i + 1).padStart(2, "0")}</button>
-              <Prose item={item} selected={selection} inspect={select} hover={hover} index={i}
-                citation={first && cite(first, 0)} />
-              {claims.map(claim => {
-                const caveat = claim.status !== "demonstrated" && claim.status !== "asserted";
-                if (!expanded && (!caveat || !item.claims.includes(claim))) return null;
-                return <div className="claim" key={claim.id} data-status={claim.status}
-                  data-linked={edges.some(edge => edge.index === selection?.selectedEdgeIndex && edge.claimId === claim.id)}>
-                  <small>{claim.origin} · {claim.status}</small>
-                  <p>{claim.text} {expanded && claim.evidence.map((item, n) => cite(item, n))}</p>
-                </div>;
-              })}
-              {expanded && item.visual && <div className="claim">
-                <small>Visual evidence</small>
-                <p>{item.visual.caption} {item.visual.evidence.map((source, n) => cite(source, n))}</p>
-              </div>}
-              {(!!claims.length || item.visual) && <div className="depth">
-                <button aria-expanded={expanded} onClick={() => toggle(beat.id)}>
-                  {expanded ? "Hide detail" : "Show detail"}
-                </button>
-              </div>}
-            </div>
-          </section>;
-        })}
-      </div>
-      <div className="companion">
-        <div className="stage-content" ref={stage} inert={!!anchor || inCritique} aria-hidden={!!anchor || inCritique}>
-          <VisualStage key={current.beat_id} critique={() => setSketch(index)}
-            showSource={showSource} changeView={setShowSource} edition={edition} source={source} snapshot={visual}
-            inspect={selection => select(index, selection)} hover={selection => hover(index, selection)}
-            highlight={preview?.index === index ? preview.selection : visual} cite={cite} />
-          {!state.guidanceSnoozed && <small>← → Change beat · Select a term or link to inspect its evidence.</small>}
+              <div className="quick-actions">
+                <button onClick={() => {
+                  setTucked(false);
+                  if (narrate.current) narrate.current.click();
+                  else instruments.current?.querySelector<HTMLButtonElement>(".voice button")?.focus();
+                }}>Listen ({language.slice(0,2).toUpperCase()})</button>
+                <button aria-pressed={sourceOpen} onClick={e => splitSource(e.currentTarget)}>Split {sourceLabel}</button>
+                <button onClick={e => inspect("critique", index, e.currentTarget)}>Test Understanding (Critique)</button>
+                <button onClick={() => stageItem(index)}>Keep Takeaways</button>
+              </div>
+            </header>
+            {prepared.map((item, i) => {
+              const {beat, edges} = item;
+              const title = heading(beat);
+              const claims = [...new Set([...item.claims, ...edges.map(edge => edge.claim)])];
+              const expanded = state.expandedBeatIds.includes(beat.id);
+              const quotes = claims.flatMap(claim => claim.evidence.map(evidence => ({claim, evidence})));
+              const sources = (item.visual?.evidence ?? []).filter(source => !quotes.some(({evidence}) =>
+                evidence.page === source.page && evidence.range[0] === source.range[0] &&
+                evidence.range[1] === source.range[1]));
+              const cited = new Map<number, Reference>();
+              for (const {claim, evidence} of quotes) {
+                if (!cited.has(evidence.page)) cited.set(evidence.page, {item:evidence, status:claim.status});
+              }
+              for (const source of sources) {
+                if (!cited.has(source.page)) cited.set(source.page, {item:source});
+              }
+              const first = firstReference(item);
+              if (!cited.size && first) cited.set(first.item.page, first);
+              const count = quotes.length + sources.length;
+              return <section className="edition-beat" key={beat.id} data-beat-index={i}
+                data-spoken={beat.id === spoken} aria-label={"Beat " + (i + 1)}
+                aria-current={i === index ? "step" : undefined}>
+                <div className="beat-heading">
+                  <button className="folio" aria-label={"Go to beat " + (i + 1)}
+                    onClick={() => jump(i)}>{padded(i + 1)}</button>
+                  {title && <h2>{title}</h2>}
+                </div>
+                <Prose item={item} selected={selected(i)} inspect={select} hover={hover} index={i}
+                  references={cited} cite={(ref,key) => citation(i, ref.item, ref.status, key)} />
+                {!expanded && item.claims.map(claim => claim.status !== "asserted" && claim.status !== "demonstrated" &&
+                  <div className="claim" key={claim.id} data-status={claim.status}>
+                    <small>{claim.origin} · {claim.status}</small>
+                    {claim.text !== beat.prose && <p>{claim.text}</p>}
+                  </div>)}
+                <FigurePlate edition={edition} source={source} snapshot={item} highlight={highlight(i)}
+                  open={(mode, button, ref) => inspect(mode, i, button, ref)} />
+                {count > 0 && <div className="depth">
+                  <button aria-expanded={expanded} onClick={() => toggle(beat.id)}>
+                    {expanded ? "−" : "+"} Evidence &amp; source quotes ({count})
+                  </button>
+                  {expanded && <>
+                    {claims.map(claim => <div className="claim" key={claim.id} data-status={claim.status}
+                      data-linked={edges.some(edge => edge.index === selected(i).selectedEdgeIndex && edge.claimId === claim.id)}>
+                      <small>{claim.origin} · {claim.status}</small>
+                      {claim.text !== beat.prose && <p>{claim.text}</p>}
+                      {claim.evidence.map((e,n) => <blockquote key={n}>{e.quote} {citation(i, e, claim.status)}</blockquote>)}
+                    </div>)}
+                    {!!sources.length && <div className="claim">
+                      <small>Visual evidence</small>
+                      {sources.map((e,n) => <blockquote key={n}>{e.quote} {citation(i, e)}</blockquote>)}
+                    </div>}
+                  </>}
+                </div>}
+              </section>;
+            })}
+          </article>
         </div>
-        {sketch !== undefined && <div className="critique-plane" hidden={!inCritique || !!anchor}>
-          <SketchCritique key={sketch} edition={summary.id} beat={prepared[sketch].beat.id}
-            hasConcepts={!!prepared[sketch].nodes.length} close={closeSketch} full={items.length >= 3} send={text => {
-              stageItem(sketch, text);
-              setSketch(undefined);
-            }} />
+      </div>
+      {drawer && <aside className="context-panel" ref={panel} aria-label={"Inspect beat " + (drawer.at + 1)}>
+        <header className="panel-head">
+          <nav aria-label="Inspection mode">
+            {(["source", "diagram", "critique"] as const).map(mode => <button key={mode}
+              aria-pressed={drawer.mode === mode} onClick={e => inspect(mode, drawer.at, e.currentTarget)}>
+              {{source:sourceLabel, diagram:"Diagram", critique:"Critique"}[mode]}
+            </button>)}
+          </nav>
+          <button onClick={dismiss} title="Close (Esc)" aria-keyshortcuts="Escape">× Close</button>
+        </header>
+        {drawer.mode === "source" && <Aperture key={[drawer.at, reference?.item.page, reference?.item.range].join("-")}
+          reference={reference} source={source} edition={edition} index={drawer.at} dismiss={dismiss} />}
+        {drawer.mode === "diagram" && <VisualStage key={drawer.at} edition={edition} snapshot={prepared[drawer.at]}
+          selection={selected(drawer.at)} highlight={highlight(drawer.at)}
+          inspect={selection => select(drawer.at, selection)} hover={selection => hover(drawer.at, selection)}
+          guidance={!state.guidanceSnoozed} dismissGuidance={dismissGuidance}
+          cite={(item, status) => citation(drawer.at, item, status)} />}
+        {sketch !== undefined && <div hidden={drawer.mode !== "critique"}>
+          <div className="eyebrow">Beat {padded(sketch + 1)}</div>
+          <SketchCritique key={sketch} edition={summary.id} snapshot={prepared[sketch]}
+            cite={(item,status) => {
+              // A critique may carry a shortened quote. Prefer the edition's
+              // complete text for the same page and exact half-open range.
+              const beat = prepared[sketch];
+              const anchors = [...beat.nodes.map(node => node.evidence),
+                ...beat.edges.flatMap(edge => edge.claim.evidence)];
+              const exact = anchors.find(e => e.page === item.page && e.range[0] === item.range[0] &&
+                e.range[1] === item.range[1]);
+              return citation(sketch, exact ?? item, status);
+            }} full={items.length >= 3}
+            send={text => stageItem(sketch, text)} />
         </div>}
-        {anchor && <Aperture item={anchor} source={source} opening={opening} index={index}
-          dismiss={() => setAnchor(undefined)} />}
-      </div>
-      <div inert={!!anchor} className="rail-slot">
-        <ElevationRail prepared={prepared} index={index} jump={jump} />
-      </div>
+      </aside>}
     </div>
     {card && <KeepCard items={items} exiting={!!pendingExit.current}
       cancel={() => { pendingExit.current = undefined; setCard(false); }}
