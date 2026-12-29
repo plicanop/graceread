@@ -132,9 +132,9 @@ async function protectDraft() {
 
 async function linearSources(pdf) {
   await returnDesk();
-  const meta = $(".plate-meta");
-  await sleep(300);
-  check(getComputedStyle(meta).opacity === "1", "keyboard metadata");
+  const meta = $(".focal .plate-meta");
+  await until(() => $(".focal .work:focus-within") && getComputedStyle(meta).opacity === "1",
+    "keyboard metadata");
   // Synthetic mouse events cannot set :hover. Verify both selectors share
   // the same live rule, then exercise the exact declaration via focus.
   const rules = Array.from(document.styleSheets).flatMap(s => Array.from(s.cssRules));
