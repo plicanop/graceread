@@ -24,30 +24,56 @@ export function dismissEntry() {
 }
 
 export const steps = [
-  {id: "edition", title: "Explore an Interactive Edition",
-    hint: "Open the prepared Bitcoin Interactive Edition to read a paper broken into grounded visual beats."},
-  {id: "evidence", title: "Inspect Diagram & Verify Source Aperture",
-    hint: "Click [p. 2] to inspect the supporting passage in Source Aperture, or open Inspect diagram ↗ and select a concept or arrow."},
-  {id: "understanding", title: "Test Understanding (Critique or Narrate)",
-    hint: "Click Critique to test your mental model against Beat 01’s concepts, or click Narrate to listen."},
-  {id: "keep", title: "Keep an Insight & Return to Source",
-    hint: "Click Keep to stage a takeaway for your Excalidraw canvas."},
-  {id: "reader", title: "Try the Technical Direct Reader",
-    hint: "Choose Open in Direct Reader in the paper header or ··· to try 3-column Overview, multi-page pinning or Instant Draw."},
+  {
+    id: "desk", surface: "Desk", badge: "Desk", title: "Desk — Spatial Focus & Research Triage",
+    why: "Bring one paper into focus while keeping its neighbors within reach. Create a category for each research question so you can pick up a thread without reopening a dozen PDF tabs.",
+    hint: "Click a neighboring plate, or use Customize to group papers and ↑ / ↓ to switch categories. Then open Library.",
+  },
+  {
+    id: "library", surface: "Library", badge: "Library", title: "Library — A Local-First Visual Archive",
+    why: "On Linux, your PDFs, EPUBs, Markdown and HTML stay on disk with a private SQLite index and Poppler previews for PDFs. Search and read offline without uploading your library or paying a subscription.",
+    hint: "Scan the plates, search for “Bitcoin” or filter by PDF, then open the Bitcoin Interactive Edition.",
+  },
+  {
+    id: "evidence", surface: "Publication", badge: "Edition", title: "Interactive Edition & Source Aperture",
+    why: "With your permission, the Linux app uses Sarvam Token Factory (deepseekv4.1-flash-1214) to turn a paper into visual beats. Rust checks the evidence against the source and prunes unsupported claims before publication.",
+    hint: "In Beat 01, click [p. 2] to check the passage without losing your place, or choose Inspect diagram ↗ to explore the links.",
+  },
+  {
+    id: "understanding", surface: "Publication", badge: "Recall", title: "Multilingual Narration & 3-Step Sketch Critique",
+    why: "On Linux, Sarvam Bulbul v3 narrates in 11 languages, including Indian English, Hindi and Tamil, with Alt+V to interrupt and speak. Sketch Critique compares the links you recall with the edition’s diagram while keeping the original intact.",
+    hint: "Click Critique to connect two concepts in Your Sketch, then compare Critique Overlay and Clean Reconstruction. Or click Narrate for browser speech.",
+  },
+  {
+    id: "keep", surface: "Publication", badge: "Keep", title: "Keep Card — Choose Up to 3 Takeaways",
+    why: "A Keep Card holds at most three ideas so you pause to decide what deserves a second look. Only the takeaways you select join your long-term notes on the canvas.",
+    hint: "Click Keep, review the staged takeaway and check the ideas you want. Choose Keep Selected to save them to Kept.",
+  },
+  {
+    id: "kept", surface: "Kept", badge: "Kept", title: "Kept — An Excalidraw Canvas with Sources",
+    why: "Arrange diagrams, freehand thoughts and takeaways from different papers on one offline, infinite canvas. Each projected card retains its source beat and page so you can revisit the evidence months later.",
+    hint: "Select your card or the Proof-of-Work example, then click Open source beat ↗ to return to Bitcoin. Linked items also lists each card.",
+  },
+  {
+    id: "reader", surface: "Reader", badge: "Reader", title: "Direct Reader — Compare Pages Side by Side",
+    why: "Read directly without AI calls or credits, even before composing an edition. Keep a figure in view while checking an equation several pages away, or sketch a derivation on the page.",
+    hint: "Try Overview for a three-column map on wide screens, use Pin Page on two different pages, or draw with Instant Draw and click Done.",
+  },
 ] as const;
 
-type Step = typeof steps[number]["id"];
+export type Stop = typeof steps[number];
+export type Surface = Stop["surface"];
+export type Navigate = (surface: Surface, arrived: () => void) => void;
+type Step = Stop["id"];
 type Guide = {
   focus: Step | null;
   progress: Partial<Record<Step, "done" | "skipped">>;
   minimized: boolean;
-  revisit: boolean;
   announcement: string;
 };
 
-// The guide follows the visitor between surfaces without writing to reading state.
 export function startGuide() {
-  update({guide: {focus: "edition", progress: {}, minimized: false, revisit: false, announcement: ""}});
+  update({guide: {focus: "desk", progress: {}, minimized: false, announcement: "Demo started. Desk."}});
 }
 
 export function endGuide() {
@@ -59,36 +85,32 @@ export function minimizeGuide(minimized: boolean) {
 }
 
 export function focusStep(focus: Step) {
-  if (status.guide) update({guide: {...status.guide, focus, revisit: false}});
+  if (status.guide) update({guide: {...status.guide, focus}});
 }
 
-function advance(id: Step, skip: boolean, revisit = false) {
+// Follow the visitor forward, wrapping around to unfinished stops after a jump.
+export function following(guide: Guide, id: Step) {
+  const i = steps.findIndex(step => step.id === id);
+  return [...steps.slice(i + 1), ...steps.slice(0, i)].find(step => !guide.progress[step.id]);
+}
+
+export function advance(id: Step, skipped = false) {
   const guide = status.guide;
-  if (!guide) return;
-  const done = guide.progress[id] === "done";
-  // Repeated events leave a manually chosen step alone. Following a kept link clears the save cue.
-  if (done && id !== guide.focus && !revisit && !(id === "keep" && guide.revisit)) return;
+  if (!guide || (guide.progress[id] === "done" && guide.focus !== id)) return;
   const progress = {...guide.progress};
-  if (!done) progress[id] = skip ? "skipped" : "done";
-  const focus = steps.find(step => !progress[step.id])?.id ?? null;
+  if (!skipped || !progress[id]) progress[id] = skipped ? "skipped" : "done";
+  const focus = following(guide, id)?.id ?? null;
   const title = steps.find(step => step.id === id)?.title;
-  const announcement = !focus ? "Core workflow complete." :
-    done ? guide.announcement : title + (skip ? " skipped." : " complete.");
-  update({guide: {...guide, progress, focus, revisit, announcement}});
+  const announcement = !focus ? "Demo complete." : title + (skipped ? " skipped." : " complete.");
+  update({guide: {...guide, progress, focus, announcement}});
 }
 
-export function completeStep(id: Step) {
-  advance(id, false);
-}
+export function completeStep(id: Step) { advance(id); }
 
-export function skipStep() {
-  if (status.guide?.focus) advance(status.guide.focus, true);
-}
-
-// Only set this after Publication has flushed its position and approved leaving.
-let nextView: "Desk" | "Kept" = "Desk";
+// A surface change is only queued after the current workspace releases its save guard.
+let nextView: Exclude<Surface, "Reader"> = "Desk";
 export function nextDeskView() { return nextView; }
-export function setNextDeskView(view: "Desk" | "Kept") { nextView = view; }
+export function setNextDeskView(view: typeof nextView) { nextView = view; }
 
 // A commit can also close the publication. Keep its receipt across the surface change.
 const listeners = new Set<() => void>();
@@ -115,7 +137,7 @@ export function reportTemporaryStorage() {
 
 export function reportKept() {
   window.clearTimeout(receiptTimer);
-  advance("keep", false, true);
+  completeStep("keep");
   update({saved: true});
   receiptTimer = window.setTimeout(() => update({saved: false}), 6500);
 }

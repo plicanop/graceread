@@ -19,7 +19,7 @@ import { Editor, Notes, Search, type Draft } from "./Tools";
 import { isWebDemoMode } from "./webDemo";
 import { DemoImportNotice, DemoSavedNotice } from "./demo/DemoMenu";
 import { DemoGuide } from "./demo/DemoGuide";
-import { completeStep } from "./demo/demoState";
+import { completeStep, setNextDeskView } from "./demo/demoState";
 
 type Panel = "Navigate" | "Compose Edition" | "External activity" | "Find" | "Notes";
 
@@ -179,13 +179,19 @@ export function Reader({
     [leaving, draft, pageCount, page, history, enqueue, view.navigate],
   );
 
+  const afterLeave = useRef<(() => void) | undefined>(undefined);
+  function finishClose(input?: File[] | string) {
+    if (demo) afterLeave.current?.();
+    close(input);
+  }
+
   async function flushAndClose(input?: File[] | string) {
     // A final scroll or page load may enqueue a newer point during the write.
     while (true) {
       const write = pending.current;
       const saved = await write;
       if (write !== pending.current) continue;
-      if (saved) close(input);
+      if (saved) finishClose(input);
       else setExit({ input, failed: true });
       return;
     }
@@ -488,7 +494,7 @@ export function Reader({
         <div className="notice" role="alert">
           Could not save your reading position. Check free space and folder permissions.
           <button onClick={retry}>Retry</button>
-          {exit && <button onClick={() => close(exit.input)}>Leave without saving</button>}
+          {exit && <button onClick={() => finishClose(exit.input)}>Leave without saving</button>}
         </div>
       ) : error && (
         <div className="notice" role="alert">
@@ -497,7 +503,14 @@ export function Reader({
         </div>
       )}
       {demo && <DemoGuide surface="Reader" blocked={!!draft || ink.drawing || leaving || !!panel}
-        backToDesk={() => void leave()} />}
+        navigate={(target, arrived) => {
+          if (target === "Reader") return;
+          afterLeave.current = () => {
+            setNextDeskView(target);
+            arrived();
+          };
+          void leave();
+        }} />}
       {draft && (
         <Editor
           draft={draft}

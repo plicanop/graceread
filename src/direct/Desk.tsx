@@ -12,8 +12,8 @@ import { isWebDemoMode } from "./webDemo";
 import { DemoEntry, loadBitcoin } from "./demo/DemoEntry";
 import { DemoGuide } from "./demo/DemoGuide";
 import { DemoBoundary, DemoMenu, DemoSavedNotice } from "./demo/DemoMenu";
-import { DEMO_DOCUMENT, dismissEntry, endGuide, isDocumentPaste, nextDeskView,
-  setNextDeskView, showEntryOnVisit, startGuide } from "./demo/demoState";
+import { advance, completeStep, DEMO_DOCUMENT, demoStatus, dismissEntry, endGuide, focusStep,
+  isDocumentPaste, nextDeskView, setNextDeskView, showEntryOnVisit, startGuide, type Navigate } from "./demo/demoState";
 import "./desk.css";
 
 const KeptCanvas = lazy(() => import("./KeptCanvas"));
@@ -91,10 +91,11 @@ function Mark() {
 
 export function Desk({ incoming, documents, open, upload, busy, message, retry, resumeId, reduce, setReduce, opaque, setOpaque }: Props) {
   const demo = isWebDemoMode();
-  const [intro, setIntro] = useState<"first" | "about" | null>(
-    () => demo && showEntryOnVisit() ? "first" : null);
+  const [intro, setIntro] = useState(() => demo && showEntryOnVisit());
   const demoButton = useRef<HTMLButtonElement>(null);
-  const [view, setView] = useState<View>(() => demo ? nextDeskView() : "Desk");
+  const [destination] = useState<ReturnType<typeof nextDeskView>>(() => demo ? nextDeskView() : "Desk");
+  const reopenEdition = useRef(destination === "Publication");
+  const [view, setView] = useState<View>(destination === "Publication" ? "Desk" : destination);
   useLayoutEffect(() => { if (demo) setNextDeskView("Desk"); }, [demo]);
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState(false);
@@ -134,48 +135,71 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
   const filtered = documents.filter(doc => (!format || doc.format === format) &&
     doc.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
 
+  const previousCategory = useRef(categories.active);
+  useEffect(() => {
+    if (demo && view === "Desk" && previousCategory.current !== categories.active) completeStep("desk");
+    previousCategory.current = categories.active;
+  }, [demo, view, categories.active]);
+
   function hideEntry() {
     if (!intro) return;
     dismissEntry();
-    setIntro(null);
+    setIntro(false);
   }
 
-  async function showEntry() {
-    if (beforeLeave.current && !await beforeLeave.current()) return;
-    dismiss();
-    setView("Desk");
-    setIntro("about");
-    window.scrollTo(0, 0);
+  function finishEntry(guided: boolean) {
+    hideEntry();
+    if (guided) startGuide();
+    else endGuide();
+    requestAnimationFrame(() => (guided ? stage : demoButton).current?.focus({preventScroll: true}));
   }
 
-  async function launch(mode: "start" | "read" | "resume" | "direct") {
+  const navigate: Navigate = async (target, arrived) => {
     if (!demo || locked) return;
     setLaunching(true);
     setLaunchError(false);
     if (panel) dismiss();
     try {
-      const source = documents.find(item => item.id === DEMO_DOCUMENT);
-      if (!source) throw Error();
-      const opening = mode === "direct" ? undefined : await loadBitcoin(source, mode === "start");
       if (beforeLeave.current && !await beforeLeave.current()) return;
-      if (mode === "start") startGuide();
-      if (mode === "read") endGuide();
-      openWork(source, opening);
+      if (target === "Publication" || target === "Reader") {
+        const source = documents.find(item => item.id === DEMO_DOCUMENT);
+        if (!source) throw Error();
+        const opening = target === "Publication" ? await loadBitcoin(source) : undefined;
+        arrived();
+        open(source, opening);
+      } else {
+        setView(target);
+        window.scrollTo(0, 0);
+        arrived();
+      }
     } catch {
       setLaunchError(true);
     } finally {
       setLaunching(false);
     }
-  }
+  };
+
+  // A Reader → Edition jump passes through the existing Desk document loader.
+  useEffect(() => {
+    if (!reopenEdition.current || locked) return;
+    reopenEdition.current = false;
+    navigate("Publication", () => {});
+  }, [locked]);
 
   const openWork: Props["open"] = (doc, publication) => {
     hideEntry();
+    if (demo && demoStatus().guide?.focus) {
+      if (view === "Library") completeStep("library");
+      const focus = demoStatus().guide?.focus;
+      if (focus && !publication) focusStep("reader");
+      else if (focus === "desk" || focus === "library") focusStep("evidence");
+    }
     open(doc, publication);
   };
 
   function move(step: number) {
     if (deck.length < 2) return;
-    hideEntry();
+    if (demo) completeStep("desk");
     const focus = document.activeElement?.closest(".work");
     setChosen(deck[(index + step + deck.length) % deck.length].id);
     if (focus) requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(".focal .plate")?.focus());
@@ -223,15 +247,18 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
 
   useLayoutEffect(() => {
     function paste(event: ClipboardEvent) {
-      if (view !== "Kept" && !locked && !customizing && isDocumentPaste(event)) {
+      if (!intro && view !== "Kept" && !locked && !customizing && isDocumentPaste(event)) {
         event.preventDefault();
         setPanel("Add");
       }
     }
     function key(event: KeyboardEvent) {
+      if (intro) {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "o") event.preventDefault();
+        return;
+      }
       if (customizing || (view === "Kept" && !panel)) return;
       if (view === "Desk" && !panel && !locked && !event.ctrlKey && !event.altKey && !event.metaKey &&
-          !(demo && event.target instanceof Element && event.target.closest(".demo-entry")) &&
           (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
         event.preventDefault();
         move(event.key === "ArrowRight" ? 1 : -1);
@@ -290,7 +317,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
       onDragOver={event => {
         if (view === "Kept") return;
         event.preventDefault();
-        if (!locked && event.dataTransfer.types.includes("Files")) setDragging(true);
+        if (!intro && !locked && event.dataTransfer.types.includes("Files")) setDragging(true);
       }}
       onDragLeave={event => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
@@ -299,7 +326,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
         if (view === "Kept") return;
         event.preventDefault();
         setDragging(false);
-        choose(event.dataTransfer.files);
+        if (!intro) choose(event.dataTransfer.files);
       }}>
       {!demo && <input hidden multiple type="file" ref={chooser} accept={extensions} aria-label="Choose a document"
         onChange={event => {
@@ -314,14 +341,17 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
               <button key={name} aria-current={view === name} disabled={locked}
                 onClick={async () => {
                   if (name !== view && beforeLeave.current && !await beforeLeave.current()) return;
-                  if (name !== "Desk") hideEntry();
+                  if (demo && name !== view && demoStatus().guide?.focus) {
+                    if (name === "Library" && demoStatus().guide?.focus === "desk") advance("desk", true);
+                    focusStep(name === "Library" ? "library" : name === "Desk" ? "desk" : "kept");
+                  }
                   if (panel) dismiss();
                   window.scrollTo(0, 0);
                   setView(name);
                 }}>{name}</button>
             ))}
             <span className="divider" />
-            {demo && <button className="demo-trigger" ref={demoButton} aria-expanded={panel === "Demo"} disabled={locked}
+            {demo && <button className="demo-trigger" title="Demo Mode" ref={demoButton} aria-expanded={panel === "Demo"} disabled={locked}
               onClick={() => panel === "Demo" ? dismiss() : setPanel("Demo")}>Demo</button>}
             <button ref={settings} aria-label="Settings" aria-expanded={panel === "Settings"}
               disabled={locked} onClick={() => { if (panel) dismiss(); if (panel !== "Settings") setPanel("Settings"); }}>
@@ -344,7 +374,9 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
                   target ? "Compose Interactive Edition" : "Add documents" : "Settings"}</h2>
                 <button disabled={locked} aria-label="Close" onClick={dismiss}>×</button>
               </div>
-              {displayedPanel === "Demo" ? <DemoMenu showEntry={() => void showEntry()} start={() => void launch("start")} /> : displayedPanel === "Settings" ? (
+              {displayedPanel === "Demo" ? <DemoMenu
+                showEntry={() => navigate("Desk", () => setIntro(true))}
+                start={() => navigate("Desk", startGuide)} /> : displayedPanel === "Settings" ? (
                 <>
                 {demo ? <DemoBoundary /> : <><Credentials /><Activity /><SoftwareUpdates /></>}
                 <label><input type="checkbox" checked={opaque} onChange={e => setOpaque(e.target.checked)} /> Reduce transparency for this session</label>
@@ -405,8 +437,6 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
               stage.current?.focus({preventScroll: true});
               categories.step(event.key === "ArrowUp" ? -1 : 1);
             }}>
-            {intro && <DemoEntry about={intro === "about"} launch={guided => void launch(guided ? "start" : "read")}
-              dismiss={() => { hideEntry(); demoButton.current?.focus({preventScroll: true}); }} />}
             <h1>On the Desk</h1>
             {focal ? <div className="deck">
               <div className="focal">
@@ -443,28 +473,27 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
           <h1 className="sr-only">Library</h1>
           <div className="filters glass" role="search">
             <input type="search" aria-label="Search Library" value={query} placeholder="Search Library"
-              onChange={event => setQuery(event.target.value)} />
+              onChange={event => { setQuery(event.target.value); if (demo) completeStep("library"); }} />
             <span className="divider" />
-            <span className="select-field"><select aria-label="Filter by format" value={format} onChange={event => setFormat(event.target.value)}>
+            <span className="select-field"><select aria-label="Filter by format" value={format} onChange={event => { setFormat(event.target.value); if (demo) completeStep("library"); }}>
               <option value="">All formats</option>
               <option value="pdf">PDF</option><option value="epub">EPUB</option>
               <option value="markdown">Markdown</option><option value="html">HTML</option>
             </select></span>
             <span className="divider" />
             <label>− <input type="range" min="170" max="420" aria-label="Plate scale" value={scale}
-              onChange={event => setScale(event.target.valueAsNumber)} /> +</label>
+              onChange={event => { setScale(event.target.valueAsNumber); if (demo) completeStep("library"); }} /> +</label>
           </div>
           <div className="archive" style={{gridTemplateColumns: `repeat(auto-fill, minmax(min(${scale}px, 100%), 1fr))`}}>
-            {filtered.map(doc => <Plate key={doc.id} doc={doc} open={open} compose={compose} />)}
+            {filtered.map(doc => <Plate key={doc.id} doc={doc} open={demo ? openWork : open} compose={compose} />)}
           </div>
           {!filtered.length && <p className="empty">No matching works.</p>}
         </section>}
       </div>
       {customizing && <CategoryEditor desk={categories} documents={documents} close={() => setCustomizing(false)} />}
-      {demo && <DemoGuide surface={view === "Kept" ? "Kept" : "Desk"}
-        blocked={locked || customizing || !!panel || !!intro}
-        openEdition={() => void launch("resume")} openReader={() => void launch("direct")}
-        openKept={view === "Kept" ? undefined : () => setView("Kept")} />}
+      {demo && intro && documents.length > 0 && <DemoEntry finish={finishEntry} />}
+      {demo && <DemoGuide surface={view} navigate={navigate}
+        blocked={locked || customizing || !!panel || intro} />}
       {launchError && <div role="alert" className="notice">Could not open the sample. Try again or read directly from Desk.
         <button onClick={() => setLaunchError(false)}>Dismiss</button></div>}
       {demo && view !== "Kept" && !panel && <DemoSavedNotice />}

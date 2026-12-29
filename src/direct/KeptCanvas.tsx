@@ -139,7 +139,7 @@ export default function KeptCanvas({documents, open, beforeLeave}: {
           const state = await getEditionState(edition_id);
           if (await flush()) {
             open(source, {edition, state: {...state, ...reset, beatId: beat_id, offset: 0}});
-            if (demo) completeStep("keep");
+            if (demo) completeStep("kept");
           }
           return;
         }

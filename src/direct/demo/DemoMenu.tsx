@@ -3,7 +3,7 @@ import { LATEST_RELEASE_FALLBACK_URL, resetWebDemoState, resolveLatestAppImageUr
 import { demoStatus, isDocumentPaste, subscribeDemo } from "./demoState";
 import "./demo.css";
 
-export function DemoDownload() {
+export function DemoDownload({versioned = false}: {versioned?: boolean}) {
   const [url, setUrl] = useState("");
   useEffect(() => {
     let active = true;
@@ -11,8 +11,9 @@ export function DemoDownload() {
     return () => { active = false; };
   }, []);
   if (!url) return <span className="demo-download" role="status">Finding Linux release…</span>;
+  const version = versioned && url.match(/\/download\/(v[0-9]+\.[0-9]+\.[0-9]+)\//)?.[1];
   return <a className="demo-download" href={url} target="_blank" rel="noreferrer">
-    {url === LATEST_RELEASE_FALLBACK_URL ? "View Linux releases ↗" : "Download Linux .AppImage ↓"}
+    {url === LATEST_RELEASE_FALLBACK_URL ? "View Linux releases ↗" : "Download Linux " + (version ? version + " " : "") + ".AppImage ↓"}
   </a>;
 }
 
@@ -33,7 +34,7 @@ export function DemoStorageNotice() {
 
 export function DemoSavedNotice() {
   const {temporary, saved, guide} = useSyncExternalStore(subscribeDemo, demoStatus);
-  return saved && !(guide?.focus && guide.revisit && !guide.minimized) ? <div className="demo-receipt glass" role="status">
+  return saved && !(guide?.focus === "kept" && !guide.minimized) ? <div className="demo-receipt glass" role="status">
     <strong>Saved to Kept{temporary && " for this session"}</strong> · Desk → Kept
   </div> : null;
 }
@@ -46,7 +47,7 @@ export function DemoMenu({showEntry, start}: {showEntry: () => void; start: () =
   useEffect(() => { if (confirm) cancel.current?.focus(); }, [confirm]);
   return <div className="demo-menu">
     <button onClick={showEntry}>About this demo</button>
-    <button onClick={start}>{guide ? "Restart Guided Demo" : "Start Guided Demo →"}</button>
+    <button onClick={start}>{guide ? "Restart Demo" : "Start Interactive Demo →"}</button>
     <DemoDownload />
     <DemoStorageNotice />
     {confirm ? <div className="demo-reset" role="group" aria-label="Confirm reset">

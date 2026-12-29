@@ -31,18 +31,57 @@
   :root { --demo-opacity: 97%; }
 }
 
-.desk-stage:has(.demo-entry) {
-  padding-block: 12px 24px;
-  gap: clamp(10px, 1.5vh, 18px);
+/* Native dialog keeps tab focus on the introduction until the visitor chooses a path. */
+.desk dialog.demo-entry {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(780px, calc(100vw - 28px));
+  max-width: 780px;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(20px, 3.2vw, 34px);
+  background: rgb(250 248 243 / var(--demo-opacity, 81%));
+  border-radius: 26px;
+  transition: opacity var(--gr-motion-crossfade);
 }
-.desk-stage:has(.demo-entry) .focal .work { height: clamp(240px, 34vh, 440px); }
-.desk .demo-entry {
-  position: relative;
-  width: min(760px, 92vw);
-  min-width: 0;
-  padding: 14px 20px 16px;
-  background-color: rgb(250 248 243 / var(--demo-opacity, 68%));
-  border-radius: var(--gr-radius-frame);
+.desk .demo-entry::backdrop {
+  background: rgb(37 34 30 / 10%);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  transition: opacity var(--gr-motion-crossfade);
+}
+.desk .demo-entry[data-leaving=true], .desk .demo-entry[data-leaving=true]::backdrop {
+  opacity: 0;
+  pointer-events: none;
+}
+@starting-style {
+  .desk dialog.demo-entry[open], .desk .demo-entry[open]::backdrop { opacity: 0; }
+}
+:is(.opaque, .reduce) .demo-entry::backdrop {
+  background: rgb(235 231 222 / 90%);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .desk .demo-entry::backdrop {
+    background: rgb(235 231 222 / 90%);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+.desk[data-web-demo] .instrument nav .demo-trigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.demo-trigger::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: var(--gr-vermilion);
+  border-radius: 50%;
 }
 .demo-chip, .demo-entry .demo-secondary, .demo-entry .demo-dismiss, .instrument nav .demo-trigger {
   background: var(--gr-inset);
@@ -69,17 +108,46 @@
 }
 .demo-entry .demo-chip { max-width: calc(100% - 32px); }
 .demo-entry h2 {
-  margin: 6px 0 4px;
-  font: 500 clamp(21px, 2.1vw, 26px)/1.16 var(--font-display);
-  letter-spacing: -.02em;
+  max-width: 28ch;
+  margin: 16px 0 12px;
+  font: 500 clamp(30px, 4.2vw, 44px)/1.06 var(--font-display);
+  letter-spacing: -.028em;
   text-wrap: balance;
+  outline: none;
+}
+.demo-entry > p { font-size: 15px; overflow-wrap: anywhere; }
+.demo-pillars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 22px 0;
+}
+.demo-pillars > div, .guide-try {
+  background: var(--gr-inset);
+  border: var(--gr-glass-border);
+  border-radius: var(--gr-radius-small);
+  box-shadow: inset 0 1px 0 var(--gr-glass-light);
+  padding: 13px 16px;
+}
+.demo-pillars dt svg { color: var(--gr-vermilion); flex: none; }
+.demo-pillars dt { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; letter-spacing: -.015em; }
+.demo-pillars dd { color: var(--muted); font-size: 13px; margin: 5px 0 0; line-height: 1.48; }
+@media (max-width: 620px) {
+  .demo-pillars { grid-template-columns: minmax(0, 1fr); margin: 14px 0; }
+  .demo-entry-actions > * { width: 100%; text-align: center; }
+}
+@media (max-height: 715px) {
+  .desk dialog.demo-entry { padding-block: 18px; }
+  .demo-entry h2 { font-size: 32px; margin-block: 10px; }
+  .demo-pillars { margin-block: 14px; }
+  .demo-pillars > div { padding-block: 9px; }
 }
 .demo-entry p, .demo-boundary p, .demo-reset p, .demo-guide p { color: var(--muted); line-height: 1.45; }
 .demo-storage { display: block; margin-top: 8px; color: var(--ink); }
 .demo-entry .demo-dismiss {
   position: absolute;
-  top: 11px;
-  right: 14px;
+  top: 17px;
+  right: 17px;
   font-size: 18px;
   padding: 0;
   width: 30px;
@@ -92,7 +160,7 @@
   flex-wrap: wrap;
 }
 .demo-entry-actions { margin-top: 11px; }
-.demo-entry-actions button { padding: 8px 15px; font-size: 13px; }
+.demo-entry-actions button { padding: 10px 17px; font-size: 14px; }
 .demo-entry-actions .solid { background: var(--ink); color: var(--paper); }
 .demo-download {
   display: inline-block;
@@ -196,7 +264,7 @@
   .desk[data-web-demo] .mast { padding-inline: 0; }
   .desk[data-web-demo] .instrument nav { gap: 0; padding-inline: 4px; }
   .desk[data-web-demo] .instrument nav button { font-size: 12px; padding-inline: 5px; }
-  .desk .demo-entry { padding-inline: 14px; }
+  .desk dialog.demo-entry { padding-inline: 16px; }
   .demo-provenance > small { white-space: normal; }
 }
 
@@ -206,10 +274,10 @@
   right: 20px;
   bottom: var(--dock-bottom);
   z-index: var(--gr-z-capsule);
-  width: 324px;
+  width: 372px;
   max-width: calc(100vw - 32px);
   max-height: calc(100dvh - var(--instrument-space, 98px) - var(--dock-bottom) - 12px);
-  padding: 12px 15px;
+  padding: 15px 18px 17px;
   overflow: auto;
   overscroll-behavior: contain;
   border-radius: 20px;
@@ -244,6 +312,20 @@
   white-space: nowrap;
 }
 .guide-head { gap: 2px; }
+.guide-head .demo-chip {
+  font: 500 11px/1.6 var(--gr-font-mono);
+  text-transform: uppercase;
+  letter-spacing: .03em;
+}
+.demo-guide p { font-size: 14px; line-height: 1.52; overflow-wrap: anywhere; }
+.demo-guide .guide-try { margin-top: 14px; padding: 11px 13px; }
+.guide-try strong { font-size: 12px; color: var(--gr-vermilion); }
+.guide-try p { color: var(--ink); margin-top: 4px; font-size: 13px; }
+@media (max-width: 395px) {
+  .demo-guide { padding: 12px; right: 16px; }
+  .guide-head .demo-chip { font-size: 10px; padding-inline: 6px; }
+  .guide-head button { padding-inline: 4px; }
+}
 .guide-head .demo-chip { margin-right: auto; }
 .guide-head button[aria-label] { font-size: 18px; width: 29px; height: 29px; padding: 0; }
 .guide-track {
@@ -258,15 +340,14 @@
 }
 .demo-guide h2 {
   margin: 0 0 6px;
-  font: 600 16px/1.23 var(--gr-font-sans);
+  font: 600 19px/1.22 var(--gr-font-sans);
   letter-spacing: -.015em;
   text-wrap: balance;
 }
 .demo-guide ol {
   list-style: none;
-  padding: 0 0 10px;
-  margin: 0 0 12px;
-  border-bottom: var(--gr-hairline) solid var(--gr-drafting-rule);
+  padding: 0;
+  margin: 0;
 }
 .demo-guide li button {
   width: 100%;
@@ -279,19 +360,31 @@
 }
 .demo-guide li button[aria-current=step] { background: var(--gr-wash); }
 .demo-guide li span[aria-hidden] { min-width: 14px; text-align: center; font-weight: 650; }
-.guide-saved { padding-top: 8px; }
-.guide-saved strong { color: var(--ink); }
-.guide-actions, .guide-finish { margin-top: 10px; }
-.guide-actions button:first-child { margin-left: -7px; color: var(--muted); }
-.guide-actions button + button, .guide-finish .demo-download {
-  background: var(--gr-inset);
-  border: var(--gr-glass-border);
-}
-.guide-actions button + button { margin-left: auto; }
+.guide-actions, .guide-finish { margin-top: 14px; }
+.guide-actions .solid { margin-left: auto; padding: 8px 14px; color: var(--paper); background: var(--ink); }
 .guide-finish { justify-content: center; }
-.demo-guide :is(button, a):hover:not(:disabled), .demo-menu a:hover,
+.guide-finish .demo-download {
+  width: 100%;
+  text-align: center;
+  padding: 10px;
+  background: var(--ink);
+  color: var(--paper);
+}
+.demo-guide button:not(.solid):hover:not(:disabled), .demo-menu a:hover,
 .desk :is(.demo-secondary, .demo-trigger, .demo-dismiss):hover:not(:disabled) { background: #fff9; }
+.demo-guide .solid:hover:not(:disabled), .guide-finish a:hover { background: var(--muted); }
 
+/* Leave the first beat and its citations clear of the expanded tour on laptops. */
+@media (min-width: 1180px) {
+  .publication[data-web-demo][data-split=false]:has(.demo-guide[data-mini=false]) .spread {
+    grid-template-columns: minmax(0, 1fr) 396px;
+  }
+  .publication[data-web-demo][data-split=false]:has(.demo-guide[data-mini=false]) .reading-grid {
+    grid-template-columns: 188px minmax(0, var(--sheet-width));
+    gap: 20px;
+    padding-inline: 20px;
+  }
+}
 /* Let inspectors and menus own their controls. The dock follows the readable pane. */
 @media (min-width: 900px) {
   .publication[data-split=true] .demo-guide { right: calc(var(--panel-width) + 20px); }
@@ -302,7 +395,7 @@
 .desk:has(.demo-provenance details[open]) .demo-guide,
 .reader:has(.zoom-menu) .demo-guide { visibility: hidden; }
 .demo-guide[data-surface=Reader] { --instrument-space: var(--tools-top, 98px); }
-@media (max-width: 1400px) {
+@media (max-width: 1500px) {
   .demo-guide[data-surface=Reader] { --dock-bottom: 80px; }
   .reader:has(.demo-reader-hint) .demo-guide { --dock-bottom: 122px; }
   .demo-guide[data-surface=Kept] { --dock-bottom: 90px; }

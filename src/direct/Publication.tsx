@@ -16,7 +16,7 @@ import { SketchCritique } from "./SketchCritique";
 import { isWebDemoMode } from "./webDemo";
 import { DemoDownload, DemoImportNotice, DemoSavedNotice } from "./demo/DemoMenu";
 import { DemoGuide } from "./demo/DemoGuide";
-import { completeStep, DEMO_DOCUMENT, reportKept, setNextDeskView } from "./demo/demoState";
+import { completeStep, demoStatus, focusStep, reportKept, setNextDeskView } from "./demo/demoState";
 import "./publication.css";
 
 // Preserve the published string. Only exact, unambiguous mentions within the
@@ -140,9 +140,6 @@ type Drawer = {mode: DrawerMode; at: number; reference?: Reference};
 
 function EditionReader({source, opening, reduce, close, openDirect}: PublicationProps & {openDirect: () => void}) {
   const demo = isWebDemoMode();
-  useEffect(() => {
-    if (demo && source.id === DEMO_DOCUMENT) completeStep("edition");
-  }, [demo, source.id]);
   const {edition} = opening;
   const {summary, blueprint} = edition;
   const position = useEditionPosition(opening);
@@ -288,6 +285,11 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
     setCard(true);
   }
 
+  function readDirectly() {
+    if (demo && demoStatus().guide?.focus) focusStep("reader");
+    openDirect();
+  }
+
   function requestLeave(done: () => void) {
     if (!items.length) return leave(done);
     pendingExit.current = done;
@@ -400,7 +402,7 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
             }}>{state.guidanceSnoozed ? "Restore" : "Snooze"}{demo ? " diagram guidance" : " guidance"}</button>
             <button disabled={!ready} onClick={() => {
               setPreferences(false);
-              void requestLeave(openDirect);
+              void requestLeave(readDirectly);
             }}>Open in Direct Reader</button>
             {demo && <DemoDownload />}
           </div>}
@@ -442,7 +444,7 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
                 <button aria-pressed={sourceOpen} onClick={e => splitSource(e.currentTarget)}>{demo ? "Split Source" : "Split " + sourceLabel}</button>
                 <button onClick={e => inspect("critique", index, e.currentTarget)}>{demo ? "Critique · Test your understanding" : "Test Understanding (Critique)"}</button>
                 <button onClick={() => stageItem(index)}>{demo ? "Keep this beat" : "Keep Takeaways"}</button>
-                {demo && <button onClick={() => void requestLeave(openDirect)}>Open in Direct Reader</button>}
+                {demo && <button onClick={() => void requestLeave(readDirectly)}>Open in Direct Reader</button>}
               </div>
               {demo && <small className="demo-voice-note">Browser voices read one beat in its original text. Voice availability varies. The Linux app offers 11 Sarvam language options.</small>}
             </header>
@@ -481,7 +483,10 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
                     {claim.text !== beat.prose && <p>{claim.text}</p>}
                   </div>)}
                 <FigurePlate edition={edition} source={source} snapshot={item} highlight={highlight(i)}
-                  open={(mode, button, ref) => inspect(mode, i, button, ref)} />
+                  open={(mode, button, ref) => {
+                    inspect(mode, i, button, ref);
+                    if (demo && mode === "diagram") completeStep("evidence");
+                  }} />
                 {count > 0 && <div className="depth">
                   <button aria-expanded={expanded} onClick={() => toggle(beat.id)}>
                     {expanded ? "−" : "+"} Evidence &amp; source quotes ({count})
@@ -544,8 +549,14 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
     </div>
     {demo && <DemoGuide surface="Publication" beat={index + 1} blocked={!ready || leaving || card}
       drawer={!!drawer || preferences || outline}
-      openReader={() => void requestLeave(openDirect)}
-      openKept={() => void requestLeave(() => { setNextDeskView("Kept"); close(); })} />}
+      navigate={(target, arrived) => void requestLeave(() => {
+        arrived();
+        if (target === "Reader") openDirect();
+        else {
+          setNextDeskView(target);
+          close();
+        }
+      })} />}
     {card && <KeepCard items={items} exiting={!!pendingExit.current}
       cancel={() => { pendingExit.current = undefined; setCard(false); }}
       finish={saved => {
