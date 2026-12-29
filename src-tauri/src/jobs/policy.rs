@@ -1653,6 +1653,45 @@ mod tests {
     }
 
     #[test]
+    fn optional_question_intention_flows_through_preview_and_start() {
+        let full = Catalog::full();
+        let grants = GrantStore::new();
+        let store = MemoryJobStore::default();
+        let credentials = MemoryCredentialStore::with_key("test-key");
+        let transport = NoTransport;
+        let question = "What drives the phase transition — and why does it fail?".to_owned();
+        let request = ActionRequest::ComposeFull {
+            document_id: "doc-1".into(),
+            intention: Some(question.clone()),
+        };
+        let preview = preview_action(&full, &grants, "main", request).unwrap();
+        assert_eq!(
+            preview.scope,
+            Scope::ComposeFull {
+                document_id: "doc-1".into(),
+                intention: Some(question.clone()),
+            }
+        );
+        let job = start_job(
+            &store,
+            &credentials,
+            &grants,
+            &transport,
+            "main",
+            &preview.grant_id,
+        )
+        .unwrap();
+        assert_eq!(job.state, JobState::Queued);
+        assert_eq!(
+            job.scope,
+            Scope::ComposeFull {
+                document_id: "doc-1".into(),
+                intention: Some(question),
+            }
+        );
+    }
+
+    #[test]
     fn composition_rejects_invalid_intention_and_unsafe_targets() {
         let full = Catalog::full();
         let chapters = Catalog::chapters();

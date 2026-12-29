@@ -15,9 +15,12 @@
 //! - `GRACEREAD_COMPOSITION_MAX_TOKENS` overrides the output budget, clamped
 //!   to `1024..=65536`. The default is `16384` so reasoning tokens counted
 //!   against `max_tokens` do not truncate structured JSON passes.
-//! - `GRACEREAD_COMPOSITION_REASONING_EFFORT` selects `none`, `low`, `medium`,
-//!   `high` or `max`. DeepSeek V4.1 Flash defaults to `low`; `sarvam-105b*`
-//!   fallbacks omit the field entirely.
+//! - `GRACEREAD_COMPOSITION_REASONING_EFFORT` is strictly opt-in and selects
+//!   `none`, `low`, `medium`, `high` or `max`. The field is omitted by default
+//!   so standard OpenAI-compatible `/v2` requests stay compatible;
+//!   `sarvam-105b*` fallbacks always omit the field.
+//! - Composition HTTP requests use a 180 second timeout for long reasoning
+//!   passes over multi-page technical sources.
 
 use super::client;
 use crate::composition::{CompositionTransport, PassRequest};
@@ -26,6 +29,7 @@ use reqwest::{Method, Url};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::sync::Mutex;
+use std::time::Duration;
 
 pub const TOKEN_FACTORY_MODEL: &str = "deepseekv4.1-flash-1214";
 #[allow(dead_code)]
@@ -40,7 +44,7 @@ pub const DEFAULT_COMPOSITION_BASE_URL: &str = "https://api.sarvam.ai/v2";
 pub const MAX_OUTPUT_TOKENS: u32 = 16384;
 pub const MIN_OUTPUT_TOKENS: u32 = 1024;
 pub const MAX_OUTPUT_TOKENS_LIMIT: u32 = 65536;
-pub const DEFAULT_REASONING_EFFORT: &str = "low";
+pub const COMPOSITION_TIMEOUT: Duration = client::COMPOSITION_TIMEOUT;
 const REASONING_EFFORTS: [&str; 5] = ["none", "low", "medium", "high", "max"];
 const MAX_PREFIX_BYTES: usize = 512 * 1024;
 const MAX_PROMPT_BYTES: usize = 512 * 1024;
@@ -153,10 +157,6 @@ fn parse_reasoning_effort(value: Option<&str>) -> Result<Option<String>, JobErro
     Ok(Some(normalized))
 }
 
-fn is_deepseek_v4_flash(model: &str) -> bool {
-    model == TOKEN_FACTORY_MODEL || model.starts_with("deepseekv4.1-flash")
-}
-
 fn is_105b_fallback(model: &str) -> bool {
     model.starts_with("sarvam-105b")
 }
@@ -189,12 +189,10 @@ impl CompositionConfig {
             // Keep the 105B fallback wire-compatible: it does not accept the
             // reasoning-effort control even when an override is configured.
             None
-        } else if explicit_effort.is_some() {
-            explicit_effort
-        } else if is_deepseek_v4_flash(&model) {
-            Some(DEFAULT_REASONING_EFFORT.to_owned())
         } else {
-            None
+            // Opt-in only: some `/v2` gateways reject unknown or unsupported
+            // optional fields on specific checkpoints.
+            explicit_effort
         };
         Ok(Self {
             model,
@@ -288,7 +286,11 @@ fn parse_completion(bytes: &[u8], key: &str) -> Result<String, JobError> {
     if content.is_empty() || content.len() > MAX_CONTENT_BYTES || content.contains(key) {
         return Err(JobError::incomplete());
     }
-    Ok(content.to_owned())
+    let normalized = crate::composition::normalize_json_output(content);
+    if normalized.trim().is_empty() {
+        return Err(JobError::incomplete());
+    }
+    Ok(normalized.to_owned())
 }
 
 fn parse_cache_savings(bytes: &[u8]) -> Option<CacheSavings> {
@@ -311,9 +313,10 @@ impl CompositionTransport for SarvamCompositionTransport {
             let config = CompositionConfig::from_env()?;
             let body = request_body_for(&request, &config)?;
             let endpoint = config.endpoint_url()?;
-            let request = client::request_url(Method::POST, endpoint, key)
-                .map_err(|_| JobError::offline())?
-                .json(&body);
+            let request =
+                client::request_url_with_timeout(Method::POST, endpoint, key, COMPOSITION_TIMEOUT)
+                    .map_err(|_| JobError::offline())?
+                    .json(&body);
             let response = client::send_job(request).await?;
             let bytes = client::read_bounded(response, MAX_RESPONSE_BYTES).await?;
             if let Ok(mut cache) = self.cache.lock() {
@@ -345,8 +348,13 @@ mod tests {
         assert_eq!(body["model"], COMPOSITION_MODEL);
         assert_eq!(body["max_tokens"], MAX_OUTPUT_TOKENS);
         assert_eq!(body["max_tokens"], 16384);
-        assert_eq!(body["reasoning_effort"], "low");
+        assert!(body.get("reasoning_effort").is_none());
         assert_eq!(body["stream"], false);
+        let fields = body.as_object().unwrap();
+        assert_eq!(fields.len(), 5);
+        for field in ["model", "messages", "temperature", "max_tokens", "stream"] {
+            assert!(fields.contains_key(field), "{field}");
+        }
         assert_eq!(body["messages"][0]["role"], "system");
         assert_eq!(body["messages"][0]["content"], first.prefix);
         assert_eq!(body["messages"][1]["role"], "user");
@@ -477,7 +485,9 @@ mod tests {
     fn output_budget_and_reasoning_defaults_are_bounded_and_configurable() {
         let default = CompositionConfig::resolve(None, None).unwrap();
         assert_eq!(default.max_tokens, 16384);
-        assert_eq!(default.reasoning_effort.as_deref(), Some("low"));
+        assert_eq!(default.reasoning_effort, None);
+        let default_body = request_body_for(&request("prefix", "prompt"), &default).unwrap();
+        assert!(default_body.get("reasoning_effort").is_none());
 
         let overridden = CompositionConfig::resolve_with(
             Some(TOKEN_FACTORY_MODEL),
@@ -551,6 +561,41 @@ mod tests {
             parse_completion(empty_stop, "secret-key").unwrap_err().code,
             JobErrorCode::Incomplete
         );
+    }
+
+    #[test]
+    fn deepseek_think_and_fenced_output_is_normalized_before_strict_parsing() {
+        let fenced = br#"{"choices":[{"finish_reason":"stop","message":{"content":"<think>plan the edition</think>\n```json\n{\"verified\":true}\n```"}}]}"#;
+        assert_eq!(
+            parse_completion(fenced, "secret-key").unwrap(),
+            "{\"verified\":true}"
+        );
+        let prose = br#"{"choices":[{"finish_reason":"stop","message":{"content":"Here is the JSON:\n{\"verified\":true}\nDone."}}]}"#;
+        assert_eq!(
+            parse_completion(prose, "secret-key").unwrap(),
+            "{\"verified\":true}"
+        );
+        let leaked_in_think = br#"{"choices":[{"finish_reason":"stop","message":{"content":"<think>secret-key</think>\n{\"verified\":true}"}}]}"#;
+        assert_eq!(
+            parse_completion(leaked_in_think, "secret-key")
+                .unwrap_err()
+                .code,
+            JobErrorCode::Incomplete
+        );
+        let unclosed_think =
+            br#"{"choices":[{"finish_reason":"stop","message":{"content":"<think>unfinished"}}]}"#;
+        assert_eq!(
+            parse_completion(unclosed_think, "secret-key")
+                .unwrap_err()
+                .code,
+            JobErrorCode::Incomplete
+        );
+    }
+
+    #[test]
+    fn composition_requests_use_a_180_second_timeout() {
+        assert_eq!(COMPOSITION_TIMEOUT, Duration::from_secs(180));
+        assert_eq!(COMPOSITION_TIMEOUT, client::COMPOSITION_TIMEOUT);
     }
 
     #[test]

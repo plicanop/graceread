@@ -223,3 +223,105 @@ pub trait BlueprintVerifier: Send + Sync {
 pub trait TopologyRenderer: Send + Sync {
     fn render(&self, blueprint: &Blueprint) -> Result<String, RenderError>;
 }
+
+/// Normalize a model text reply before strict JSON parsing.
+///
+/// Strips leading `<think>...</think>` reasoning blocks, surrounding markdown
+/// code fences and minor prose around the outermost JSON object. It never
+/// repairs or validates the JSON itself; callers still decode and verify it
+/// strictly, including every evidence anchor and quotation.
+pub(crate) fn normalize_json_output(text: &str) -> &str {
+    let mut current = text.trim();
+    for _ in 0..3 {
+        let after_think = strip_leading_think(current);
+        let after_fence = strip_markdown_fence(after_think);
+        if after_fence == current {
+            break;
+        }
+        current = after_fence;
+    }
+    extract_json_object(current.trim())
+}
+
+fn strip_leading_think(mut text: &str) -> &str {
+    const OPEN: &str = "<think>";
+    const CLOSE: &str = "</think>";
+    loop {
+        let trimmed = text.trim_start();
+        if trimmed.len() >= OPEN.len()
+            && trimmed.as_bytes()[..OPEN.len()].eq_ignore_ascii_case(OPEN.as_bytes())
+        {
+            let rest = &trimmed[OPEN.len()..];
+            let Some(end) = find_ascii_case_insensitive(rest, CLOSE) else {
+                // An unclosed think block is truncated or malformed output.
+                return &trimmed[trimmed.len()..];
+            };
+            text = &rest[end + CLOSE.len()..];
+            continue;
+        }
+        return trimmed;
+    }
+}
+
+fn find_ascii_case_insensitive(haystack: &str, needle: &str) -> Option<usize> {
+    let haystack = haystack.as_bytes();
+    let needle = needle.as_bytes();
+    if needle.is_empty() || haystack.len() < needle.len() {
+        return None;
+    }
+    haystack
+        .windows(needle.len())
+        .position(|window| window.eq_ignore_ascii_case(needle))
+}
+
+fn strip_markdown_fence(text: &str) -> &str {
+    let trimmed = text.trim();
+    let Some(rest) = trimmed.strip_prefix("```") else {
+        return trimmed;
+    };
+    let rest = if let Some(newline) = rest.find('\n') {
+        &rest[newline + 1..]
+    } else {
+        let rest = rest.trim_start();
+        let rest =
+            rest.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
+        rest.trim_start()
+    };
+    let rest = rest.trim();
+    let rest = rest.strip_suffix("```").unwrap_or(rest);
+    rest.trim()
+}
+
+fn extract_json_object(text: &str) -> &str {
+    let Some(start) = text.find('{') else {
+        return text;
+    };
+    let bytes = text.as_bytes();
+    let mut depth = 0usize;
+    let mut in_string = false;
+    let mut escaped = false;
+    for (index, byte) in bytes.iter().enumerate().skip(start) {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if *byte == b'\\' {
+                escaped = true;
+            } else if *byte == b'"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match byte {
+            b'"' => in_string = true,
+            b'{' => depth += 1,
+            b'}' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return &text[start..=index];
+                }
+            }
+            _ => {}
+        }
+    }
+    &text[start..]
+}

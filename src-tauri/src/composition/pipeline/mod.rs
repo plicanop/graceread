@@ -10,7 +10,7 @@
 use super::{
     BLUEPRINT_VERSION, Beat, Blueprint, BlueprintVerifier, Checkpoint, Claim, CompositionProgress,
     CompositionTransport, Edge, Edition, EditionStore, Evidence, Node, Pass, PassRequest,
-    SourcePage, TopologyRenderer, Visual,
+    SourcePage, TopologyRenderer, Visual, normalize_json_output,
 };
 use crate::jobs::{
     BoxFuture, CredentialStore, DocumentCatalog, Job, JobError, JobErrorCode, JobState, JobStore,
@@ -58,7 +58,7 @@ const MAX_EVIDENCE_PER_ITEM: usize = 32;
 #[cfg(test)]
 const PASS_TIMEOUT: Duration = Duration::from_millis(500);
 #[cfg(not(test))]
-const PASS_TIMEOUT: Duration = Duration::from_secs(120);
+const PASS_TIMEOUT: Duration = Duration::from_secs(180);
 #[cfg(test)]
 const CANCEL_POLL_INTERVAL: Duration = Duration::from_millis(5);
 #[cfg(not(test))]
@@ -391,7 +391,9 @@ fn build_prompt(pass: Pass, draft: &Blueprint) -> Result<String, JobError> {
             "Pass 6 of 6 (verification). Check the draft against the authorised source. Return {\"verified\":true} when every claim, quote and anchor is supported, or a corrected JSON object with verified true."
         }
     };
-    let prompt = format!("{instruction}\n\nCurrent draft JSON:\n{draft_json}");
+    let prompt = format!(
+        "{instruction}\n\nReturn only a single JSON object without markdown fences or extra commentary.\n\nCurrent draft JSON:\n{draft_json}"
+    );
     if prompt.len() > MAX_PROMPT_BYTES {
         return Err(JobError::invalid_scope());
     }
@@ -472,7 +474,12 @@ fn parse_pass_output(pass: Pass, text: &str, draft: &mut Blueprint) -> Result<bo
     if text.trim().is_empty() || text.len() > MAX_PASS_OUTPUT_BYTES {
         return Err(JobError::incomplete());
     }
-    let output: PassOutput = serde_json::from_str(text).map_err(|_| JobError::incomplete())?;
+    let normalized = normalize_json_output(text);
+    if normalized.trim().is_empty() || normalized.len() > MAX_PASS_OUTPUT_BYTES {
+        return Err(JobError::incomplete());
+    }
+    let output: PassOutput =
+        serde_json::from_str(normalized).map_err(|_| JobError::incomplete())?;
     if let Some(version) = output.schema_version
         && version != BLUEPRINT_VERSION
     {
@@ -1078,6 +1085,7 @@ mod tests {
             assert_eq!(passes, PASSES.to_vec());
             let prefix = &requests[0].prefix;
             assert!(prefix.contains("Heat expands metal"));
+            assert!(prefix.contains("intention: Trace the mechanism"));
             assert!(requests.iter().all(|request| &request.prefix == prefix));
             assert!(requests.iter().all(|request| !request.prompt.is_empty()));
             let progress = progress.lock().unwrap();
@@ -1714,5 +1722,73 @@ mod tests {
             assert_eq!(after.state, JobState::Failed);
             assert!(store.list_editions("doc-1").unwrap().is_empty());
         });
+    }
+
+    #[test]
+    fn fenced_think_output_parses_without_weakening_schema_checks() {
+        let mut draft = Blueprint {
+            schema_version: BLUEPRINT_VERSION,
+            title: String::new(),
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            claims: Vec::new(),
+            visuals: Vec::new(),
+            beats: Vec::new(),
+        };
+        let wrapped = format!(
+            "<think>planning the graph</think>\n```json\n{}\n```",
+            pass_response(Pass::Structure)
+        );
+        assert!(!parse_pass_output(Pass::Structure, &wrapped, &mut draft).unwrap());
+        assert_eq!(draft.title, sample().title);
+        assert_eq!(draft.nodes, sample().nodes);
+
+        let mut prose = Blueprint {
+            schema_version: BLUEPRINT_VERSION,
+            title: String::new(),
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            claims: Vec::new(),
+            visuals: Vec::new(),
+            beats: Vec::new(),
+        };
+        let prose_wrapped = format!(
+            "Here is the object:\n{}\nDone.",
+            pass_response(Pass::Structure)
+        );
+        assert!(!parse_pass_output(Pass::Structure, &prose_wrapped, &mut prose).unwrap());
+        assert_eq!(prose.title, sample().title);
+
+        let mut rejected = Blueprint {
+            schema_version: BLUEPRINT_VERSION,
+            title: String::new(),
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            claims: Vec::new(),
+            visuals: Vec::new(),
+            beats: Vec::new(),
+        };
+        let extra_field = r#"{"title":"T","nodes":[],"script":true}"#;
+        assert_eq!(
+            parse_pass_output(Pass::Structure, extra_field, &mut rejected)
+                .unwrap_err()
+                .code,
+            JobErrorCode::Incomplete
+        );
+        let mut truncated = Blueprint {
+            schema_version: BLUEPRINT_VERSION,
+            title: String::new(),
+            nodes: Vec::new(),
+            edges: Vec::new(),
+            claims: Vec::new(),
+            visuals: Vec::new(),
+            beats: Vec::new(),
+        };
+        assert_eq!(
+            parse_pass_output(Pass::Structure, "<think>never closed {", &mut truncated)
+                .unwrap_err()
+                .code,
+            JobErrorCode::Incomplete
+        );
     }
 }
