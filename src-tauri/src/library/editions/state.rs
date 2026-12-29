@@ -160,8 +160,17 @@ mod tests {
         let root = tempdir().unwrap();
         let _ = SqliteJobStore::open(root.path()).unwrap();
         let db = Connection::open(root.path().join("library.sqlite3")).unwrap();
-        db.execute_batch(include_str!("../edition_reading_state.sql"))
+        let table_exists: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='edition_reading_state')",
+                [],
+                |row| row.get(0),
+            )
             .unwrap();
+        if !table_exists {
+            db.execute_batch(include_str!("../edition_reading_state.sql"))
+                .unwrap();
+        }
         let document = "a".repeat(64);
         db.execute(
             "INSERT INTO documents(id,title,ir_version,page_count,page,offset,opened,format,origin,revision,eligibility)
