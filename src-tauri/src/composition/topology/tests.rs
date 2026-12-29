@@ -226,6 +226,90 @@ fn dag_and_cyclic_layouts_have_zero_label_or_node_overlaps() {
 }
 
 #[test]
+fn editorial_framing_and_typography_meet_stage_and_plate_minimums() {
+    let blueprint = chain_blueprint();
+    let stage = Renderer.render_checked(&blueprint).unwrap();
+    let plate = render_plate_svg(&blueprint).unwrap();
+    for (svg, mode) in [(&stage.svg, "stage"), (&plate, "plate")] {
+        let document = roxmltree::Document::parse(svg).unwrap();
+        let root = document.root_element();
+        let view_box: Vec<f32> = root
+            .attribute("viewBox")
+            .unwrap()
+            .split_whitespace()
+            .map(|value| value.parse().unwrap())
+            .collect();
+        assert_eq!(view_box[0], 0.0, "{mode}");
+        assert_eq!(view_box[1], 0.0, "{mode}");
+        let (width, height) = (view_box[2], view_box[3]);
+
+        let node_label = document
+            .descendants()
+            .find(|node| {
+                node.attribute("class").is_some_and(|class| {
+                    class.split_whitespace().any(|name| name == "gr-node-label")
+                })
+            })
+            .expect("node label");
+        let node_font: f32 = node_label.attribute("font-size").unwrap().parse().unwrap();
+        assert!(node_font >= 13.5, "{mode}: node label {node_font}");
+
+        let boxes: Vec<(f32, f32, f32, f32)> = document
+            .descendants()
+            .filter(|node| node.attribute("class") == Some("gr-node-box"))
+            .map(|node| {
+                (
+                    node.attribute("x").unwrap().parse().unwrap(),
+                    node.attribute("y").unwrap().parse().unwrap(),
+                    node.attribute("width").unwrap().parse().unwrap(),
+                    node.attribute("height").unwrap().parse().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(boxes.len(), blueprint.nodes.len(), "{mode}");
+        for (_, _, box_width, box_height) in &boxes {
+            let ratio = box_width / box_height;
+            assert!(ratio <= 2.1, "{mode}: node ratio {ratio}");
+        }
+        let min_x = boxes
+            .iter()
+            .map(|(x, _, _, _)| *x)
+            .fold(f32::INFINITY, f32::min);
+        let min_y = boxes
+            .iter()
+            .map(|(_, y, _, _)| *y)
+            .fold(f32::INFINITY, f32::min);
+        let max_x = boxes
+            .iter()
+            .map(|(x, _, width, _)| x + width)
+            .fold(f32::NEG_INFINITY, f32::max);
+        let max_y = boxes
+            .iter()
+            .map(|(_, y, _, height)| y + height)
+            .fold(f32::NEG_INFINITY, f32::max);
+        for margin in [min_x, min_y, width - max_x, height - max_y] {
+            assert!(
+                (24.0..=32.0).contains(&margin),
+                "{mode}: outer margin {margin} (viewport {width}x{height})"
+            );
+        }
+    }
+
+    let stage_document = roxmltree::Document::parse(&stage.svg).unwrap();
+    let edge_label = stage_document
+        .descendants()
+        .find(|node| {
+            node.attribute("class")
+                .is_some_and(|class| class.split_whitespace().any(|name| name == "gr-edge-label"))
+        })
+        .expect("stage edge label");
+    let edge_font: f32 = edge_label.attribute("font-size").unwrap().parse().unwrap();
+    assert!(edge_font >= 11.5, "stage edge label {edge_font}");
+    assert!(!plate.contains("gr-edge-label"));
+    assert!(plate.contains("class=\"gr-node-label\""));
+}
+
+#[test]
 fn plate_mode_suppresses_micro_labels_and_keeps_architecture() {
     for blueprint in [chain_blueprint(), cycle_blueprint()] {
         let stage = Renderer.render_checked(&blueprint).unwrap();

@@ -3,6 +3,7 @@ use reqwest::{Client, StatusCode, header::HeaderValue, redirect::Policy};
 use std::time::Duration;
 
 const MAX_ERROR_BODY: usize = 8 * 1024;
+const SARVAM_HOST: &str = "api.sarvam.ai";
 
 pub(super) fn subscription(key: &str) -> Result<HeaderValue, &'static str> {
     if key.is_empty() || !key.bytes().all(|b| b.is_ascii_graphic()) {
@@ -26,9 +27,17 @@ pub(super) fn request(
     path: &str,
     key: &str,
 ) -> Result<reqwest::RequestBuilder, &'static str> {
-    let url = reqwest::Url::parse(&format!("https://api.sarvam.ai/{path}"))
+    let url = reqwest::Url::parse(&format!("https://{SARVAM_HOST}/{path}"))
         .map_err(|_| "Could not start a secure connection.")?;
     request_url(method, url, key)
+}
+
+pub(super) fn allowed_url(url: &reqwest::Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str() == Some(SARVAM_HOST)
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
 }
 
 pub(super) fn request_url(
@@ -36,7 +45,7 @@ pub(super) fn request_url(
     url: reqwest::Url,
     key: &str,
 ) -> Result<reqwest::RequestBuilder, &'static str> {
-    if url.scheme() != "https" || url.host_str() != Some("api.sarvam.ai") {
+    if !allowed_url(&url) {
         return Err("Could not start a secure connection.");
     }
     let auth = subscription(key)?;
@@ -233,12 +242,22 @@ mod tests {
     #[test]
     fn only_the_sarvam_https_host_is_accepted() {
         let key = "marker";
-        let https = reqwest::Url::parse("https://api.sarvam.ai/doc-ai/v1/job").unwrap();
-        assert!(request_url(reqwest::Method::GET, https, key).is_ok());
+        for url in [
+            "https://api.sarvam.ai/doc-ai/v1/job",
+            "https://api.sarvam.ai/v2/chat/completions",
+        ] {
+            let url = reqwest::Url::parse(url).unwrap();
+            assert!(request_url(reqwest::Method::GET, url, key).is_ok());
+        }
         for url in [
             "http://api.sarvam.ai/doc-ai/v1/job",
             "https://example.com/doc-ai/v1/job",
             "https://api.sarvam.ai.evil.example/doc-ai/v1/job",
+            "https://api.sarvam.ai:8443/v2/chat/completions",
+            "https://user:pass@api.sarvam.ai/v2/chat/completions",
+            "https://localhost/v2/chat/completions",
+            "https://127.0.0.1/v2/chat/completions",
+            "https://[::1]/v2/chat/completions",
         ] {
             let url = reqwest::Url::parse(url).unwrap();
             assert!(request_url(reqwest::Method::GET, url, key).is_err());
