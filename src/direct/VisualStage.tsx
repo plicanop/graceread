@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { staticDrawing } from "./Blueprint";
 import type { Edition, Evidence } from "./editions";
 import { render, type Source } from "./library";
@@ -39,6 +39,7 @@ type Hover = (selection?: Selection) => void;
 // The publication stays in image mode. Only bounded geometry for native
 // controls and path coordinates for pointer hit testing leave the detached SVG.
 function diagram(edition: Edition, snapshot: Snapshot, highlight: Selection) {
+  if (!edition.topologySvg || !(snapshot.nodes.length || snapshot.edges.length)) return;
   const root = staticDrawing(edition.topologySvg);
   if (!root) return;
   const [left, top, width, height] = (root.getAttribute("viewBox") ?? "").split(/\s+/).map(Number);
@@ -52,7 +53,7 @@ function diagram(edition: Edition, snapshot: Snapshot, highlight: Selection) {
   const groups = root.querySelectorAll('.gr-node[data-node-id], g[data-kind="node"]');
   const links = root.querySelectorAll('.gr-edge[data-edge-index], g[data-kind="edge"]');
   if (groups.length !== edition.blueprint.nodes.length || links.length !== edition.blueprint.edges.length) return;
-  const styles = getComputedStyle(document.documentElement);
+  const styles = getComputedStyle(document.querySelector(".publication") ?? document.documentElement);
   const accent = styles.getPropertyValue("--ink-accent").trim();
   const ink = styles.getPropertyValue("--ink-primary").trim();
   const paper = styles.getPropertyValue("--paper-sheet").trim();
@@ -122,16 +123,25 @@ type DrawingProps = {
   edition: Edition; snapshot: Snapshot; inspect: Inspect; hover: Hover; highlight: Selection;
 };
 
-function Drawing({edition, snapshot, inspect, hover, highlight}: DrawingProps) {
-  // Membership is immutable for the lifetime of an edition and beat.
-  const drawing = useMemo(() => diagram(edition, snapshot, highlight),
-    [edition, snapshot.beat, highlight.selectedNodeId, highlight.selectedEdgeIndex]);
-  const [failed, setFailed] = useState(false);
-  if (!drawing || failed) return <small>Diagram unavailable. See the verified text and citations.</small>;
+type Diagram = NonNullable<ReturnType<typeof diagram>>;
+
+function Drawing({edition, drawing, snapshot, inspect, hover, onError}: DrawingProps & {
+  drawing: Diagram; onError: () => void;
+}) {
   const {width, height, spots, src} = drawing;
-  return <div className="diagram" aria-label="Verified topology"
-    style={{width: `min(100cqw, ${100 * width / height}cqh)`, aspectRatio: width / height}}>
-    <img alt={edition.summary.title} src={src} onError={() => setFailed(true)} />
+  const area = useRef<HTMLDivElement>(null);
+  // Tall topologies stay readable at native scale. Bring the first relevant
+  // concept into the figure viewport without scrolling the publication.
+  useLayoutEffect(() => {
+    const view = area.current?.parentElement;
+    const spot = spots[0];
+    if (!view || !spot) return;
+    view.scrollTop = (spot.y + spot.height / 2) * view.scrollWidth / width - view.clientHeight / 2;
+    view.scrollLeft = (spot.x + spot.width / 2) * view.scrollWidth / width - view.clientWidth / 2;
+  }, [snapshot.beat, width]);
+  return <div ref={area} className="diagram" aria-label="Verified topology"
+    style={{minWidth: width, aspectRatio: width / height}}>
+    <img alt={edition.summary.title} src={src} onError={onError} />
     <svg aria-hidden="true" viewBox={`0 0 ${width} ${height}`}>
       {spots.map(({selection, path}, i) => path && <path key={i} d={path} fill="none" stroke="transparent"
         strokeWidth="14" vectorEffect="non-scaling-stroke" onPointerEnter={() => hover(selection)}
@@ -149,68 +159,59 @@ function Drawing({edition, snapshot, inspect, hover, highlight}: DrawingProps) {
   </div>;
 }
 
-export function VisualStage(props: DrawingProps & {critique: () => void; source: Source; cite: Cite; inline: boolean; active: boolean}) {
-  const {edition, source, snapshot, inspect, cite} = props;
+export function VisualStage(props: DrawingProps & {
+  critique: () => void; source: Source; cite: Cite;
+  showSource: boolean; changeView: (source: boolean) => void;
+}) {
+  const {edition, source, snapshot, highlight, inspect, cite} = props;
   const {nodes, edges, visual, selectedNodeId, selectedEdgeIndex} = snapshot;
   const node = nodes.find(item => item.id === selectedNodeId);
   const edge = edges.find(item => item.index === selectedEdgeIndex);
-  const original = visual?.kind === "sourceFigure" || visual?.kind === "table";
-  const page = visual?.evidence[0]?.page;
+  const drawing = useMemo(() => diagram(edition, snapshot, highlight),
+    [edition, snapshot.beat, highlight.selectedNodeId, highlight.selectedEdgeIndex]);
+  const [failed, setFailed] = useState(false);
+  const hasDiagram = !!drawing && !failed;
+  const evidence = visual?.evidence[0] ?? snapshot.claims[0]?.evidence[0] ??
+    nodes[0]?.evidence ?? edges[0]?.claim.evidence[0];
+  const page = evidence?.page;
+  const sourceKind = visual?.kind === "sourceFigure" ? "Original figure" :
+    visual?.kind === "table" ? "Source table" : "";
+  const showSource = !!evidence && (props.showSource || !hasDiagram);
   const caption = visual?.caption.trim();
   const repeated = caption && [snapshot.beat.prose, ...snapshot.claims.map(claim => claim.text)]
     .some(text => text.replace(/\s+/g, " ").includes(caption.replace(/\s+/g, " ")));
-  // Reserve every inline figure, but decode only nearby images. In particular
-  // a long reduced-motion edition must not request every PDF page on open.
-  const area = useRef<HTMLDivElement>(null);
-  const [near, setNear] = useState(false);
-  useEffect(() => {
-    if (!props.inline) return;
-    const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting),
-      {root: area.current!.closest(".narrative"), rootMargin: "100% 0px"});
-    observer.observe(area.current!);
-    return () => observer.disconnect();
-  }, [props.inline]);
-  const load = !props.inline || props.active || near;
+  const references = visual?.evidence.length ? visual.evidence : evidence ? [evidence] : [];
+
   return <figure className="visual-stage" aria-label="Beat visual">
     <div className="figure-head">
-      <small>{original ? visual.kind === "table" ? "Source table" : "Original figure" :
-        "Conceptual reconstruction"}</small>
-      <div className="row">
-        <button onClick={() => inspect(reset)}>Reset view</button>
-        <button className="glass" onClick={props.critique}>Critique</button>
-      </div>
+      <nav aria-label="Figure view">
+        {hasDiagram && <button aria-pressed={!showSource} onClick={() => props.changeView(false)}>Diagram</button>}
+        {evidence && <button aria-pressed={showSource} onClick={() => props.changeView(true)}>Source</button>}
+        <button onClick={props.critique}>Critique</button>
+      </nav>
+      {!showSource && (node || edge) && <button onClick={() => inspect(reset)}>Reset view</button>}
     </div>
-    <div className="artwork" ref={area}>
-      {load && (original ? source.format === "pdf" && page && inScope(edition.summary.scope, source, page)
-        ? <OriginalPage key={page} id={source.id} page={page} />
-        : <small>Original image unavailable. See the caption and citations.</small>
-        : <Drawing {...props} />)}
+    <div className="artwork" key={showSource ? "source" : "diagram"} tabIndex={0}
+      role="region" aria-label={showSource ? "Original source" : "Beat diagram"}>
+      {showSource && evidence ? inScope(edition.summary.scope, source, evidence.page)
+        ? source.format === "pdf" ? <OriginalPage key={page} id={source.id} page={evidence.page} />
+          : <blockquote>{evidence.quote}</blockquote>
+        : <small>This page is outside the edition’s scope.</small>
+        : drawing && !failed ? <Drawing {...props} drawing={drawing} onError={() => setFailed(true)} />
+          : <p>{caption || "This beat has no diagram or linked source page."}</p>}
     </div>
-    <div className="inspection">
-      {(node || edge) ? <div className="selected-item" aria-live="polite" data-status={edge?.claim.status}>
-        {node && <><strong className="caption-text">{node.label}</strong>{cite(node.evidence, 0)}</>}
+    <figcaption className="inspection">
+      {!showSource && (node || edge) ? <div className="selected-item" aria-live="polite" data-status={edge?.claim.status}>
+        {node && <><strong>{node.label}</strong> {cite(node.evidence, 0)}</>}
         {edge && <>
           <small>{edge.claim.origin} · {edge.claim.status}</small>
-          <p><span className="caption-text">{edge.claim.text}</span> {edge.claim.evidence.slice(0, 4).map(cite)}</p>
+          <p>{edge.claim.text} {edge.claim.evidence.slice(0, 4).map(cite)}</p>
         </>}
-      </div> : visual && <figcaption>
-        {original && page && <small>Full page {page} · </small>}
-        {!repeated &&
-          <span className="caption-text">{visual.caption}</span>}
-        {visual.evidence.slice(0, 4).map(cite)}
-      </figcaption>}
-      {!!(nodes.length || edges.length) && <span className="select-field"><select aria-label="Inspect diagram"
-        value={node ? "n" + nodes.indexOf(node) : edge ? "e" + edge.index : ""}
-        onChange={e => {
-          const value = e.target.value;
-          const i = Number(value.slice(1));
-          inspect(!value ? reset : value[0] === "n" ? {...reset, selectedNodeId:nodes[i].id} :
-            {...reset, selectedEdgeIndex:i});
-        }}>
-        <option value="">Inspect diagram</option>
-        {nodes.map((item, i) => <option key={item.id} value={"n" + i}>{item.label}</option>)}
-        {edges.map(item => <option key={item.index} value={"e" + item.index}>{item.description}</option>)}
-      </select></span>}
-    </div>
+      </div> : <>
+        <small>{showSource ? <>Page {page}{sourceKind && " · " + sourceKind}</>
+          : hasDiagram ? "Conceptual reconstruction" : "Reading notes"}</small>
+        <p>{(hasDiagram || showSource) && !repeated && caption} {references.slice(0, 4).map(cite)}</p>
+      </>}
+    </figcaption>
   </figure>;
 }

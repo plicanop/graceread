@@ -52,6 +52,31 @@ export type VoiceCommandError = {
   message: string;
 };
 
+export const SUPPORTED_VOICE_LANGUAGES = [
+  { code: "en-IN", shortLabel: "EN", label: "English" },
+  { code: "hi-IN", shortLabel: "HI", label: "Hindi" },
+  { code: "gu-IN", shortLabel: "GU", label: "Gujarati" },
+  { code: "ta-IN", shortLabel: "TA", label: "Tamil" },
+  { code: "te-IN", shortLabel: "TE", label: "Telugu" },
+  { code: "bn-IN", shortLabel: "BN", label: "Bengali" },
+  { code: "mr-IN", shortLabel: "MR", label: "Marathi" },
+  { code: "kn-IN", shortLabel: "KN", label: "Kannada" },
+  { code: "ml-IN", shortLabel: "ML", label: "Malayalam" },
+  { code: "pa-IN", shortLabel: "PA", label: "Punjabi" },
+  { code: "od-IN", shortLabel: "OD", label: "Odia" },
+] as const;
+
+export type VoiceLanguageCode = (typeof SUPPORTED_VOICE_LANGUAGES)[number]["code"];
+
+export type SynthesizedVoiceAudio = {
+  audioBase64: string;
+  mimeType: string;
+  languageCode: string;
+};
+
+export const synthesizeVoiceAudio = (text: string, languageCode: string) =>
+  invoke<SynthesizedVoiceAudio>("voice_synthesize_beat", { text, languageCode });
+
 export const getVoiceState = () =>
   invoke<VoiceTelemetry>("voice_get_state");
 

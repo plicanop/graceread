@@ -16,8 +16,9 @@ function describe(model: CleanReconstruction) {
   ];
 }
 
-export function SketchCritique({edition, beat, close, send, full}: {
+export function SketchCritique({edition, beat, close, send, full, hasConcepts}: {
   edition: string; beat: string; close: () => void; send: (text: string) => void; full: boolean;
+  hasConcepts: boolean;
 }) {
   const [nodes, setNodes] = useState<SketchNode[]>([]);
   const [edges, setEdges] = useState<SketchEdge[]>([]);
@@ -43,22 +44,22 @@ export function SketchCritique({edition, beat, close, send, full}: {
   const reconstruction = model && describe(model.reconstruction);
   const label = (id: string | null) => nodes.find(n => n.id === id)?.label ??
     model?.reconstruction.nodes.find(n => n.id === id)?.label ?? id;
-  return <section className="glass-frame sketch" aria-label="Sketch critique">
-    <div className="row">
-      <nav className="glass" aria-label="Critique steps">
-        {steps.map((name,i) => <button key={name} aria-current={step === i} disabled={busy ||
-          (i === 1 && !nodes.length) || (i === 2 && !model)}
-          onClick={() => i === 1 ? void compare() : setStep(i)}>{name}</button>)}
-      </nav>
-      <button aria-label="Close critique" onClick={close}>×</button>
-    </div>
-    {step === 0 && <fieldset disabled={busy}>
+  return <section className="sketch" aria-label="Sketch critique">
+    <button autoFocus={!hasConcepts} onClick={close}>← Back to figure</button>
+    <nav aria-label="Critique steps">
+      {steps.map((name,i) => <button key={name} aria-current={step === i} disabled={busy ||
+        (i === 1 && !nodes.length) || (i === 2 && !model)}
+        onClick={() => i === 1 ? void compare() : setStep(i)}>{name}</button>)}
+    </nav>
+    {!hasConcepts && <p>This beat has no mapped concepts to compare. Choose a beat with a diagram to try a sketch.</p>}
+    {hasConcepts && step === 0 && <fieldset disabled={busy}>
       <form onSubmit={e => {
         e.preventDefault();
         const input = e.currentTarget.querySelector("input")!;
         const name = input.value.trim();
         if (!name || nodes.some(n => n.label === name)) return;
         setNodes([...nodes, {id: crypto.randomUUID(), label: name}]);
+        setError("");
         setModel(undefined);
         input.value = "";
         input.focus();
@@ -96,6 +97,7 @@ export function SketchCritique({edition, beat, close, send, full}: {
       <button className="solid" disabled={!nodes.length} onClick={compare}>{busy ? "Comparing…" : "Compare sketch"}</button>
     </fieldset>}
     {step === 1 && findings && <>
+      {!findings.length && <p>No comparisons are available for these concepts.</p>}
       {findings.map((finding,i) => <p key={i}>
         <small className="badge">{pins[finding.classification]}</small>{" "}
         {"userFrom" in finding && <>{label(finding.userFrom ?? finding.blueprintFrom)} → </>}
@@ -106,6 +108,7 @@ export function SketchCritique({edition, beat, close, send, full}: {
       <button className="solid" onClick={() => setStep(2)}>Clean Reconstruction →</button>
     </>}
     {step === 2 && reconstruction && <>
+      {!reconstruction.length && <p>This beat has too little linked evidence for a reconstruction.</p>}
       {reconstruction.map((line,i) => <p key={i}>{line}</p>)}
       <button className="solid" disabled={full || !reconstruction.length}
         onClick={() => send(reconstruction.join("\n"))}>{full ? "Keep Card full" : "Send to Keep Card"}</button>

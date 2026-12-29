@@ -3,8 +3,16 @@ import { reset, type Opening, type useEditionPosition } from "./readingState";
 
 type Position = ReturnType<typeof useEditionPosition>;
 
-// Use one coordinate system for scroll, jump and restore. The last section is
-// at least one viewport tall, so even a one-line conclusion can reach the top.
+// Equal padding on either side of a section boundary puts it halfway between
+// the beats. A long beat stays current while the reading line crosses its text.
+// Express each boundary in scroll coordinates for both sampling and placement.
+function boundary(view: HTMLElement, index: number) {
+  if (index === 0) return 0;
+  const section = view.children[index] as HTMLElement | undefined;
+  return section ? Math.max(0, section.offsetTop - Math.round(view.clientHeight / 4))
+    : view.scrollHeight - view.clientHeight;
+}
+
 export function useBeatScroll({edition}: Opening, {latest, update}: Position) {
   const {beats} = edition.blueprint;
   const pane = useRef<HTMLDivElement>(null);
@@ -12,12 +20,11 @@ export function useBeatScroll({edition}: Opening, {latest, update}: Position) {
   const [ready, setReady] = useState(false);
 
   const place = useCallback(() => {
-    const view = pane.current!;
+    const view = pane.current;
     const index = beats.findIndex(beat => beat.id === latest.current.beatId);
-    const section = view.children[index] as HTMLElement;
-    const end = (section.nextElementSibling as HTMLElement | null)?.offsetTop ??
-      (view.scrollHeight - view.clientHeight);
-    const start = section.offsetTop;
+    if (!view || index < 0) return;
+    const start = boundary(view, index);
+    const end = boundary(view, index + 1);
     const maximum = end - (index < beats.length - 1 ? 1 : 0);
     view.scrollTop = Math.max(start, Math.min(maximum, start + (end - start) * latest.current.offset));
     placed.current = view.scrollTop;
@@ -47,20 +54,21 @@ export function useBeatScroll({edition}: Opening, {latest, update}: Position) {
   const sample = useCallback(() => {
     const view = pane.current;
     if (!ready || !view || placed.current === view.scrollTop) return;
+    const down = view.scrollTop > placed.current;
     const y = placed.current = view.scrollTop;
     let index = 0, end = beats.length;
     while (index + 1 < end) {
       const mid = (index + end) >> 1;
-      if ((view.children[mid] as HTMLElement).offsetTop <= y) index = mid;
+      if (boundary(view, mid) <= y) index = mid;
       else end = mid;
     }
-    const start = (view.children[index] as HTMLElement).offsetTop;
-    const stop = (view.children[index + 1] as HTMLElement | undefined)?.offsetTop ??
-      (view.scrollHeight - view.clientHeight);
+    const start = boundary(view, index);
+    const stop = boundary(view, index + 1);
     const offset = Math.min(1, Math.max(0, (y - start) / Math.max(1, stop - start)));
     const beatId = beats[index].id;
     if (beatId === latest.current.beatId) update({offset});
     else update({beatId, offset, ...reset});
+    return down && y > 52;
   }, [beats, ready, latest, update]);
 
   const jump = useCallback((index: number) => {
@@ -68,5 +76,5 @@ export function useBeatScroll({edition}: Opening, {latest, update}: Position) {
     update({beatId: beats[index].id, offset: 0, ...reset});
     place();
   }, [beats, place, ready, update]);
-  return {pane, ready, jump, sample, place};
+  return {pane, ready, jump, sample};
 }

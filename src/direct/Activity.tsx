@@ -123,9 +123,9 @@ function JobLine({job}: {job: Job}) {
   </li>;
 }
 
-export function ActivityPill() {
+export function ActivityPill({externalOnly = false}: {externalOnly?: boolean} = {}) {
   const {jobs} = useActivity();
-  const running = jobs.filter(active).length;
+  const running = jobs.filter(job => externalOnly ? job.externalActive : active(job)).length;
   const recovery = jobs.some(job => job.state === "uncertain" || job.state === "failed");
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -135,7 +135,7 @@ export function ActivityPill() {
     window.addEventListener("pointerdown", outside);
     return () => window.removeEventListener("pointerdown", outside);
   }, []);
-  const paused = jobs.some(job => !job.externalActive && job.state === "fetching");
+  const paused = !externalOnly && jobs.some(job => !job.externalActive && job.state === "fetching");
   if (!running && !recovery && !paused) return null;
   return <details className="activity micro" ref={ref} onKeyDown={e => {
     if (e.key === "Escape") {

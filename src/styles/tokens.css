@@ -8,6 +8,11 @@
   --rule-hairline: #233F6B26;
   --ink-accent: #A43724;
 
+  --gr-archival-paper: #FAF8F3;
+  --gr-carbon: #161513;
+  --gr-drafting-rule: #E2DDD2;
+  --gr-vermilion: #B83B24;
+
   --gr-paper: var(--paper-canvas);
   --gr-paper-raised: var(--paper-sheet);
   --gr-paper-tint: var(--paper-recess);
