@@ -1,11 +1,49 @@
-# T08 · Integrated reading review
+# T08 · Archival reading review
 
-`VERIFIED_CODE_SHA=f2c4dde61c26467898c97500f0ea9c78bfed388a`
-`feat/t08-integration` · Arch Linux · KDE KWin Wayland · 29 December 2026 IST
+`VERIFIED_CODE_SHA=c108006bd7ce1b2cd1bd82810513bcce9b5210ac`
+`feat/t08-u1-visual` · Arch Linux · KDE KWin Wayland · 29 December 2026 IST
 
 **Owner pixel review pending.** [Open the annotated walkthrough](review.html) locally. Toggle the numbered markers or click any image to inspect the original 1360 × 940 Spectacle PNG. The screenshots use an isolated virtual KWin display with a 1240 × 820 Tauri content area.
 
-## Offline gates
+## Visual pass · c108006
+
+The frontend build passed with 45 modules, strict TypeScript passed and the full CSS audit found **zero intermediate radii**. The final single-launch capture recorded 26 loopback socket calls and zero external attempts. No live Sarvam requests or credits. Rust builds, Rust tests and the full desktop matrix were deferred to integration.
+
+The [capture helper](../../tests/direct-desktop.py) runs the built frontend against an existing native desktop test executable with [scripted chapter responses](../../src-tauri/src/composition/pipeline/desktop.rs). It creates a disposable profile, temporary test keyring entry, private KWin display and loopback-only network namespace. It checks the six cached files against the [evaluation manifest](../../tests/evaluation/manifest.json) before import. The PDF, SQLite data and topology rendering come from the native application.
+
+```sh
+npm run build
+node_modules/.bin/tsc --strict --noEmit
+python3 tests/direct-desktop.py --radii
+python3 tests/direct-desktop.py --review "$CHAPTER_TEST_BINARY" --cache "$CORPUS_CACHE"
+```
+
+Use the existing offline chapter executable for `CHAPTER_TEST_BINARY` and the evaluation cache directory for `CORPUS_CACHE`. The helper reads the embedded test identifier and loopback port. It rejects ordinary application builds. The Python runner updates the served driver's visual expectations for glass fallback, PDF Outline, idle Activity and 45% ghosting in memory. The shared JavaScript file remains unchanged. The full matrix still needs to exercise these expectations.
+
+## Legibility
+
+I inspected all ten PNGs against the six supplied references. The strongest change is the separation between instruments and the reading surface. The Desk keeps both neighbouring titles in view. The Library trades some diagram label size for density. The publication remains the best place to read relationship labels.
+
+| Native capture | Review focus |
+| --- | --- |
+| [Desk at rest](desk.png) and [focused](plate.png) | The counter reads 01 / 04. The rule records the start of beat 2 of 3. The title and drawing retain their positions when actions appear. |
+| [Library at rest](library.png) and [focused](gallery.png) | Ten works include the five papers and cached essay. The footer cleared the SVG at scale settings 170, 212 and 390. Two PDF metadata titles, `untitled` and `Period_vs_V_mu.eps`, remain unhelpful. The application preserves those imported titles. |
+| [Import staging](staging.png) | All five rows fit at once. Sizes, status and removal controls align separately from filenames. |
+| [Direct Reader](direct.png) and [Bitcoin PDF](paper.png) | The floating Outline marks Catchments in Markdown. Multi-page PDFs without chapter metadata use page numbers. Bitcoin page 2 at 113% retains the original transaction figure. The pager clears the text. Escape returned focus to Outline in both captures. |
+| [Publication](edition.png) | The selection links “feeds” to the first arrow and its endpoints. The second link and Reservoirs stay visible at 45%. The stage passed the dimension and SVG label checks for this fixture. |
+| [Source Aperture](source.png) and [return](returned.png) | One wash covers seven words. The charcoal quotation retains its left rule. Escape returns focus to the citation with the selection and expanded detail intact. |
+
+## Factual fidelity
+
+The scripted chapter says “Rain feeds streams and streams supply reservoirs.” The two arrows preserve direction and verb order. The plate omits verbs, so use the stage to judge relationship meaning. “Conceptual reconstruction” distinguishes the diagram from a source figure. “Source” identifies provenance and “asserted” reports claim status. Verification checks the mapping and leaves the assertion at its original level of certainty.
+
+The citation binds to page 2, word range [1, 8), displayed as words 2–8. It excludes the heading and includes the period. The source is Markdown with flattened layout. The crop marks frame the evidence viewport and do not imply a recovered figure crop.
+
+The five public papers and cached essay passed extraction and anchor checks. Nine replacement characters and seven words without usable boxes remain across the PDFs. Olah browser capture and overlay await T11. These checks leave generated-edition fidelity on unfamiliar public and held-out works open.
+
+## Earlier integration evidence · f2c4dde
+
+The following results belong to the previous integration branch. The visual pass did not rerun these suites.
 
 | Gate | Result | Observations |
 | --- | --- | --- |
@@ -27,7 +65,7 @@ Each Direct case ran for 93 seconds idle and restarted, crossing host and loopba
 
 An initial full run at `4d92b0e` failed a fixed 300 ms opacity sample after idle. The revised harness waits for the focal work to match `:focus-within` and its metadata to reach full opacity. The shorter diagnostic run is excluded from the table.
 
-## Integration checks
+### Earlier integration checks
 
 - [Static drawing validation](../../src/direct/Blueprint.tsx) accepts six named colour tokens with six-digit hex fallbacks. The preview inserts scripts, foreign objects, stylesheet elements, inline styles, an event handler, external paint and marker references and an external image into an otherwise valid drawing. The plate and stage fall back safely. The Desk and Library apply the plate rule and strip stage detail from a detached copy because page CSS cannot reach inside an image.
 - The [frozen edition client](../../src/direct/editions.ts) is unchanged. [Rust validation](../../src-tauri/src/library/editions/validation.rs) enforces finite offsets in [0, 1], unique expansions, mutually exclusive selections and membership of both endpoints in the beat plus visual union. The [store](../../src-tauri/src/library/editions/state.rs) bounds the committed snapshot to 16 KiB, including growth from revision 9 to 10. Non-finite offsets and the exact size boundary are Rust tests. The native flow submits out-of-range offsets, ambiguous and cross-beat selections and an oversized unknown ID, then checks that the revision did not advance.
@@ -37,27 +75,6 @@ An initial full run at `4d92b0e` failed a fixed 300 ms opacity sample after idle
 - The native beat test compares the middle beat after keyboard advance, reverse, direct jump and reverse scroll over a 360-frame sequence. The final beat adds Reservoirs through the visual and saves edge 1. The middle beat excludes that endpoint and link. The reduced-motion restart offers inline figures. The preview adds 180 scroll frames, delayed figures, resize and nonzero offset restoration.
 - A SQLite trigger aborts an update. Removing it and choosing Retry commits the pending change. A competing write yields a stale revision conflict. Invalid, missing and conflict failures all keep the reader open and offer Retry and Leave without saving. Discard preserves the stored preference. Edition 1 retains edge 0, expanded detail and snoozed guidance. Edition 2 retains Streams and enabled guidance. Both reopen without the disposable key.
 - Escape and **← Return to Beat 1** restore the same beat, scroll position, selected edge, expansion and citation focus. The Direct record remains on page 3 at offset 0 with the note “Direct only”.
-
-## Legibility
-
-| Native capture | Review focus |
-| --- | --- |
-| [Desk at rest](desk.png) and [focused](plate.png) | The central drawing retains the three nodes and two arrows without stage annotations. The side titles are deliberately cropped. The counter reads 01 / 04. Focus adds progress and actions. |
-| [Library at rest](library.png) and [focused](gallery.png) | The first work has topology, the other three use type. The focus strip uses part of the thumbnail. Treat the small drawing as an overview. Inspect labels in the edition. |
-| [Staging](staging.png) | Five files are queued. The last row requires scrolling. The reading choice remains below the list. |
-| [Direct Reader](direct.png) | The Outline marks Catchments as current. Page and zoom groups share a divider. |
-| [Publication](edition.png) | Compare the solid underline on “feeds” with the accented edge and endpoints. The unrelated link and Reservoirs recede to 25% opacity. The right rail marks beat 1. The selected menu label now fits. The stage labels are still small, especially the ghosted text. |
-| [Source Aperture](source.png) and [return](returned.png) | The brackets enclose the read-only source. The open claim, selected relationship and citation focus survive the return. |
-
-The captured stage has no scrollbars, tuple dumps, extra selection boxes or visible label collisions. The measurement checks both scroll dimensions against the client dimensions. The 1 px node frames belong to the original topology. The two relationship labels clear their status glyphs. This result is specific to the captured graph and font environment. Please judge thumbnail size and ghosted text at native resolution.
-
-## Factual fidelity
-
-The scripted chapter says “Rain feeds streams and streams supply reservoirs.” The two arrows preserve direction and verb order. The plate omits verbs, so use the stage to judge relationship meaning. “Conceptual reconstruction” distinguishes the diagram from a source figure. “Source” identifies provenance and “asserted” reports claim status. Verification checks the mapping and leaves the assertion at its original level of certainty.
-
-The citation binds to page 2, word range [1, 8), displayed as words 2–8. It excludes the heading and includes the period. The source is Markdown with flattened layout. The crop marks frame the evidence viewport and do not imply a recovered figure crop.
-
-The five public papers and cached essay passed extraction and anchor checks. Nine replacement characters and seven words without usable boxes remain across the PDFs. Olah browser capture and overlay await T11. These checks leave generated-edition fidelity on unfamiliar public and held-out works open.
 
 ## Remaining review
 
