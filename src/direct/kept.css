@@ -6,7 +6,7 @@
   --island-bg-color: var(--gr-glass-fallback);
   --border-radius-lg: var(--gr-radius-frame);
   --border-radius-md: var(--gr-radius-frame);
-  --border-radius-sm: var(--gr-radius-frame);
+  --border-radius-sm: var(--gr-radius-small);
   --shadow-island: var(--gr-elevation);
 }
 .kept-stage .excalidraw .Island {
@@ -14,9 +14,10 @@
   background: var(--gr-glass-fallback);
   box-shadow: var(--gr-elevation);
 }
-@supports (backdrop-filter: blur(1px)) {
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .kept-stage .excalidraw .Island {
     background: var(--gr-glass);
+    -webkit-backdrop-filter: var(--gr-glass-filter);
     backdrop-filter: var(--gr-glass-filter);
   }
 }

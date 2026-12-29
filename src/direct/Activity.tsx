@@ -107,10 +107,11 @@ function JobLine({job}: {job: Job}) {
   return <li data-state={state}>
     <div className="job-line">
       <strong>{title}</strong>
-      <span>{state}{job.externalActive && " · Sarvam active"}{resume && " · paused"}</span>
+      <span role="status">{state}{job.externalActive && " · Sarvam active"}{resume && " · paused"}</span>
       {resume && <button disabled={busy} onClick={() => change(resumeJob)}>Resume</button>}
       {(active(job) || resume) && <button disabled={busy} onClick={() => change(cancelJob)}>Cancel</button>}
     </div>
+    {active(job) && <progress aria-label={title} />}
     {active(job) && <p>Cancel stops local work. Sent requests may still incur charges.</p>}
     {pausedComposition && <p>Resume continues from the saved pass. Sarvam may use credits.
       {scope.intention && " Reading intention · " + scope.intention}</p>}
@@ -134,7 +135,8 @@ export function ActivityPill() {
     window.addEventListener("pointerdown", outside);
     return () => window.removeEventListener("pointerdown", outside);
   }, []);
-  if (!running && !recovery) return null;
+  const paused = jobs.some(job => !job.externalActive && job.state === "fetching");
+  if (!running && !recovery && !paused) return null;
   return <details className="activity micro" ref={ref} onKeyDown={e => {
     if (e.key === "Escape") {
       e.currentTarget.open = false;
@@ -152,7 +154,7 @@ export function ActivityPill() {
 export function Activity({expanded = false}: {expanded?: boolean}) {
   const {jobs, warning, refresh} = useActivity();
   const running = jobs.filter(active).length;
-  if (!jobs.length && !warning) return null;
+  if (!jobs.length && !warning) return expanded ? <p role="status">No external activity yet.</p> : null;
   const paused = jobs.some(job => !job.externalActive && job.state === "fetching" && composition(job.scope));
   const status = running ? running + " active" : paused ? "Composition paused" : jobs[0]?.state;
   const content = <>

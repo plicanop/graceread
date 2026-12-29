@@ -46,10 +46,10 @@
 .drawer section > * { min-width: 0; }
 .drawer input::placeholder { color: var(--muted); opacity: 1; }
 .drawer .select-field { display: grid; width: 100%; }
-.drawer select { width: 100%; margin-top: 6px; padding: 6px 22px 6px 6px; font: inherit; color: var(--ink); background: var(--paper); border: var(--gr-rule); border-radius: var(--gr-radius-frame); }
+.drawer select { width: 100%; margin-top: 6px; padding: 6px 22px 6px 6px; font: inherit; color: var(--ink); background: var(--gr-inset); border: var(--gr-rule); border-radius: var(--gr-radius-frame); }
 .drawer section, .work, .publication { overflow-wrap: anywhere; }
 .queue { margin: 0; padding: 0; list-style: none; max-height: 32vh; overflow: auto; font: var(--gr-type-meta); border-bottom: var(--gr-rule); }
-.queue li { display: flex; gap: 6px; align-items: center; padding-block: 5px; border-top: var(--gr-rule); }
+.queue li { display: flex; gap: 6px; align-items: center; padding: 10px; margin: 5px 0; }
 .file-row {
   flex: 1;
   min-width: 0;
@@ -70,8 +70,6 @@
   .file-row { grid-template-columns: 1fr auto; }
   .file-row span:last-child { grid-column: 1 / -1; }
 }
-.disclosure { background: var(--paper); padding: 12px; }
-.disclosure p { margin-top: 8px; white-space: pre-wrap; }
 .canvas { transition: transform var(--gr-motion-reveal) var(--gr-motion-ease), opacity var(--gr-motion-reveal); }
 .desk:has(.drawer[data-open=true]) .canvas { opacity: .28; }
 .kept-stage { width: 100%; height: calc(100dvh - var(--mast)); position: relative; isolation: isolate; }
@@ -91,10 +89,11 @@
   display: grid;
   align-content: center;
   justify-items: center;
-  gap: 3.5vh;
+  gap: 2.5vh;
   min-height: calc(100dvh - var(--mast));
   padding: 3vh 0 5vh;
   overflow: clip;
+  outline-offset: -4px;
 }
 .desk-stage h1, .wall h2 {
   color: var(--muted);
@@ -117,7 +116,17 @@
 .peek.previous .plate { text-align: right; }
 .peek.next { left: 105%; --edge: right; }
 .peek .work { height: 100%; overflow: hidden; }
-.turns { gap: 22px; }
+.turns { flex-direction: column; gap: 10px; }
+.turns .row { justify-content: center; }
+.category-turn strong { max-width: 50vw; overflow-wrap: anywhere; font-weight: 550; }
+.category-editor[open] { display: grid; gap: 14px; width: min(500px, 94vw); max-height: 88dvh; overflow: auto; }
+.category-editor .row :is(input, select) { flex: 1; }
+.assignments { overflow: auto; max-height: 35vh; }
+.assignments label { display: flex; align-items: baseline; gap: 10px; padding: 9px; overflow-wrap: anywhere; cursor: pointer; }
+.assignments label:hover { background: var(--gr-inset); border-radius: var(--gr-radius-small); }
+.empty-category { padding: 40px; }
+.turns button.glass.customize { font: var(--gr-type-control); padding: 8px 14px; }
+.turns .category-turn button.glass { padding: 3px 10px; }
 .turns button.glass { padding: 5px 16px; font-size: 18px; }
 .index { font: var(--gr-type-meta); color: var(--muted); }
 .wall { padding: 12px 4vw 128px; }
@@ -146,18 +155,16 @@
   border-radius: var(--gr-radius-pill);
   background: var(--ink);
 }
-.archive { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(265px, 100%), 1fr)); gap: 104px 14px; }
+.archive { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(265px, 100%), 1fr)); gap: 24px 18px; }
 .work {
   position: relative;
   display: flex;
   flex-direction: column;
-  --stock: var(--paper-sheet);
-  background: var(--stock);
   min-width: 0;
   container-type: inline-size;
 }
 .archive .work {
-  aspect-ratio: .91;
+  align-self: stretch;
   scroll-margin-top: 160px;
   scroll-margin-bottom: 114px;
   width: 100%;
@@ -180,10 +187,13 @@ button.plate {
   width: 100%;
   text-align: left;
   border-radius: var(--gr-radius-frame);
-  background: var(--stock, var(--paper-sheet));
+  position: relative;
+  background: transparent;
   padding: 8cqw;
 }
-button.plate:hover:not(:disabled) { background: var(--stock, var(--paper-sheet)); }
+button.plate:hover:not(:disabled) { background: #ffffff24; }
+.archive .work > button.plate { min-height: 100cqw; }
+.archive .work .plate-meta button.compose-cta { width: 100%; padding: 7px 4px; font-size: 12px; }
 .work:has(.plate:focus-visible) { outline: var(--gr-focus-ring); outline-offset: var(--gr-focus-offset); }
 .work .plate:focus-visible { outline: none; }
 .plate-title {
@@ -243,25 +253,16 @@ button.plate:hover:not(:disabled) { background: var(--stock, var(--paper-sheet))
   gap: 3px;
   font: var(--gr-type-meta);
   color: var(--muted);
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(4px);
-  transition: opacity var(--gr-motion-dismiss), transform var(--gr-motion-dismiss);
-}
-:is(.work,.plate):is(:hover,:focus-within) .plate-meta {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
-  transition-duration: var(--gr-motion-reveal);
-}
-/* The drawer opens beyond the plate, leaving both the image and title intact. */
-.work > .plate-meta {
-  position: absolute;
-  inset: 100% 0 auto;
-  max-height: 94px;
+  margin: 0 6px 6px;
+  max-height: 172px;
   overflow: auto;
+  border-radius: var(--gr-radius-frame);
+  background: var(--gr-inset);
+  box-shadow: inset 0 1px 1px var(--gr-glass-light);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
-.deck { margin-bottom: 72px; }
+.focal .plate-meta { justify-content: center; max-height: 128px; }
 .work .plate:has(.drawing,.plate-preview) {
   padding: 0;
   gap: 0;
@@ -303,11 +304,11 @@ button.plate:hover:not(:disabled) { background: var(--stock, var(--paper-sheet))
 }
 .plate-meta span { padding-inline: 6px; margin-right: auto; }
 .plate-meta button, .versions summary { font: var(--gr-type-control); color: var(--ink); padding: 6px; cursor: pointer; }
-.work .plate-meta > button:last-of-type { color: var(--accent); }
+
 .versions > div {
   width: 100%;
   padding: 8px;
-  background: var(--paper-sheet);
+  background: var(--gr-inset);
   border: var(--gr-rule);
 }
 .versions button { width: 100%; text-align: left; }
@@ -315,6 +316,7 @@ button.plate:hover:not(:disabled) { background: var(--stock, var(--paper-sheet))
 .drop {
   position: fixed;
   inset: 22px;
+  border-radius: var(--gr-radius-panel);
   border: var(--gr-rule);
   z-index: var(--gr-z-overlay);
   display: grid;
@@ -326,7 +328,7 @@ button.plate:hover:not(:disabled) { background: var(--stock, var(--paper-sheet))
 .drop::before, .drop::after { content: "+"; position: absolute; font-size: 22px; line-height: 1; }
 .drop::before { left: -7px; top: -12px; }
 .drop::after { right: -7px; bottom: -12px; }
-.drop span { padding: 14px 24px; background: var(--paper); letter-spacing: .16em; }
+.drop span { padding: 14px 24px; letter-spacing: .16em; }
 .work > small, .blueprint { padding: 12px 24px; }
 .blueprint { max-height: 55%; overflow: auto; font: var(--gr-type-control); }
 .relationship { display: grid; grid-template-columns: 1fr minmax(64px, 20%) 1fr; gap: 12px; align-items: end; margin-top: 14px; }

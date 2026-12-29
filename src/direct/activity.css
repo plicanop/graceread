@@ -1,6 +1,6 @@
 .credentials, .activity, .invitation {
   font: var(--gr-type-control);
-  background: var(--gr-paper);
+
   overflow-wrap: anywhere;
 }
 .credentials, .canvas .activity {
@@ -24,9 +24,20 @@
 .activity ul { list-style: none; padding: 0; margin: 0; max-height: 40vh; overflow: auto; }
 aside .activity { overflow: auto; }
 aside .activity ul { max-height: none; }
-.activity li { padding: 12px 3px; border-top: var(--gr-rule); margin-top: 8px; }
+.activity li { padding: 15px; margin-top: 10px; }
 .job-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.job-line strong { flex: 1 1 130px; }
+.job-line strong { flex: 1 0 100%; line-height: 1.45; }
+.job-line span { margin-right: auto; padding: 4px 9px; border-radius: var(--gr-radius-pill); background: var(--gr-wash); }
+[data-state=completed] .job-line span { color: #14553f; background: #bde7d88a; }
+.activity progress { display: block; margin-block: 10px; width: 100%; height: 6px; accent-color: var(--gr-cobalt); }
+.activity ul { overscroll-behavior: contain; }
+.compose-steps { display: flex; gap: 12px; font: var(--gr-type-control); color: var(--muted); }
+.compose-steps span { flex: 1; padding: 0 0 8px; border-bottom: 3px solid var(--line); }
+.compose-steps [aria-current] { color: var(--gr-cobalt); border-color: currentColor; }
+.compose-title { font: 500 24px/1.2 var(--font-display); }
+.compose-question textarea { min-height: 78px; margin: 8px 0 0; font: var(--gr-type-body); color: var(--ink); }
+.disclosure { padding: 16px; }
+.disclosure p { margin-top: 8px; white-space: pre-wrap; }
 .activity.micro { position: relative; z-index: var(--gr-z-controls); }
 .activity.micro summary { display: flex; padding: 7px 12px; white-space: nowrap; }
 .activity.micro summary::-webkit-details-marker { display: none; }

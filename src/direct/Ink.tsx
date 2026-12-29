@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 
 const colors = {
   Charcoal: "var(--ink)", Vermilion: "var(--accent)",
@@ -18,6 +18,14 @@ function read(key: string): {strokes: Stroke[]; error: string} {
   } catch {
     return {strokes: [], error: "Could not read saved ink. Drawing is unavailable on this page."};
   }
+}
+
+export function SavedInk({id, page}: {id: string; page: number}) {
+  const [saved] = useState(() => read("graceread.ink.v1:" + id + ":" + page));
+  if (!saved.strokes.length) return null;
+  return <svg className="ink-layer" aria-hidden="true" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+    <Lines strokes={saved.strokes} />
+  </svg>;
 }
 
 export function useInk(id: string, page: number) {
@@ -50,7 +58,7 @@ export function useInk(id: string, page: number) {
   function replace(next: Stroke[]) {
     save({past: [...past.slice(-39), strokes], strokes: next, future: []});
   }
-  const overlay = (drawing || strokes.length > 0) && <InkLayer key={key} enabled={drawing && !loaded.error}
+  const overlay = drawing && <InkLayer key={key} page={page} enabled={drawing && !loaded.error}
     strokes={strokes} replace={replace} color={color} tool={tool} size={size} />;
   function dock(turn: (delta: number) => void, count: number) {
     return drawing && <div className="glass draw-dock" role="group" aria-label="Instant Draw">
@@ -69,23 +77,48 @@ export function useInk(id: string, page: number) {
       <span>{page} / {count}</span>
       <button disabled={page === count} onClick={() => turn(1)}>Next</button>
       <button disabled={!strokes.length} onClick={() => replace([])}>Clear</button>
-      <button className="solid" onClick={() => setDrawing(false)}>Done / Save</button>
+      <button className="solid" onClick={() => setDrawing(false)}>Done</button>
     </div>;
   }
   return {drawing, setDrawing, overlay, dock, error: error || loaded.error};
 }
 
-function InkLayer({enabled, strokes, replace, tool, size, color}: {
+function InkLayer({page, enabled, strokes, replace, tool, size, color}: {
+  page: number;
   enabled: boolean; strokes: Stroke[]; replace: (next: Stroke[]) => void;
   tool: Tool; size: number; color: Color;
 }) {
   const pointer = useRef<number | null>(null);
   const [line, setLine] = useState<Stroke>();
   const [erased, setErased] = useState(new Set<number>());
+  const svg = useRef<SVGSVGElement>(null);
+  // Map the entire viewport onto the existing page-relative ink coordinate
+  // system. Points in the margins can be negative or greater than 1000.
+  useLayoutEffect(() => {
+    const layer = svg.current!;
+    const stage = layer.parentElement!;
+    const stream = stage.querySelector(".page-stream")!;
+    const slot = stream.querySelector('[data-page="' + page + '"]');
+    if (!slot) return;
+    function align() {
+      const paper = slot?.querySelector(".sheet, .linear") ?? slot;
+      if (!paper) return;
+      const rect = paper.getBoundingClientRect(), frame = layer.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const sx = 1000 / rect.width, sy = 1000 / rect.height;
+      layer.setAttribute("viewBox", [(frame.left - rect.left) * sx, (frame.top - rect.top) * sy,
+        frame.width * sx, frame.height * sy].join(" "));
+    }
+    align();
+    const observer = new ResizeObserver(align);
+    observer.observe(layer);
+    observer.observe(slot);
+    stream.addEventListener("scroll", align);
+    return () => { observer.disconnect(); stream.removeEventListener("scroll", align); };
+  }, [page]);
   function point(e: PointerEvent<SVGSVGElement>) {
-    const rect = e.currentTarget.getBoundingClientRect();
-    return ((e.clientX - rect.left) * 1000 / rect.width).toFixed(2) + "," +
-      ((e.clientY - rect.top) * 1000 / rect.height).toFixed(2);
+    const xy = new DOMPoint(e.clientX, e.clientY).matrixTransform(e.currentTarget.getScreenCTM()!.inverse());
+    return xy.x.toFixed(2) + "," + xy.y.toFixed(2);
   }
   function erase(e: PointerEvent<SVGSVGElement>) {
     const hit = document.elementFromPoint(e.clientX, e.clientY);
@@ -97,7 +130,7 @@ function InkLayer({enabled, strokes, replace, tool, size, color}: {
     setLine(undefined);
     setErased(new Set());
   }
-  return <svg className="ink-layer" aria-hidden="true" viewBox="0 0 1000 1000" preserveAspectRatio="none"
+  return <svg ref={svg} className="ink-layer" aria-hidden="true" preserveAspectRatio="none"
     data-enabled={enabled} onPointerDown={e => {
       if (pointer.current !== null || e.button !== 0) return;
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -116,9 +149,13 @@ function InkLayer({enabled, strokes, replace, tool, size, color}: {
       else if (erased.size) replace(strokes.filter((_,i) => !erased.has(i)));
       cancel();
     }}>
-    {(line ? [...strokes, line] : strokes).map((stroke, i) => !erased.has(i) &&
+    <Lines strokes={line ? [...strokes, line] : strokes} erased={erased} />
+  </svg>;
+}
+
+function Lines({strokes, erased}: {strokes: Stroke[]; erased?: Set<number>}) {
+  return strokes.map((stroke, i) => !erased?.has(i) &&
       <polyline key={i} data-index={i} points={stroke.points} stroke={colors[stroke.color]}
         fill="none" strokeWidth={stroke.width} vectorEffect="non-scaling-stroke"
-        strokeLinecap="round" strokeLinejoin="round" opacity={stroke.highlight ? .32 : 1} />)}
-  </svg>;
+        strokeLinecap="round" strokeLinejoin="round" opacity={stroke.highlight ? .32 : 1} />);
 }

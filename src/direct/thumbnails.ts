@@ -1,3 +1,4 @@
+import { render } from "./library";
 import { invoke } from "@tauri-apps/api/core";
 
 export type PlateThumbnail = {
@@ -44,4 +45,22 @@ export function cachedPlateThumbnail(
 export function clearPlateThumbnailCache(): void {
   cache.clear();
   pending.clear();
+}
+
+// Bound simultaneous raster requests when many overview tiles enter the viewport.
+const waiting: (() => void)[] = [];
+let rendering = 0;
+export async function renderOverview(
+  id: string, page: number, signal: AbortSignal, large: boolean,
+) {
+  if (rendering >= 3) await new Promise<void>(resolve => waiting.push(resolve));
+  rendering++;
+  try {
+    if (signal.aborted) return;
+    if (large) return await render(id, page);
+    return await render(id, page, 0.35).catch(() => signal.aborted ? undefined : render(id, page));
+  } finally {
+    rendering--;
+    waiting.shift()?.();
+  }
 }

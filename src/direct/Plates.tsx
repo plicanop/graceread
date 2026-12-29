@@ -134,8 +134,8 @@ export function Plate({ doc, open, compose, peek }: {
         </details>}
         {edition && <button disabled={opening} onClick={() => void enter()}>Resume</button>}
         <button disabled={opening} onClick={() => open(doc)}>Read Directly</button>
-        <button disabled={opening || !!reason || !!running.length}
-          onClick={event => compose(doc, event.currentTarget)}>{edition ? "Compose again" : "Compose Edition"}</button>
+        <button className="compose-cta" disabled={opening || !!reason || !!running.length}
+          onClick={event => compose(doc, event.currentTarget)}>Compose Interactive Edition</button>
         {reason && <span>{reason}</span>}
         {error && <span role="alert">{error} <button onClick={() => setAttempt(n => n + 1)}>Retry</button></span>}
       </div>}

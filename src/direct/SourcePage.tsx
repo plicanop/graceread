@@ -11,55 +11,21 @@ type Props = {
   notes: Note[];
   target?: Anchor;
   overlay?: React.ReactNode;
-  restoreZoom?: () => void;
+  onReady?: (page: number, ratio?: number) => void;
 } & ({
   peek?: never;
   evidence?: never;
   select: (anchor: Anchor | null) => void;
-  remember: (offset: number) => void;
+
 } | {
   peek?: never;
   evidence: Evidence;
   select?: never;
-  remember?: never;
 } | {
   peek: true;
   evidence?: never;
   select?: never;
-  remember?: never;
 });
-
-// Capture before React changes the sheet size or reflows the text. A scroll
-// percentage alone loses the current line when the number of lines changes.
-export function captureZoom(view: HTMLElement) {
-  const box = view.getBoundingClientRect();
-  const x = box.left + view.clientWidth / 2;
-  const y = box.top + view.clientHeight / 2;
-  const sheet = view.querySelector(".sheet");
-  if (sheet) {
-    if (getComputedStyle(sheet).visibility !== "visible") return;
-    const before = sheet.getBoundingClientRect();
-    if (!before.width || !before.height) return;
-    const fx = (x - before.left) / before.width;
-    const fy = (y - before.top) / before.height;
-    return () => {
-      const after = sheet.getBoundingClientRect();
-      view.scrollLeft += after.left + fx * after.width - x;
-      view.scrollTop += after.top + fy * after.height - y;
-    };
-  }
-  const words = view.querySelectorAll(".flow [data-word]");
-  let lo = 0, hi = words.length;
-  while (lo < hi) {
-    const mid = Math.floor((lo + hi) / 2);
-    if (words[mid].getBoundingClientRect().bottom < y) lo = mid + 1;
-    else hi = mid;
-  }
-  const word = words[lo];
-  if (!word) return;
-  const top = word.getBoundingClientRect().top;
-  return () => { view.scrollTop += word.getBoundingClientRect().top - top; };
-}
 
 function resolution(data: Page, evidence: Evidence, pdf: boolean) {
   const [start, end] = evidence.range;
@@ -107,9 +73,8 @@ export function SourcePage({
   evidence,
   overlay,
   peek,
-  restoreZoom,
+  onReady,
   select,
-  remember,
 }: Props) {
   const { id, format, eligibility } = source;
   const pdf = format === "pdf";
@@ -123,7 +88,11 @@ export function SourcePage({
 
   const issue = data && evidence ? resolution(data, evidence, pdf) : "";
   const target = issue ? undefined : evidence ?? requested;
-  useLayoutEffect(() => { restoreZoom?.(); }, [zoom, restoreZoom]);
+  useLayoutEffect(() => {
+    if (!onReady || (!loaded && !error)) return;
+    const img = pane.current?.querySelector("img");
+    onReady(page, img?.naturalWidth ? img.naturalHeight / img.naturalWidth : undefined);
+  }, [loaded, error, page, onReady]);
 
   useEffect(() => {
     let active = true;
@@ -147,12 +116,11 @@ export function SourcePage({
 
   useLayoutEffect(() => {
     const view = pane.current;
-    if (!loaded || !view) return;
+    if (onReady || !loaded || !view) return;
     if (!restored.current) {
       view.scrollTop =
         initial.current * (view.scrollHeight - view.clientHeight);
       restored.current = true;
-      remember?.(initial.current);
     }
     if (target) {
       const match = view.querySelector(
@@ -165,7 +133,7 @@ export function SourcePage({
       } else if (match) match.scrollIntoView({ block: "center", inline: "nearest" });
       else view.scrollTop = 0;
     }
-  }, [loaded, target, remember]);
+  }, [loaded, target, onReady]);
 
   function selection() {
     if (!select) return;
@@ -207,17 +175,10 @@ export function SourcePage({
   const missing = observations.some(item => item.includes("Remote images"));
   return (
     <div
-      className="viewport"
-      tabIndex={0}
+      className={onReady ? "page-content" : "viewport"}
+      tabIndex={onReady || peek ? -1 : 0}
       aria-label={"Page " + page}
       ref={pane}
-      onScroll={(event) => {
-        if (!restored.current) return;
-        const view = event.currentTarget;
-        const height = view.scrollHeight - view.clientHeight;
-        if (height > 0)
-          remember?.(Math.max(0, Math.min(1, view.scrollTop / height)));
-      }}
     >
       {issue && <p role="alert" className="limitation">Unresolved evidence. {issue}</p>}
       {!loaded && (
@@ -263,7 +224,7 @@ export function SourcePage({
           <div
             className="sheet"
             style={{
-              width: evidence || peek ? "100%" : zoom + "px",
+              width: evidence || peek || onReady ? "100%" : zoom + "px",
               visibility: loaded ? "visible" : "hidden",
             }}
           >

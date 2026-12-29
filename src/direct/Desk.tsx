@@ -6,6 +6,7 @@ import { Compose } from "./Compose";
 import type { Opening } from "./readingState";
 import { Plate } from "./Plates";
 import { Staging, useStaging } from "./Staging";
+import { CategoryEditor, useCategories } from "./Categories";
 import "./desk.css";
 
 const KeptCanvas = lazy(() => import("./KeptCanvas"));
@@ -59,7 +60,11 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
   for (const job of jobs) {
     if (composition(job.scope) && (active(job) || job.state === "fetching")) composing.add(job.scope.documentId);
   }
-  const deck = [...documents].sort((a, b) => Number(composing.has(b.id)) - Number(composing.has(a.id)));
+  const categories = useCategories();
+  const [customizing, setCustomizing] = useState(false);
+  const stage = useRef<HTMLElement>(null);
+  const wheelTime = useRef(-Infinity);
+  const deck = documents.filter(doc => !categories.members || categories.members.has(doc.id)).sort((a, b) => Number(composing.has(b.id)) - Number(composing.has(a.id)));
   const index = Math.max(0, deck.findIndex(doc => doc.id === chosen));
   const focal = deck[index];
   const neighbours = deck.length < 2 ? [] : [deck[(index + 1) % deck.length]];
@@ -101,8 +106,22 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
   }, [busy, resumeId, incoming]);
 
   useLayoutEffect(() => {
+    const carousel = stage.current;
+    function wheel(event: WheelEvent) {
+      if (!event.shiftKey || event.ctrlKey || event.metaKey || !categories.categories.length || locked || panel || customizing) return;
+      const delta = event.deltaY || event.deltaX;
+      if (!delta) return;
+      event.preventDefault();
+      if (event.timeStamp - wheelTime.current > 220) categories.step(Math.sign(delta));
+      wheelTime.current = event.timeStamp;
+    }
+    carousel?.addEventListener("wheel", wheel, {passive: false});
+    return () => carousel?.removeEventListener("wheel", wheel);
+  });
+
+  useLayoutEffect(() => {
     function key(event: KeyboardEvent) {
-      if (view === "Kept" && !panel) return;
+      if (customizing || (view === "Kept" && !panel)) return;
       if (view === "Desk" && !panel && !locked && !event.ctrlKey && !event.altKey && !event.metaKey &&
           (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
         event.preventDefault();
@@ -147,7 +166,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
   return (
     <main className={dragging ? "desk dragging" : "desk"}
       onPaste={event => {
-        if (view === "Kept" || locked || event.target instanceof HTMLInputElement) return;
+        if (view === "Kept" || locked || customizing || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
         const url = event.clipboardData.getData("text/plain").trim();
         if (/^https?:\/\//i.test(url)) {
           event.preventDefault();
@@ -203,7 +222,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
           <div className="drawer" data-open={!!panel} inert={!panel}>
             {panel && <section key={panel} aria-label={panel}>
               <div className="row">
-                <h2>{panel === "Add" ? target ? "Compose Edition" : "Add documents" : "Settings"}</h2>
+                <h2>{panel === "Add" ? target ? "Compose Interactive Edition" : "Add documents" : "Settings"}</h2>
                 <button disabled={locked} aria-label="Close" onClick={dismiss}>×</button>
               </div>
               {panel === "Settings" ? (
@@ -221,6 +240,8 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
                     open={async () => { if (!beforeLeave.current || await beforeLeave.current()) open(target); }} started={async () => {
                       if (beforeLeave.current && !await beforeLeave.current()) return;
                       trigger.current = null;
+                      if (categories.members && !categories.members.has(target.id))
+                        categories.save({active: "All Works", categories: categories.categories});
                       setChosen(target.id);
                       setView("Desk");
                       if (queue.rows.length > 1) {
@@ -250,15 +271,22 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
             <KeptCanvas documents={documents} open={open} beforeLeave={beforeLeave} />
           </Suspense>
         </section>}
-        {view !== "Kept" && !focal && !busy && <section className="empty">
+        {view !== "Kept" && !documents.length && !busy && <section className="empty">
           <h1>{view === "Desk" ? "On the Desk" : "Library"}</h1>
           <p>Open a paper, manuscript or technical essay to read locally.</p>
           <button className="solid" onClick={() => { setPanel("Add"); add.current?.focus(); }}>+ Add a document</button>
         </section>}
-        {view === "Desk" && focal && <>
-          <section className="desk-stage" aria-label="On the Desk">
+        {view === "Desk" && documents.length > 0 && <>
+          <section className="desk-stage" aria-label="On the Desk" ref={stage} tabIndex={0}
+            onKeyDown={event => {
+              if (event.ctrlKey || event.metaKey || event.altKey || !categories.categories.length) return;
+              if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+              event.preventDefault();
+              stage.current?.focus({preventScroll: true});
+              categories.step(event.key === "ArrowUp" ? -1 : 1);
+            }}>
             <h1>On the Desk</h1>
-            <div className="deck">
+            {focal ? <div className="deck">
               <div className="focal">
                 <Plate key={focal.id} doc={focal} open={open} compose={compose} />
               </div>
@@ -266,12 +294,21 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
                 <div key={doc.id} className={side ? "peek previous" : "peek next"}>
                   <Plate doc={doc} open={open} compose={compose} peek={() => move(side ? -1 : 1)} />
                 </div>)}
-            </div>
-            {deck.length > 1 && <nav className="turns" aria-label="Desk navigation">
-              <button className="glass" aria-label="Previous work" onClick={() => move(-1)}>←</button>
-              <span className="index" aria-live="polite">{String(index + 1).padStart(2, "0")} / {String(deck.length).padStart(2, "0")}</span>
-              <button className="glass" aria-label="Next work" onClick={() => move(1)}>→</button>
-            </nav>}
+            </div> : <p className="glass-frame empty-category">Choose works for this category in Customize.</p>}
+            <nav className="turns" aria-label="Desk navigation">
+              <div className="row category-turn">
+                <button className="glass" disabled={!categories.categories.length} aria-label="Previous category" onClick={() => categories.step(-1)}>↑</button>
+                <strong aria-live="polite">{categories.active}</strong>
+                <button className="glass" disabled={!categories.categories.length} aria-label="Next category" onClick={() => categories.step(1)}>↓</button>
+              </div>
+              <div className="row">
+                <button className="glass" disabled={deck.length < 2} aria-label="Previous work" onClick={() => move(-1)}>←</button>
+                <span className="index" aria-live="polite">{String(focal ? index + 1 : 0).padStart(2, "0")} / {String(deck.length).padStart(2, "0")}</span>
+                <button className="glass" disabled={deck.length < 2} aria-label="Next work" onClick={() => move(1)}>→</button>
+                <button className="glass customize" aria-haspopup="dialog" onClick={() => setCustomizing(true)}>+ Customize</button>
+              </div>
+              {categories.error && <p role="alert">{categories.error}</p>}
+            </nav>
           </section>
           {!!archive.length && <section className="wall">
             <h2>The Archive</h2>
@@ -280,7 +317,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
             </div>
           </section>}
         </>}
-        {view === "Library" && focal && <section className="wall">
+        {view === "Library" && documents.length > 0 && <section className="wall">
           <h1 className="sr-only">Library</h1>
           <div className="filters glass" role="search">
             <input type="search" aria-label="Search Library" value={query} placeholder="Search Library"
@@ -301,6 +338,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
           {!filtered.length && <p className="empty">No matching works.</p>}
         </section>}
       </div>
+      {customizing && <CategoryEditor desk={categories} documents={documents} close={() => setCustomizing(false)} />}
       {busy && <div role="status" className="notice">{busy}</div>}
       {message && <div role="alert" className="notice">{message}<button onClick={retry}>Refresh desk</button></div>}
       {dragging && <div className="drop"><span>DROP TO OPEN OR COMPOSE</span></div>}

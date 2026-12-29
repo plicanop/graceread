@@ -1,12 +1,12 @@
 /* DESIGN.md · Shared values only. Each surface owns its selectors. */
 :root {
-  --paper-canvas: #F2F1EE;
-  --paper-sheet: #FDFCF9;
-  --paper-recess: #ECEFF2;
-  --ink-primary: #161513;
-  --ink-muted: #57534C;
-  --rule-hairline: #D8DADF;
-  --ink-accent: #B83B24;
+  --paper-canvas: #E7EDF7;
+  --paper-sheet: #FFFEFC;
+  --paper-recess: #DFE8F6;
+  --ink-primary: #14151A;
+  --ink-muted: #475166;
+  --rule-hairline: #233F6B26;
+  --ink-accent: #A43724;
 
   --gr-paper: var(--paper-canvas);
   --gr-paper-raised: var(--paper-sheet);
@@ -17,18 +17,21 @@
   --gr-ink-accent: var(--ink-accent);
   --gr-ink-focus: var(--ink-accent);
   --gr-daylight:
-    radial-gradient(1080px 660px at 14% 8%, rgba(224, 234, 252, 0.80), transparent 60%),
-    radial-gradient(960px 640px at 88% 14%, rgba(252, 236, 220, 0.84), transparent 58%),
-    radial-gradient(900px 700px at 52% 98%, rgba(226, 240, 248, 0.65), transparent 64%),
-    #F2F1EE;
-  --gr-glass: rgba(255, 255, 255, 0.64);
-  --gr-glass-fallback: rgba(252, 252, 250, 0.94);
-  --gr-glass-edge: rgba(255, 255, 255, 0.84);
-  --gr-glass-light: rgba(255, 255, 255, 0.96);
+    radial-gradient(ellipse 42% 54% at 44% 38%, #fffefaec, transparent 96%),
+    radial-gradient(ellipse 60% 72% at 2% 16%, #bdd8fa, transparent 82%),
+    radial-gradient(ellipse 55% 70% at 95% 9%, #ffdfbe, transparent 80%),
+    radial-gradient(ellipse 60% 56% at 80% 98%, #c9c3f2, transparent 88%),
+    radial-gradient(ellipse 48% 50% at 10% 90%, #c6e6ee, transparent 88%),
+    linear-gradient(135deg, #E7EDF7, #F3ECE4 38%, #E4ECF2 68%, #ECE9F4);
+  --gr-glass: linear-gradient(135deg, #ffffff8f, #ffffff57);
+  --gr-glass-fallback: #f5f7fd;
+  --gr-glass-edge: rgb(255 255 255 / 68%);
+  --gr-glass-light: rgb(255 255 255 / 92%);
+  --gr-inset: rgb(255 255 255 / 44%);
   --gr-wash: rgba(184, 59, 36, 0.14);
-  --gr-glass-filter: blur(24px) saturate(175%);
-  --gr-elevation: inset 0 1px 0 var(--gr-glass-light),
-    0 12px 32px -12px rgba(18, 24, 42, 0.14), 0 2px 6px rgba(18, 24, 42, 0.04);
+  --gr-glass-filter: blur(28px) saturate(190%) brightness(1.04);
+  --gr-elevation: inset 0 1.5px 1px var(--gr-glass-light),
+    inset 0 -1px 1px #ffffff40, 0 18px 44px -16px #0f172a29, 0 2px 8px #0f172a0d;
   --gr-sheet-border: 1px solid rgba(22, 21, 19, 0.08);
   --gr-sheet-shadow: 0 16px 40px -20px rgba(18, 24, 42, 0.16);
   --gr-cobalt: #2659BC;
@@ -52,7 +55,9 @@
   --gr-glass-border: var(--gr-hairline) solid var(--gr-glass-edge);
   --gr-focus-ring: 2px solid var(--gr-ink-focus);
   --gr-focus-offset: 2px;
-  --gr-radius-frame: 0px;
+  --gr-radius-frame: 20px;
+  --gr-radius-small: 14px;
+  --gr-radius-panel: 24px;
   --gr-radius-pill: 9999px;
 
   /* Stacking within each webview. Native window order is separate. */

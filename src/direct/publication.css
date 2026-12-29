@@ -118,10 +118,10 @@
   grid-template-rows: auto minmax(0, 1fr) auto;
   margin: 0;
   height: 100%;
-  padding-inline: 16px;
+  padding-inline: clamp(16px, 2vw, 32px);
   font: var(--gr-type-body);
 }
-.figure-head { padding: 8px 0; border-bottom: var(--gr-rule); }
+.figure-head { padding: 14px 0; border-bottom: var(--gr-rule); }
 .figure-head button { flex-shrink: 0; color: var(--muted); }
 .artwork {
   display: grid;
@@ -175,18 +175,7 @@
 .aperture button.glass { padding: 7px 12px; }
 .aperture blockquote { max-height: 10vh; overflow: auto; margin: 12px 0; }
 .evidence { position: relative; min-height: 0; }
-.evidence::before, .evidence::after {
-  content: "";
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  z-index: 1;
-  pointer-events: none;
-  border: 1px solid var(--accent);
-}
-.evidence::before { inset: -2px auto auto -2px; border-width: 1px 0 0 1px; }
-.evidence::after { inset: auto -2px -2px auto; border-width: 0 1px 1px 0; }
-.evidence .viewport { padding: 16px; background: var(--paper-recess); overscroll-behavior: contain; }
+.evidence .viewport { padding: 16px; background: var(--gr-inset); border-radius: var(--gr-radius-small); overscroll-behavior: contain; }
 .evidence .linear header { margin: 0; flex-wrap: wrap; }
 .evidence .linear details { max-width: 100%; }
 .rail-slot {
@@ -285,7 +274,7 @@
   overflow: auto;
   font: var(--gr-type-control);
   width: min(580px, 95vw);
-  padding: 14px;
+  padding: 20px;
 }
 .sketch {
   position: absolute;
@@ -298,7 +287,7 @@
 .sketch fieldset { margin: 0; padding: 0; border: none; min-width: 0; display: grid; gap: 10px; }
 .sketch form { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .sketch form input { flex: 1; min-width: 100px; }
-.sketch select { width: 92px; padding: 4px; border: var(--gr-rule); background: var(--paper-sheet); }
+.sketch select { width: 92px; padding: 4px; border: var(--gr-rule); background: var(--gr-inset); }
 .sketch label { display: grid; gap: 2px; }
 .sketch nav { flex-wrap: wrap; justify-content: center; }
 .sketch nav button { padding-inline: 8px; font-size: 13px; }
@@ -316,7 +305,7 @@
   max-height: 85vh;
   padding: 8px;
 }
-.keep-card .raised-paper { display: grid; gap: 14px; padding: 22px; }
+.keep-card .raised-paper { box-shadow: none; background: var(--gr-inset); display: grid; gap: 14px; padding: 22px; }
 .keep-card label {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
