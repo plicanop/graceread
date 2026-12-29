@@ -8,7 +8,7 @@ pub mod topology;
 pub mod verification;
 
 use crate::jobs::{BoxFuture, Job, JobError, Scope};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 pub const BLUEPRINT_VERSION: u32 = 1;
 pub const PROGRESS_EVENT: &str = "composition_progress";
@@ -24,7 +24,15 @@ pub enum Pass {
     Verification,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+fn enum_key(value: &str) -> String {
+    value
+        .chars()
+        .filter(|character| character.is_ascii_alphanumeric())
+        .map(|character| character.to_ascii_lowercase())
+        .collect()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Status {
     Demonstrated,
@@ -35,19 +43,82 @@ pub enum Status {
     Uncertain,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+impl<'de> Deserialize<'de> for Status {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        match enum_key(&raw).as_str() {
+            "demonstrated" => Ok(Self::Demonstrated),
+            "asserted" => Ok(Self::Asserted),
+            "inference" => Ok(Self::Inference),
+            "interpretation" => Ok(Self::Interpretation),
+            "hypothesis" => Ok(Self::Hypothesis),
+            "uncertain" => Ok(Self::Uncertain),
+            _ => Err(serde::de::Error::unknown_variant(
+                &raw,
+                &[
+                    "demonstrated",
+                    "asserted",
+                    "inference",
+                    "interpretation",
+                    "hypothesis",
+                    "uncertain",
+                ],
+            )),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Origin {
     Source,
     Commentary,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+impl<'de> Deserialize<'de> for Origin {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        match enum_key(&raw).as_str() {
+            "source" => Ok(Self::Source),
+            "commentary" => Ok(Self::Commentary),
+            _ => Err(serde::de::Error::unknown_variant(
+                &raw,
+                &["source", "commentary"],
+            )),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum VisualKind {
     SourceFigure,
     Topology,
     Table,
+}
+
+impl<'de> Deserialize<'de> for VisualKind {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        match enum_key(&raw).as_str() {
+            "sourcefigure" => Ok(Self::SourceFigure),
+            "topology" => Ok(Self::Topology),
+            "table" => Ok(Self::Table),
+            _ => Err(serde::de::Error::unknown_variant(
+                &raw,
+                &["sourceFigure", "topology", "table"],
+            )),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,11 +143,93 @@ pub enum RenderError {
     Overflow,
 }
 
+fn flexible_u32_value(value: &serde_json::Value) -> Option<u32> {
+    match value {
+        serde_json::Value::Number(number) => number
+            .as_u64()
+            .and_then(|value| u32::try_from(value).ok())
+            .or_else(|| {
+                number
+                    .as_f64()
+                    .filter(|value| {
+                        value.is_finite() && value.fract() == 0.0 && *value >= 0.0
+                    })
+                    .and_then(|value| u32::try_from(value as u64).ok())
+            }),
+        serde_json::Value::String(text) => text.trim().parse::<u32>().ok(),
+        _ => None,
+    }
+}
+
+fn deserialize_u32_flexible<'de, D>(deserializer: D) -> Result<u32, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    flexible_u32_value(&value).ok_or_else(|| serde::de::Error::custom("expected an integer"))
+}
+
+fn deserialize_range_flexible<'de, D>(deserializer: D) -> Result<[u32; 2], D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    match value {
+        serde_json::Value::Array(items) if items.len() == 2 => {
+            let start = flexible_u32_value(&items[0])
+                .ok_or_else(|| serde::de::Error::custom("invalid range start"))?;
+            let end = flexible_u32_value(&items[1])
+                .ok_or_else(|| serde::de::Error::custom("invalid range end"))?;
+            Ok([start, end])
+        }
+        serde_json::Value::Object(map) => {
+            let start = map
+                .get("start")
+                .or_else(|| map.get("from"))
+                .and_then(flexible_u32_value)
+                .ok_or_else(|| serde::de::Error::custom("invalid range start"))?;
+            let end = map
+                .get("end")
+                .or_else(|| map.get("to"))
+                .and_then(flexible_u32_value)
+                .ok_or_else(|| serde::de::Error::custom("invalid range end"))?;
+            Ok([start, end])
+        }
+        serde_json::Value::String(text) => {
+            let trimmed = text.trim();
+            let mut parts = trimmed
+                .split(|character: char| matches!(character, '-' | ',' | ':'))
+                .filter(|part| !part.trim().is_empty());
+            let start = parts
+                .next()
+                .and_then(|part| part.trim().parse::<u32>().ok())
+                .ok_or_else(|| serde::de::Error::custom("invalid range start"))?;
+            let end = parts
+                .next()
+                .and_then(|part| part.trim().parse::<u32>().ok())
+                .ok_or_else(|| serde::de::Error::custom("invalid range end"))?;
+            Ok([start, end])
+        }
+        _ => Err(serde::de::Error::custom("expected a two-element range")),
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Evidence {
+    #[serde(
+        alias = "pageNumber",
+        alias = "page_number",
+        deserialize_with = "deserialize_u32_flexible"
+    )]
     pub page: u32,
+    #[serde(
+        alias = "wordRange",
+        alias = "word_range",
+        deserialize_with = "deserialize_range_flexible"
+    )]
     pub range: [u32; 2],
+    #[serde(alias = "excerpt")]
     pub quote: String,
 }
 
@@ -104,6 +257,7 @@ pub struct Claim {
     pub text: String,
     pub origin: Origin,
     pub status: Status,
+    #[serde(default)]
     pub evidence: Vec<Evidence>,
 }
 
@@ -113,7 +267,9 @@ pub struct Visual {
     pub id: String,
     pub kind: VisualKind,
     pub caption: String,
+    #[serde(default)]
     pub node_ids: Vec<String>,
+    #[serde(default)]
     pub evidence: Vec<Evidence>,
 }
 
@@ -122,8 +278,10 @@ pub struct Visual {
 pub struct Beat {
     pub id: String,
     pub prose: String,
+    #[serde(default)]
     pub claim_ids: Vec<String>,
     pub visual_id: Option<String>,
+    #[serde(default)]
     pub node_ids: Vec<String>,
 }
 
@@ -230,8 +388,8 @@ pub trait TopologyRenderer: Send + Sync {
 /// code fences and minor prose around the outermost JSON object. It never
 /// repairs or validates the JSON itself; callers still decode and verify it
 /// strictly, including every evidence anchor and quotation.
-pub(crate) fn normalize_json_output(text: &str) -> &str {
-    let mut current = text.trim();
+pub(crate) fn normalize_json_output(text: &str) -> String {
+    let mut current = text.trim().trim_start_matches('\u{feff}');
     for _ in 0..3 {
         let after_think = strip_leading_think(current);
         let after_fence = strip_markdown_fence(after_think);
@@ -240,7 +398,121 @@ pub(crate) fn normalize_json_output(text: &str) -> &str {
         }
         current = after_fence;
     }
-    extract_json_object(current.trim())
+    strip_trailing_commas(extract_json_object(current.trim()))
+}
+
+fn strip_trailing_commas(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut output = Vec::with_capacity(bytes.len());
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut index = 0usize;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if in_string {
+            output.push(byte);
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_string = false;
+            }
+            index += 1;
+            continue;
+        }
+        if byte == b'"' {
+            in_string = true;
+            output.push(byte);
+            index += 1;
+            continue;
+        }
+        if byte == b',' {
+            let mut lookahead = index + 1;
+            while lookahead < bytes.len() && bytes[lookahead].is_ascii_whitespace() {
+                lookahead += 1;
+            }
+            if lookahead < bytes.len() && matches!(bytes[lookahead], b'}' | b']') {
+                index += 1;
+                continue;
+            }
+        }
+        output.push(byte);
+        index += 1;
+    }
+    String::from_utf8(output).unwrap_or_else(|_| text.to_owned())
+}
+
+pub(crate) fn sanitize_diag_token(value: &str) -> String {
+    let mut output = String::new();
+    for character in value.chars() {
+        if output.len() >= 64 {
+            break;
+        }
+        if character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.') {
+            output.push(character);
+        } else {
+            output.push('_');
+        }
+    }
+    if output.is_empty() {
+        "unknown".to_owned()
+    } else {
+        output
+    }
+}
+
+pub(crate) fn compose_incomplete_line(
+    stage: &str,
+    reason: &str,
+    finish_reason: Option<&str>,
+    content_len: Option<usize>,
+    reasoning_len: Option<usize>,
+    prompt_tokens: Option<u64>,
+    completion_tokens: Option<u64>,
+) -> String {
+    let finish_reason = finish_reason
+        .map(sanitize_diag_token)
+        .unwrap_or_else(|| "n/a".to_owned());
+    let content_len = content_len.map_or_else(|| "n/a".to_owned(), |value| value.to_string());
+    let reasoning_len = reasoning_len.map_or_else(|| "n/a".to_owned(), |value| value.to_string());
+    let prompt_tokens = prompt_tokens.map_or_else(|| "n/a".to_owned(), |value| value.to_string());
+    let completion_tokens =
+        completion_tokens.map_or_else(|| "n/a".to_owned(), |value| value.to_string());
+    format!(
+        "graceread_compose_incomplete stage={} reason={} finish_reason={} content_len={} reasoning_len={} prompt_tokens={} completion_tokens={}",
+        sanitize_diag_token(stage),
+        sanitize_diag_token(reason),
+        finish_reason,
+        content_len,
+        reasoning_len,
+        prompt_tokens,
+        completion_tokens
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn log_compose_incomplete(
+    stage: &str,
+    reason: &str,
+    finish_reason: Option<&str>,
+    content_len: Option<usize>,
+    reasoning_len: Option<usize>,
+    prompt_tokens: Option<u64>,
+    completion_tokens: Option<u64>,
+) {
+    eprintln!(
+        "{}",
+        compose_incomplete_line(
+            stage,
+            reason,
+            finish_reason,
+            content_len,
+            reasoning_len,
+            prompt_tokens,
+            completion_tokens
+        )
+    );
 }
 
 fn strip_leading_think(mut text: &str) -> &str {

@@ -13,8 +13,9 @@
 //! - `GRACEREAD_COMPOSITION_BASE_URL` selects an official Sarvam base URL
 //!   (`https://api.sarvam.ai/v1` or `https://api.sarvam.ai/v2`).
 //! - `GRACEREAD_COMPOSITION_MAX_TOKENS` overrides the output budget, clamped
-//!   to `1024..=65536`. The default is `16384` so reasoning tokens counted
-//!   against `max_tokens` do not truncate structured JSON passes.
+//!   to `1024..=65536`. The default is `32768` so reasoning tokens counted
+//!   against `max_tokens` do not exhaust the budget before structured JSON
+//!   passes are emitted.
 //! - `GRACEREAD_COMPOSITION_REASONING_EFFORT` is strictly opt-in and selects
 //!   `none`, `low`, `medium`, `high` or `max`. The field is omitted by default
 //!   so standard OpenAI-compatible `/v2` requests stay compatible;
@@ -41,15 +42,15 @@ pub const COMPOSITION_BASE_URL_ENV: &str = "GRACEREAD_COMPOSITION_BASE_URL";
 pub const COMPOSITION_MAX_TOKENS_ENV: &str = "GRACEREAD_COMPOSITION_MAX_TOKENS";
 pub const COMPOSITION_REASONING_EFFORT_ENV: &str = "GRACEREAD_COMPOSITION_REASONING_EFFORT";
 pub const DEFAULT_COMPOSITION_BASE_URL: &str = "https://api.sarvam.ai/v2";
-pub const MAX_OUTPUT_TOKENS: u32 = 16384;
+pub const MAX_OUTPUT_TOKENS: u32 = 32768;
 pub const MIN_OUTPUT_TOKENS: u32 = 1024;
 pub const MAX_OUTPUT_TOKENS_LIMIT: u32 = 65536;
 pub const COMPOSITION_TIMEOUT: Duration = client::COMPOSITION_TIMEOUT;
 const REASONING_EFFORTS: [&str; 5] = ["none", "low", "medium", "high", "max"];
-const MAX_PREFIX_BYTES: usize = 512 * 1024;
-const MAX_PROMPT_BYTES: usize = 512 * 1024;
-const MAX_RESPONSE_BYTES: usize = 512 * 1024;
-const MAX_CONTENT_BYTES: usize = 512 * 1024;
+const MAX_PREFIX_BYTES: usize = 2 * 1024 * 1024;
+const MAX_PROMPT_BYTES: usize = 1024 * 1024;
+const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+const MAX_CONTENT_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CacheSavings {
@@ -270,27 +271,132 @@ fn request_body(request: &PassRequest) -> Result<Value, JobError> {
 }
 
 fn parse_completion(bytes: &[u8], key: &str) -> Result<String, JobError> {
-    if bytes.is_empty() || bytes.len() > MAX_RESPONSE_BYTES {
+    use crate::composition::log_compose_incomplete;
+    if bytes.is_empty() {
+        log_compose_incomplete(
+            "transport",
+            "empty_response",
+            None,
+            Some(0),
+            Some(0),
+            None,
+            None,
+        );
         return Err(JobError::incomplete());
     }
-    let value: Value = serde_json::from_slice(bytes).map_err(|_| JobError::incomplete())?;
-    if value["choices"][0]["finish_reason"].as_str() == Some("length") {
+    if bytes.len() > MAX_RESPONSE_BYTES {
+        log_compose_incomplete(
+            "transport",
+            "response_too_large",
+            None,
+            Some(bytes.len()),
+            Some(0),
+            None,
+            None,
+        );
+        return Err(JobError::incomplete());
+    }
+    let value: Value = match serde_json::from_slice(bytes) {
+        Ok(value) => value,
+        Err(_) => {
+            log_compose_incomplete(
+                "transport",
+                "response_json_invalid",
+                None,
+                Some(bytes.len()),
+                Some(0),
+                None,
+                None,
+            );
+            return Err(JobError::incomplete());
+        }
+    };
+    let choice = &value["choices"][0];
+    let finish_reason = choice["finish_reason"].as_str();
+    let content = choice["message"]["content"].as_str();
+    let content_len = content.map_or(0, str::len);
+    let reasoning_len = choice["message"]["reasoning_content"]
+        .as_str()
+        .map_or(0, str::len);
+    let prompt_tokens = value["usage"]["prompt_tokens"].as_u64();
+    let completion_tokens = value["usage"]["completion_tokens"].as_u64();
+    if finish_reason == Some("length") {
         // Reasoning tokens can exhaust the output budget and truncate JSON.
         // Surface incomplete output directly with no silent retry.
+        log_compose_incomplete(
+            "transport",
+            "finish_reason_length",
+            finish_reason,
+            Some(content_len),
+            Some(reasoning_len),
+            prompt_tokens,
+            completion_tokens,
+        );
         return Err(JobError::incomplete());
     }
-    let content = value["choices"][0]["message"]["content"]
-        .as_str()
-        .ok_or_else(JobError::incomplete)?;
+    let Some(content) = content else {
+        log_compose_incomplete(
+            "transport",
+            "missing_content",
+            finish_reason,
+            Some(0),
+            Some(reasoning_len),
+            prompt_tokens,
+            completion_tokens,
+        );
+        return Err(JobError::incomplete());
+    };
     let content = content.trim();
-    if content.is_empty() || content.len() > MAX_CONTENT_BYTES || content.contains(key) {
+    if content.is_empty() {
+        log_compose_incomplete(
+            "transport",
+            "empty_content",
+            finish_reason,
+            Some(content.len()),
+            Some(reasoning_len),
+            prompt_tokens,
+            completion_tokens,
+        );
+        return Err(JobError::incomplete());
+    }
+    if content.len() > MAX_CONTENT_BYTES {
+        log_compose_incomplete(
+            "transport",
+            "content_too_large",
+            finish_reason,
+            Some(content.len()),
+            Some(reasoning_len),
+            prompt_tokens,
+            completion_tokens,
+        );
+        return Err(JobError::incomplete());
+    }
+    if content.contains(key) {
+        log_compose_incomplete(
+            "transport",
+            "key_echoed",
+            finish_reason,
+            Some(content.len()),
+            Some(reasoning_len),
+            prompt_tokens,
+            completion_tokens,
+        );
         return Err(JobError::incomplete());
     }
     let normalized = crate::composition::normalize_json_output(content);
     if normalized.trim().is_empty() {
+        log_compose_incomplete(
+            "transport",
+            "empty_normalized_content",
+            finish_reason,
+            Some(content.len()),
+            Some(reasoning_len),
+            prompt_tokens,
+            completion_tokens,
+        );
         return Err(JobError::incomplete());
     }
-    Ok(normalized.to_owned())
+    Ok(normalized)
 }
 
 fn parse_cache_savings(bytes: &[u8]) -> Option<CacheSavings> {
@@ -347,7 +453,7 @@ mod tests {
         let body = request_body(&first).unwrap();
         assert_eq!(body["model"], COMPOSITION_MODEL);
         assert_eq!(body["max_tokens"], MAX_OUTPUT_TOKENS);
-        assert_eq!(body["max_tokens"], 16384);
+        assert_eq!(body["max_tokens"], 32768);
         assert!(body.get("reasoning_effort").is_none());
         assert_eq!(body["stream"], false);
         let fields = body.as_object().unwrap();
@@ -484,7 +590,7 @@ mod tests {
     #[test]
     fn output_budget_and_reasoning_defaults_are_bounded_and_configurable() {
         let default = CompositionConfig::resolve(None, None).unwrap();
-        assert_eq!(default.max_tokens, 16384);
+        assert_eq!(default.max_tokens, 32768);
         assert_eq!(default.reasoning_effort, None);
         let default_body = request_body_for(&request("prefix", "prompt"), &default).unwrap();
         assert!(default_body.get("reasoning_effort").is_none());
@@ -537,6 +643,40 @@ mod tests {
         let fallback_body =
             request_body_with(&request("prefix", "prompt"), FALLBACK_COMPOSITION_MODEL).unwrap();
         assert!(fallback_body.get("reasoning_effort").is_none());
+    }
+
+    #[test]
+    fn response_bound_allows_rich_edition_plus_reasoning_up_to_two_mebibytes() {
+        assert_eq!(MAX_RESPONSE_BYTES, 2 * 1024 * 1024);
+        let reasoning = "r".repeat(700 * 1024);
+        let payload = format!(
+            r#"{{"choices":[{{"finish_reason":"stop","message":{{"content":"{{\"ok\":true}}","reasoning_content":"{reasoning}"}}}}],"usage":{{"prompt_tokens":1200,"completion_tokens":900}}}}"#
+        );
+        assert!(payload.len() > 512 * 1024);
+        assert!(payload.len() < MAX_RESPONSE_BYTES);
+        assert_eq!(parse_completion(payload.as_bytes(), "secret-key").unwrap(), "{\"ok\":true}");
+    }
+
+    #[test]
+    fn empty_content_length_truncation_diagnostic_names_finish_reason_and_reasoning_len() {
+        let payload = br#"{"choices":[{"finish_reason":"length","message":{"content":null,"reasoning_content":"thinking about the paper"}}],"usage":{"prompt_tokens":4200,"completion_tokens":32768}}"#;
+        assert_eq!(
+            parse_completion(payload, "secret-key").unwrap_err().code,
+            JobErrorCode::Incomplete
+        );
+        let line = crate::composition::compose_incomplete_line(
+            "transport",
+            "finish_reason_length",
+            Some("length"),
+            Some(0),
+            Some(24),
+            Some(4200),
+            Some(32768),
+        );
+        assert_eq!(
+            line,
+            "graceread_compose_incomplete stage=transport reason=finish_reason_length finish_reason=length content_len=0 reasoning_len=24 prompt_tokens=4200 completion_tokens=32768"
+        );
     }
 
     #[test]

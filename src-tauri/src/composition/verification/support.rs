@@ -7,6 +7,7 @@
 //! closed and the reader receives a verified fallback instead.
 
 use crate::composition::{Claim, Origin, Status, VerificationError};
+use std::collections::{HashMap, HashSet};
 
 const STOPWORDS: &[&str] = &[
     "a", "an", "the", "and", "or", "of", "to", "in", "on", "at", "by", "for", "with", "from",
@@ -178,6 +179,60 @@ pub fn claim_supported(claim_text: &str, evidence_quotes: &[String]) -> bool {
         }
     }
     true
+}
+
+/// Find the smallest contiguous word span on a stored page that contains all
+/// stemmed content tokens of a claim. Used only by pipeline anchor repair; the
+/// strict verifier still checks the derived quote and semantic support.
+pub(crate) fn claim_support_window(claim_text: &str, words: &[String]) -> Option<(usize, usize)> {
+    let required: HashSet<String> = tokenize(claim_text)
+        .into_iter()
+        .filter(|token| !is_stopword(token))
+        .map(|token| stem(&token))
+        .collect();
+    if required.is_empty() {
+        return None;
+    }
+    let mut tokens: Vec<(usize, String)> = Vec::new();
+    for (word_index, word) in words.iter().enumerate() {
+        for token in tokenize(word) {
+            tokens.push((word_index, stem(&token)));
+        }
+    }
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    let mut have = 0usize;
+    let mut left = 0usize;
+    let mut best: Option<(usize, usize)> = None;
+    for right in 0..tokens.len() {
+        let token = &tokens[right].1;
+        if required.contains(token) {
+            let count = counts.entry(token.clone()).or_insert(0);
+            if *count == 0 {
+                have += 1;
+            }
+            *count += 1;
+        }
+        while have == required.len() {
+            let start_word = tokens[left].0;
+            let end_word = tokens[right].0 + 1;
+            if best.is_none_or(|(best_start, best_end)| {
+                end_word - start_word < best_end - best_start
+            }) {
+                best = Some((start_word, end_word));
+            }
+            let left_token = &tokens[left].1;
+            if required.contains(left_token)
+                && let Some(count) = counts.get_mut(left_token)
+            {
+                *count -= 1;
+                if *count == 0 {
+                    have -= 1;
+                }
+            }
+            left += 1;
+        }
+    }
+    best
 }
 
 /// Reject unjustified certainty when demonstrated claims are hedged in the
