@@ -3,14 +3,14 @@ import { useEffect, useRef, useState } from "react";
 import { extensions, type Source } from "./library";
 import { composition } from "./scope";
 import { Compose } from "./Compose";
-import type { Edition } from "./editions";
+import type { Opening } from "./readingState";
 import { Plate } from "./Plates";
 import "./desk.css";
 
 type Props = {
   incoming?: File | string;
   documents: Source[];
-  open: (source: Source, edition?: Edition) => void;
+  open: (source: Source, edition?: Opening) => void;
   upload: (file: File) => Promise<Source | undefined>;
   busy: string;
   message: string;

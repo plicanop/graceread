@@ -10,10 +10,11 @@ import {
   type Source,
   type Note,
 } from "./library";
-import { SourcePage } from "./SourcePage";
+import { captureZoom, SourcePage } from "./SourcePage";
+import { pages } from "./scope";
 import { Editor, Notes, Search, type Draft } from "./Tools";
 
-type Panel = "External activity" | "Find" | "Notes";
+type Panel = "Outline" | "External activity" | "Find" | "Notes";
 
 export function Reader({
   source,
@@ -23,8 +24,21 @@ export function Reader({
   close: (input?: File | string) => void;
 }) {
   const { id, pageCount, title } = source;
+  const chapters = source.eligibility?.chapters.filter(item =>
+    item.title.trim() && Number.isInteger(item.first_page) && item.first_page >= 1 &&
+    Number.isInteger(item.page_count) && item.page_count > 0 &&
+    item.first_page + item.page_count - 1 <= pageCount) ?? [];
   const [page, setPage] = useState(source.page);
   const [zoom, setZoom] = useState(760);
+  const stage = useRef<HTMLDivElement>(null);
+  const [restoreZoom, setRestoreZoom] = useState<() => void>();
+  function scale(next: number) {
+    if (next === zoom) return;
+    const view = stage.current?.querySelector<HTMLElement>(".viewport");
+    const restore = view && captureZoom(view);
+    setRestoreZoom(() => restore);
+    setZoom(next);
+  }
   const [panel, setPanel] = useState<Panel | null>(null);
   const [target, setTarget] = useState<Anchor>();
   const [selection, setSelection] = useState<Anchor | null>(null);
@@ -86,6 +100,7 @@ export function Reader({
       )
         return;
       initial.current = 0;
+      setRestoreZoom(undefined);
       setSelection(null);
       setTarget(anchor ? { ...anchor } : undefined);
       setPage(next);
@@ -220,6 +235,8 @@ export function Reader({
         </button>
         <h1 title={title}>{title}</h1>
         <nav aria-label="Reading tools">
+          {chapters.length > 0 && <button aria-pressed={panel === "Outline"}
+            onClick={() => setPanel(panel === "Outline" ? null : "Outline")}>Outline</button>}
           <button
             aria-pressed={panel === "Find"}
             onClick={() => {
@@ -255,78 +272,79 @@ export function Reader({
         />
       </header>
       <div className="reading" inert={leaving}>
-        <div className="stage">
+        <div ref={stage} className="stage">
           <SourcePage
             key={page}
             source={source}
             page={page}
             offset={initial.current}
             zoom={zoom}
+            restoreZoom={restoreZoom}
             target={target}
             notes={notes}
             select={setSelection}
             remember={remember}
           />
-          <div
-            className="glass pager"
-            role="group"
-            aria-label="Page navigation"
-          >
-            <button
-              aria-label="Previous page"
-              disabled={page === 1}
-              onClick={() => go(page - 1)}
-            >
-              ←
-            </button>
-            <form
-              key={page}
-              onSubmit={(event) => {
-                event.preventDefault();
-                const input = event.currentTarget.querySelector("input")!;
-                go(input.valueAsNumber);
-                input.blur();
-              }}
-            >
-              <input
-                type="number"
-                min={1}
-                max={pageCount}
-                defaultValue={page}
-                required
-                aria-label="Page number"
-                onFocus={(e) => e.currentTarget.select()}
-                onBlur={(e) => {
-                  e.currentTarget.value = String(page);
+          <div className="glass pager">
+            <div role="group" aria-label="Page navigation">
+              <button
+                aria-label="Previous page"
+                disabled={page === 1}
+                onClick={() => go(page - 1)}
+              >
+                ←
+              </button>
+              <form
+                key={page}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const input = event.currentTarget.querySelector("input")!;
+                  go(input.valueAsNumber);
+                  input.blur();
                 }}
-              />
-              <span> / {pageCount}</span>
-            </form>
-            <button
-              aria-label="Next page"
-              disabled={page === pageCount}
-              onClick={() => go(page + 1)}
-            >
-              →
-            </button>
+              >
+                <input
+                  type="number"
+                  min={1}
+                  max={pageCount}
+                  defaultValue={page}
+                  required
+                  aria-label="Page number"
+                  onFocus={(e) => e.currentTarget.select()}
+                  onBlur={(e) => {
+                    e.currentTarget.value = String(page);
+                  }}
+                />
+                <span> / {pageCount}</span>
+              </form>
+              <button
+                aria-label="Next page"
+                disabled={page === pageCount}
+                onClick={() => go(page + 1)}
+              >
+                →
+              </button>
+            </div>
             <span className="divider" />
-            <button
-              aria-label="Zoom out"
-              disabled={zoom <= 460}
-              onClick={() => setZoom(zoom - 100)}
-            >
-              −
-            </button>
-            <button aria-label="Reset zoom" onClick={() => setZoom(760)}>
-              {Math.round(zoom / 7.6)}%
-            </button>
-            <button
-              aria-label="Zoom in"
-              disabled={zoom >= 1660}
-              onClick={() => setZoom(zoom + 100)}
-            >
-              ＋
-            </button>
+            <div role="group" aria-label="Zoom">
+              <button
+                aria-label="Zoom out"
+                disabled={zoom <= 460}
+                onClick={() => scale(zoom - 100)}
+              >
+                −
+              </button>
+              <button aria-label="Reset zoom" title="Reset zoom to 100%" onClick={() => scale(760)}>
+                {Math.round(zoom / 7.6)}%
+              </button>
+              <button
+                aria-label="Zoom in"
+                disabled={zoom >= 1660}
+                onClick={() => scale(zoom + 100)}
+              >
+                ＋
+              </button>
+            </div>
           </div>
         </div>
         {panel && (
@@ -340,7 +358,23 @@ export function Reader({
                 ×
               </button>
             </div>
-            {panel === "External activity" ? <Activity expanded /> : panel === "Find" ? (
+            {panel === "Outline" ? (
+              <nav className="results outline" aria-label="Chapters">
+                {chapters.map(({title, first_page, page_count}, i) => {
+                  const current = page >= first_page && page < first_page + page_count;
+                  return <button key={i} autoFocus={current || i === 0}
+                    aria-current={current ? "location" : undefined}
+                    onClick={() => {
+                      go(first_page);
+                      if (page === first_page) stage.current?.querySelector(".viewport")?.scrollTo(0, 0);
+                      closePanel();
+                    }}>
+                    <small>{current && "Current · "}{pages(first_page, page_count)}</small>
+                    {title}
+                  </button>;
+                })}
+              </nav>
+            ) : panel === "External activity" ? <Activity expanded /> : panel === "Find" ? (
               <Search id={id} jump={jump} annotate={annotate} />
             ) : (
               <Notes

@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { localError, readPage, render, type Anchor, type Note, type Page, type Source } from "./library";
+import type { Evidence } from "./editions";
 import { Scan } from "./Scan";
 
 type Props = {
@@ -9,9 +10,61 @@ type Props = {
   zoom: number;
   notes: Note[];
   target?: Anchor;
+  restoreZoom?: () => void;
+} & ({
+  evidence?: never;
   select: (anchor: Anchor | null) => void;
   remember: (offset: number) => void;
-};
+} | {
+  evidence: Evidence;
+  select?: never;
+  remember?: never;
+});
+
+// Capture before React changes the sheet size or reflows the text. A scroll
+// percentage alone loses the current line when the number of lines changes.
+export function captureZoom(view: HTMLElement) {
+  const box = view.getBoundingClientRect();
+  const x = box.left + view.clientWidth / 2;
+  const y = box.top + view.clientHeight / 2;
+  const sheet = view.querySelector(".sheet");
+  if (sheet) {
+    const before = sheet.getBoundingClientRect();
+    const fx = (x - before.left) / before.width;
+    const fy = (y - before.top) / before.height;
+    return () => {
+      const after = sheet.getBoundingClientRect();
+      view.scrollLeft += after.left + fx * after.width - x;
+      view.scrollTop += after.top + fy * after.height - y;
+    };
+  }
+  const words = view.querySelectorAll(".flow [data-word]");
+  let lo = 0, hi = words.length;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (words[mid].getBoundingClientRect().bottom < y) lo = mid + 1;
+    else hi = mid;
+  }
+  const word = words[lo];
+  if (!word) return;
+  const top = word.getBoundingClientRect().top;
+  return () => { view.scrollTop += word.getBoundingClientRect().top - top; };
+}
+
+function resolution(data: Page, evidence: Evidence, pdf: boolean) {
+  const [start, end] = evidence.range;
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start ||
+      end > data.words.length) return "The word range is unavailable.";
+  const words = data.words.slice(start, end);
+  if (words.map(word => word.text).join(" ") !== evidence.quote)
+    return "The saved quote does not match this passage.";
+  if (pdf && words.some(({rect}) => {
+    if (!rect || rect.length !== 4 || !rect.every(Number.isFinite)) return true;
+    const [x, y, w, h] = rect;
+    return x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 1.00001 || y + h > 1.00001;
+  })) return "The page has no usable coordinates for this quote.";
+  return "";
+}
 
 function includes(range: Anchor["range"], index: number) {
   return range && index >= range[0] && index < range[1];
@@ -23,7 +76,9 @@ export function SourcePage({
   offset,
   zoom,
   notes,
-  target,
+  target: requested,
+  evidence,
+  restoreZoom,
   select,
   remember,
 }: Props) {
@@ -36,6 +91,10 @@ export function SourcePage({
   const pane = useRef<HTMLDivElement>(null);
   const initial = useRef(offset);
   const restored = useRef(false);
+
+  const issue = data && evidence ? resolution(data, evidence, pdf) : "";
+  const target = issue ? undefined : evidence ?? requested;
+  useLayoutEffect(() => { restoreZoom?.(); }, [zoom, restoreZoom]);
 
   useEffect(() => {
     let active = true;
@@ -64,7 +123,7 @@ export function SourcePage({
       view.scrollTop =
         initial.current * (view.scrollHeight - view.clientHeight);
       restored.current = true;
-      remember(initial.current);
+      remember?.(initial.current);
     }
     if (target) {
       const match = view.querySelector(
@@ -76,6 +135,7 @@ export function SourcePage({
   }, [loaded, target, remember]);
 
   function selection() {
+    if (!select) return;
     const selected = window.getSelection();
     if (!selected || selected.isCollapsed) return select(null);
     const range = selected.getRangeAt(0);
@@ -101,7 +161,7 @@ export function SourcePage({
   if (error)
     return (
       <div className="waiting" role="alert">
-        {error}
+        {evidence ? "Unresolved evidence. Could not open the local page." : error}
       </div>
     );
   const ranges = notes
@@ -123,9 +183,10 @@ export function SourcePage({
         const view = event.currentTarget;
         const height = view.scrollHeight - view.clientHeight;
         if (height > 0)
-          remember(Math.max(0, Math.min(1, view.scrollTop / height)));
+          remember?.(Math.max(0, Math.min(1, view.scrollTop / height)));
       }}
     >
+      {issue && <p role="alert" className="limitation">Unresolved evidence. {issue}</p>}
       {!loaded && (
         <div className="waiting" role="status">
           Opening page {page}…
@@ -154,7 +215,7 @@ export function SourcePage({
       )}
       {pdf && data && (
         <>
-          {data.sparse && (
+          {data.sparse && !evidence && (
             <Scan
               id={id}
               page={page}
@@ -176,8 +237,10 @@ export function SourcePage({
               onError={() => setError("Could not display this page.")}
             />
             <div className="words" onMouseUp={selection} onKeyUp={selection}>
-              {data.words.map(({ text, rect: [x, y, w, h] }, i) => (
-                <span
+              {data.words.map(({ text, rect }, i) => {
+                if (!rect || rect.length !== 4) return null;
+                const [x, y, w, h] = rect;
+                return <span
                   key={i}
                   data-word={i}
                   className={mark(i)}
@@ -190,8 +253,8 @@ export function SourcePage({
                   }}
                 >
                   {text}{" "}
-                </span>
-              ))}
+                </span>;
+              })}
             </div>
           </div>
         </>

@@ -105,7 +105,7 @@ def launch(server, folder, identifier, saved, restart, idle, build, headquarters
         window.jobHandler = args.handler;
       if (command === "plugin:event|listen" && args.event === "composition_progress")
         window.progressHandler = args.handler;
-      if (window.directTest.phase && ["start_job", "resume_job"].includes(command))
+      if (["start", "resume"].includes(window.directTest.phase) && ["start_job", "resume_job"].includes(command))
         return window.__TAURI_INTERNALS__.invoke(command, args, options);
       if ((window.linear && command === "render_page") ||
           ["start_job", "resume_job", "extract_page", "sarvam_test", "sarvam_connect", "sarvam_disconnect"].includes(command)) {
@@ -162,7 +162,7 @@ def run(folder, identifier, port, saved, quick, build):
             launch(server, folder, identifier, saved, False, 3200 if quick else 93000, build)
             # Real SQLite checkpoints, no key, grant, prompt or page image in the journal.
             with sqlite3.connect(folder / identifier / "v1/library.sqlite3") as db:
-                assert db.execute("PRAGMA user_version").fetchone() == (4,)
+                assert db.execute("PRAGMA user_version").fetchone() == (5,)
                 assert db.execute("SELECT count(*) FROM jobs").fetchone() == (0,)
                 scan, = db.execute("SELECT id FROM documents WHERE format='pdf' AND page_count=1").fetchone()
                 db.executemany("""INSERT INTO jobs
@@ -178,7 +178,7 @@ def run(folder, identifier, port, saved, quick, build):
     root = folder / identifier / "v1"
     with sqlite3.connect(root / "library.sqlite3") as db:
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
-        assert db.execute("PRAGMA user_version").fetchone() == (4,)
+        assert db.execute("PRAGMA user_version").fetchone() == (5,)
         assert dict(db.execute("SELECT id,state FROM jobs")) == {
             "checkpoint": "cancelled", "interrupted": "uncertain", "rejected": "failed"}
         assert db.execute("SELECT count(*) FROM documents").fetchone() == (7,)
@@ -191,25 +191,30 @@ def run(folder, identifier, port, saved, quick, build):
     print("PASS  import, search, annotation, backtracking, idle, scan, damage, restart and storage", flush=True)
 
 
-def chapter_case(folder, identifier, port):
+def chapter_case(folder, identifier, port, saved):
     with ThreadingHTTPServer((HOST, port), Handler) as server:
         server.files = files()
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            for phase in ("start", "resume", "reopen"):
-                launch(server, folder, identifier, True, phase != "start", 0,
+            for phase in (("start", "resume") if saved else ("reopen",)):
+                launch(server, folder, identifier, saved, phase != "start", 0,
                        phase == "start", phase=phase)
                 with sqlite3.connect(folder / identifier / "v1/library.sqlite3") as db:
-                    assert db.execute("PRAGMA user_version").fetchone() == (4,)
+                    assert db.execute("PRAGMA user_version").fetchone() == (5,)
                     assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
-                    expected = "fetching" if phase == "start" else "completed"
+                    expected = ["cancelled"] + (["fetching"] if phase == "start" else ["completed"] * 2)
                     assert db.execute("SELECT state,chapter_index,first_page,page_count FROM jobs "
-                                      "ORDER BY created_at").fetchall() == [
-                        ("cancelled", 1, 2, 1), (expected, 1, 2, 1)]
-                    assert db.execute("SELECT count(*) FROM editions").fetchone() == (int(phase != "start"),)
+                                      "ORDER BY created_at").fetchall() == [(state, 1, 2, 1) for state in expected]
+                    assert db.execute("SELECT count(*) FROM editions").fetchone() == (expected.count("completed"),)
+                    if phase != "start":
+                        assert db.execute("SELECT selected_edge_index,selected_node_id,guidance_snoozed "
+                                          "FROM edition_reading_state s JOIN editions e ON s.edition=e.id "
+                                          "ORDER BY e.version").fetchall() == [(0, None, 1), (None, "Streams", 0)]
+                        assert db.execute("SELECT page FROM documents").fetchall() == [(3,)]
+                        assert db.execute("SELECT body FROM notes").fetchall() == [("Direct only",)]
         finally:
             server.shutdown()
-    print("PASS  native chapter, cancellation, checkpoint resume, topology and local replay")
+    print("PASS  native chapter and checkpoint resume" if saved else "PASS  offline edition replay without key")
 
 
 def matrix(quick, chapter_only=False):
@@ -233,21 +238,26 @@ def matrix(quick, chapter_only=False):
                         run(Path(name), identifier, port, saved, quick, not saved)
             if saved:
                 with tempfile.TemporaryDirectory(prefix="graceread-chapter-") as name:
-                    sp.run(["unshare", "-cn", "--keep-caps", sys.executable, __file__, "--isolated",
-                            name, identifier, str(port), "1", "chapter"], check=True)
+                    isolated = ["unshare", "-cn", "--keep-caps", sys.executable, __file__, "--isolated",
+                                name, identifier, str(port)]
+                    sp.run([*isolated, "1", "chapter"], check=True)
+                    # Remove only this disposable profile's test entry before restart.
+                    sp.run(["secret-tool", "clear", *attrs], check=True)
+                    saved = False
+                    sp.run([*isolated, "0", "chapter"], check=True)
         finally:
             if saved:
                 sp.run(["secret-tool", "clear", *attrs], check=True)
 
 
-def composition_preview():
+def composition_preview(port):
     """Exercise the built frontend in ephemeral WebKit with no native command bridge."""
     import gi
     gi.require_version("Gtk", "3.0")
     gi.require_version("WebKit2", "4.1")
     from gi.repository import Gtk, GLib, WebKit2
 
-    with ThreadingHTTPServer((HOST, 0), Handler) as server:
+    with ThreadingHTTPServer((HOST, port), Handler) as server:
         server.capture = None
         server.result = None
         server.files = {"/assets/" + path.name: path.read_bytes()
@@ -258,7 +268,11 @@ def composition_preview():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         view = WebKit2.WebView.new_with_context(WebKit2.WebContext.new_ephemeral())
         window = Gtk.Window(title="GraceRead · Offline composition preview")
+        # Drive only the scripted input in this mock profile. In particular,
+        # desktop wheel events must not race the restore and zoom measurements.
+        window.set_accept_focus(False)
         window.set_default_size(1100, 820)
+        view.connect("scroll-event", lambda *_: True)
         window.add(view)
         window.show_all()
         view.load_uri(f"http://{HOST}:{server.server_port}/")
@@ -270,7 +284,7 @@ def composition_preview():
             return False
 
         GLib.timeout_add(100, done)
-        GLib.timeout_add_seconds(40, Gtk.main_quit)
+        GLib.timeout_add_seconds(100, Gtk.main_quit)
         Gtk.main()
         window.destroy()
         server.shutdown()
@@ -286,9 +300,19 @@ if __name__ == "__main__":
     parser.add_argument("--chapter", action="store_true", help="only run isolated native composition")
     parser.add_argument("--quick", action="store_true", help="omit the 90 second idle regression")
     parser.add_argument("--isolated", nargs=5, help=argparse.SUPPRESS)
+    parser.add_argument("--webkit-port", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.composition_preview:
-        composition_preview()
+        with tempfile.TemporaryDirectory(prefix="graceread-preview-") as folder:
+            trace = Path(folder) / "trace"
+            with socket.socket() as sock:
+                sock.bind((HOST, 0))
+                port = sock.getsockname()[1]
+            sp.run(["strace", "-s", "0", "-f", "-e", "trace=connect,sendto,sendmsg,sendmmsg",
+                    "-o", trace, sys.executable, __file__, "--webkit-port", str(port)], check=True)
+            check_trace(trace, port)
+    elif args.webkit_port:
+        composition_preview(args.webkit_port)
     elif args.headquarters:
         with tempfile.TemporaryDirectory(prefix="graceread-desk-") as folder, ThreadingHTTPServer((HOST, 0), Handler) as server:
             server.files = files()
@@ -306,7 +330,7 @@ if __name__ == "__main__":
         assert [name for _, name in socket.if_nameindex()] == ["lo"]
         assert not sp.check_output(["ip", "route"])
         if quick == "chapter":
-            chapter_case(Path(name), ident, int(port))
+            chapter_case(Path(name), ident, int(port), bool(int(saved)))
         else:
             run(Path(name), ident, int(port), bool(int(saved)), bool(int(quick)), False)
     else:
