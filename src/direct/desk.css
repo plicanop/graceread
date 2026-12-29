@@ -16,7 +16,7 @@
   gap: 10px;
 }
 .brand { font-size: 20px; }
-.desk svg { fill: none; stroke: currentColor; stroke-width: 1.4; }
+.mast svg, .relationship svg { fill: none; stroke: currentColor; stroke-width: 1.4; }
 .brand svg { color: var(--accent); }
 .instrument { position: relative; grid-column: 2; pointer-events: auto; }
 .instrument nav { gap: 2px; transition: padding var(--gr-motion-capsule) var(--gr-motion-spring); }
@@ -30,9 +30,6 @@
   width: min(568px, 94vw);
   max-height: calc(100dvh - 100px);
   overflow: auto;
-  border: var(--gr-rule);
-  background: var(--paper-sheet);
-  box-shadow: var(--gr-elevation);
   transform: translate(-50%, -8px) scale(.96);
   transform-origin: top;
   opacity: 0;
@@ -77,8 +74,7 @@
 .disclosure p { margin-top: 8px; white-space: pre-wrap; }
 .canvas { transition: transform var(--gr-motion-reveal) var(--gr-motion-ease), opacity var(--gr-motion-reveal); }
 .desk:has(.drawer[data-open=true]) .canvas { opacity: .28; }
-.kept-stage { width: 100%; height: 100dvh; margin-top: calc(-1 * var(--mast)); }
-.kept-stage .empty { height: 100%; }
+.kept-stage { width: 100%; height: calc(100dvh - var(--mast)); position: relative; isolation: isolate; }
 .desk .empty {
   min-height: 64vh;
   display: grid;
@@ -90,14 +86,14 @@
 }
 .empty p { color: var(--muted); margin-bottom: 14px; }
 .empty button { padding: 9px 19px; }
-.canvas h1 { font: var(--gr-type-title); letter-spacing: -.052em; }
+.canvas > :not(.kept-stage) h1 { font: var(--gr-type-title); letter-spacing: -.052em; }
 .desk-stage {
   display: grid;
   align-content: center;
   justify-items: center;
   gap: 3.5vh;
   min-height: calc(100dvh - var(--mast));
-  padding: 3vh 0 10vh;
+  padding: 3vh 0 5vh;
   overflow: clip;
 }
 .desk-stage h1, .wall h2 {
@@ -124,7 +120,7 @@
 .turns { gap: 22px; }
 .turns button.glass { padding: 5px 16px; font-size: 18px; }
 .index { font: var(--gr-type-meta); color: var(--muted); }
-.wall { padding: 12px 4vw 18vh; }
+.wall { padding: 12px 4vw 128px; }
 .wall h2 { border-top: var(--gr-rule); padding: 24px 0; }
 .filters {
   position: sticky;
@@ -150,13 +146,12 @@
   border-radius: var(--gr-radius-pill);
   background: var(--ink);
 }
-.archive { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(265px, 100%), 1fr)); gap: 14px; }
+.archive { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(265px, 100%), 1fr)); gap: 104px 14px; }
 .work {
   position: relative;
   display: flex;
   flex-direction: column;
   --stock: var(--paper-sheet);
-  border: 1px solid transparent;
   background: var(--stock);
   min-width: 0;
   container-type: inline-size;
@@ -164,16 +159,15 @@
 .archive .work {
   aspect-ratio: .91;
   scroll-margin-top: 160px;
+  scroll-margin-bottom: 114px;
   width: 100%;
   transition: transform var(--gr-motion-dismiss) var(--gr-motion-ease);
 }
 .archive .work:is(:hover,:focus-within) {
-  transform: scale(1.03);
+  transform: scale(1.015);
   z-index: var(--gr-z-metadata);
   transition-duration: var(--gr-motion-reveal);
 }
-.archive .work[data-format=epub]:has(.specimen) { --stock: var(--paper-recess); }
-.archive .work[data-format=pdf]:nth-child(3n+1):has(.specimen), .archive .work[data-format=html]:has(.specimen) { --stock: color-mix(in srgb, var(--paper-sheet) 55%, var(--paper-recess)); }
 .work:is(:hover,:focus-within) { border-color: var(--line); }
 button.plate {
   display: flex;
@@ -208,14 +202,14 @@ button.plate:hover:not(:disabled) { background: var(--stock, var(--paper-sheet))
   font-size: clamp(10px, 5.1cqw, 12px);
   color: var(--muted);
 }
-.archive .plate:has(.specimen) { gap: 4cqw; }
-.archive .plate:has(.specimen) .plate-title:not([data-size=normal]) {
+.archive .plate:has(.specimen):not(:has(.plate-preview)) { gap: 4cqw; }
+.archive .plate:has(.specimen):not(:has(.plate-preview)) .plate-title:not([data-size=normal]) {
   font-size: clamp(15px, 8.3cqw, 34px);
   line-height: 1.17;
   -webkit-line-clamp: 6;
   text-wrap: pretty;
 }
-.archive .plate:has(.specimen) .plate-title[data-size=compact] {
+.archive .plate:has(.specimen):not(:has(.plate-preview)) .plate-title[data-size=compact] {
   font-size: clamp(15px, 7.5cqw, 30px);
   -webkit-line-clamp: 7;
 }
@@ -237,13 +231,8 @@ button.plate:hover:not(:disabled) { background: var(--stock, var(--paper-sheet))
 }
 .archive .specimen, .plate-title { flex-shrink: 0; }
 .gr-plate .gr-stage-only, .gr-plate .gr-edge-label { display: none; }
-.plate .drawing { width: 100%; flex: 1; min-height: 0; object-fit: contain; }
-.archive .plate:has(.drawing) { padding: 8cqw 4cqw 0; }
-.archive .plate:has(.drawing) .plate-title { -webkit-line-clamp: 2; padding-inline: 4cqw; }
 .focal .plate { padding: min(6cqw, 5vh) 5cqw; text-align: center; }
 .focal .plate-title { font-size: clamp(32px, min(8cqw, 7vh), 72px); }
-.focal .plate:has(.drawing) { padding: min(7cqw, 6vh) 3cqw 0; }
-.focal .plate:has(.drawing) .plate-title { -webkit-line-clamp: 2; }
 .peek .plate-title { font-size: clamp(16px, 11cqw, 30px); }
 .peek .plate { padding-inline: 10cqw; }
 .plate-meta {
@@ -252,8 +241,6 @@ button.plate:hover:not(:disabled) { background: var(--stock, var(--paper-sheet))
   padding: 10px 14px;
   flex-wrap: wrap;
   gap: 3px;
-  border-top: var(--gr-rule);
-  background: var(--stock, var(--paper-sheet));
   font: var(--gr-type-meta);
   color: var(--muted);
   opacity: 0;
@@ -267,52 +254,63 @@ button.plate:hover:not(:disabled) { background: var(--stock, var(--paper-sheet))
   pointer-events: auto;
   transition-duration: var(--gr-motion-reveal);
 }
-/* A composed plate always owns its footer. Revealing it never resizes the image. */
-.work:not(:has(.drawing)) .plate-meta, .discovery .plate-meta {
+/* The drawer opens beyond the plate, leaving both the image and title intact. */
+.work > .plate-meta {
   position: absolute;
-  inset: auto 0 0;
+  inset: 100% 0 auto;
+  max-height: 94px;
+  overflow: auto;
+}
+.deck { margin-bottom: 72px; }
+.work .plate:has(.drawing,.plate-preview) {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.work .plate :is(.drawing,.plate-preview) {
+  order: -1;
+  object-fit: contain;
+  object-position: center;
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 0;
+  padding: 10px;
+}
+.work .plate:has(.drawing,.plate-preview) .plate-title {
+  text-align: left;
+  border-top: var(--gr-sheet-border);
+  font: 550 clamp(13px, 5cqw, 19px)/1.6 var(--gr-font-sans);
+  letter-spacing: -.02em;
+  padding: 0 5%;
+  width: 100%;
+  margin-bottom: 10px;
+  -webkit-line-clamp: 2;
 }
 .archive .plate-meta {
   padding: 8px 7px;
   gap: 0;
   font-size: clamp(10px, 4.7cqw, 12px);
-  max-height: 52%;
-  overflow: auto;
 }
-.archive .versions > div { position: static; max-height: none; }
-.archive .work:has(.specimen):is(:hover,:focus-within) .plate-meta { position: relative; }
-.archive .work:is(:hover,:focus-within) .specimen { display: none; }
-.archive .work:is(:hover,:focus-within) .plate:has(.specimen) { padding-block: 3cqw; }
-.archive .work:is(:hover,:focus-within) .plate:has(.specimen) .plate-title { -webkit-line-clamp: 3; }
 .archive .plate-meta > span:first-child { flex-basis: 100%; margin-bottom: 3px; }
 .archive .plate-meta button, .archive .versions summary { font-size: 12px; padding: 4px 5px; }
 .archive .plate-meta > span:not(:first-child) { max-height: 4.5em; overflow: auto; }
 @container (max-width: 230px) {
-  .archive .plate:has(.drawing) .plate-title { font-size: 9cqw; }
   .archive .plate-meta > span:not(:first-child) { max-height: 3em; }
 }
 @container (max-width: 204px) {
   .archive .plate-meta { padding: 4px; }
-  .archive .plate:has(.specimen) .plate-title:not([data-size=normal]) { -webkit-line-clamp: 5; }
-  .archive .plate:has(.drawing) .plate-title { -webkit-line-clamp: 1; }
+  .archive .plate:has(.specimen):not(:has(.plate-preview)) .plate-title:not([data-size=normal]) { -webkit-line-clamp: 5; }
 }
 .plate-meta span { padding-inline: 6px; margin-right: auto; }
 .plate-meta button, .versions summary { font: var(--gr-type-control); color: var(--ink); padding: 6px; cursor: pointer; }
 .work .plate-meta > button:last-of-type { color: var(--accent); }
 .versions > div {
-  position: absolute;
-  bottom: 100%;
-  right: 0;
   width: 100%;
-  max-height: 28vh;
-  overflow: auto;
   padding: 8px;
   background: var(--paper-sheet);
   border: var(--gr-rule);
 }
 .versions button { width: 100%; text-align: left; }
-.discovery.plate { padding-bottom: 90px; }
-.discovery .detail { font: var(--gr-type-body); }
 .dragging .canvas { transform: scale(.985); opacity: .22; transform-origin: center 45vh; }
 .drop {
   position: fixed;
@@ -360,3 +358,5 @@ button.plate:hover:not(:disabled) { background: var(--stock, var(--paper-sheet))
   .deck { width: 70vw; }
   .instrument nav button { padding-inline: 7px; }
 }
+.work .plate:has(.plate-preview) .specimen { display: none; }
+.plate > span:empty:not(.progress) { position: absolute; inset: 0; }

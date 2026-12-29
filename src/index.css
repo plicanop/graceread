@@ -1,5 +1,6 @@
 :root {
   color-scheme: light;
+  background: var(--gr-daylight) fixed;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   accent-color: var(--ink-accent);
@@ -52,3 +53,33 @@ select {
   pointer-events: none;
 }
 .select-field select { grid-area: 1 / 1 / 2 / 3; padding-right: 22px; }
+
+/* Framed instruments share the capsule optics, but keep square corners. */
+:is(.glass, .drawer, .work .plate-meta, .micro > .activity, .glass-frame) {
+  background: var(--gr-glass-fallback);
+  border: var(--gr-glass-border);
+  box-shadow: var(--gr-elevation);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :is(.glass, .drawer, .work .plate-meta, .micro > .activity, .glass-frame) {
+    background: var(--gr-glass);
+    -webkit-backdrop-filter: var(--gr-glass-filter);
+    backdrop-filter: var(--gr-glass-filter);
+  }
+}
+.opaque {
+  --gr-glass: var(--gr-glass-fallback);
+  --gr-glass-filter: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --gr-glass: var(--gr-glass-fallback);
+    --gr-glass-filter: none;
+  }
+}
+.work, .sheet, .linear, .narrative, .visual-stage, .aperture, .raised-paper {
+  border-radius: var(--gr-radius-frame);
+  background: var(--paper-sheet);
+  border: var(--gr-sheet-border);
+  box-shadow: var(--gr-sheet-shadow);
+}

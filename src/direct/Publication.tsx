@@ -9,6 +9,10 @@ import { ReadingContext, reset, useEditionPosition, usePublicationSnapshot, type
 import { inScope, scopeLabel } from "./scope";
 import { SourcePage } from "./SourcePage";
 import { VisualStage } from "./VisualStage";
+import { KeepCard } from "./KeepCard";
+import type { KeptCandidate } from "./kept";
+import { VoiceCapsule } from "./VoiceCapsule";
+import { SketchCritique } from "./SketchCritique";
 import "./publication.css";
 
 // Preserve the published string. Only exact, unambiguous mentions within the
@@ -130,6 +134,42 @@ export function Publication({source, opening, reduce, close}: {
   const [leaving, setLeaving] = useState(false);
   const exit = useRef<(() => void) | undefined>(undefined);
 
+  const [spoken, setSpoken] = useState<string | null>(null);
+  const [sketch, setSketch] = useState<number>();
+  const [items, setItems] = useState<KeptCandidate[]>([]);
+  const [card, setCard] = useState(false);
+  const pendingExit = useRef<(() => void) | undefined>(undefined);
+
+  function stageItem(i: number, reconstruction?: string) {
+    const {beat, claims, nodes, visual} = prepared[i];
+    const evidence = claims[0]?.evidence[0] ?? visual?.evidence[0] ?? nodes[0]?.evidence;
+    const kind = reconstruction ? "critique" : "explanation";
+    const candidate: KeptCandidate = {
+      id: [summary.id, beat.id, kind].join("-"),
+      title: (reconstruction ? "Reconstruction" : blueprint.title) + " · Beat " + (i + 1),
+      body: reconstruction ?? beat.prose,
+      kind,
+      epistemic_status: "reconstructed",
+      provenance: {
+        document_id: source.id, edition_id: summary.id, beat_id: beat.id,
+        source_page: evidence?.page ?? null,
+        word_range: evidence ? {start: evidence.range[0], end: evidence.range[1]} : null,
+        citation: null,
+      },
+    };
+    setItems(previous => {
+      const others = previous.filter(item => item.id !== candidate.id);
+      return others.length < 3 ? [...others, candidate] : previous;
+    });
+    setCard(true);
+  }
+
+  function requestLeave(done: () => void) {
+    if (!items.length) return leave(done);
+    pendingExit.current = done;
+    setCard(true);
+  }
+
   async function leave(done: () => void) {
     if (exit.current) return;
     if (!anchor) sample();
@@ -138,8 +178,8 @@ export function Publication({source, opening, reduce, close}: {
     if (await position.flush()) done();
   }
 
-  const requestClose = useRef(leave);
-  useLayoutEffect(() => { requestClose.current = leave; });
+  const requestClose = useRef(requestLeave);
+  useLayoutEffect(() => { requestClose.current = requestLeave; });
   useEffect(() => {
     const app = getCurrentWindow();
     const listener = app.onCloseRequested(event => {
@@ -156,6 +196,11 @@ export function Publication({source, opening, reduce, close}: {
 
   useLayoutEffect(() => {
     function key(event: KeyboardEvent) {
+      if (card) return;
+      if (sketch !== undefined) {
+        if (event.key === "Escape") setSketch(undefined);
+        return;
+      }
       if (anchor && event.key === "Escape") {
         event.preventDefault();
         setAnchor(undefined);
@@ -170,7 +215,7 @@ export function Publication({source, opening, reduce, close}: {
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [anchor, leaving, jump, latest, prepared]);
+  }, [anchor, leaving, jump, latest, prepared, card, sketch]);
 
   // Keep the trigger mounted while the source occupies its stage. Inline
   // diagrams may need a temporary scroll, isolated from the saved cursor.
@@ -198,7 +243,7 @@ export function Publication({source, opening, reduce, close}: {
     const snapshot = i === index ? visual : {...prepared[i], ...reset};
     return <div className="stage-slot">
       <div className="stage-content" inert={!!anchor} aria-hidden={!!visible}>
-        <VisualStage inline={inline} active={i === index} edition={edition} source={source} snapshot={snapshot}
+        <VisualStage critique={() => { jump(i); setSketch(i); }} inline={inline} active={i === index} edition={edition} source={source} snapshot={snapshot}
           inspect={selection => select(i, selection)} hover={selection => hover(i, selection)}
           highlight={preview?.index === i ? preview.selection : snapshot}
           cite={(item, n) => cite(item, n, i)} />
@@ -216,13 +261,18 @@ export function Publication({source, opening, reduce, close}: {
   <main className="publication" data-edition-id={current.edition_id} data-beat-id={current.beat_id}
     aria-busy={!ready}>
     <header className="edition-head" inert={leaving || !!anchor}>
-      <button className="glass" autoFocus onClick={() => void leave(close)}>← Desk</button>
+      <button className="glass" autoFocus onClick={() => void requestLeave(close)}>← Desk</button>
       <div className="edition-tools">
         <nav className="glass" aria-label="Beat navigation">
           <button aria-label="Previous beat" disabled={!ready || !index} onClick={() => jump(index - 1)}>←</button>
           <small>{String(index + 1).padStart(2,"0")} / {String(prepared.length).padStart(2,"0")}</small>
           <button aria-label="Next beat" disabled={!ready || index === prepared.length - 1} onClick={() => jump(index + 1)}>→</button>
         </nav>
+        <VoiceCapsule edition={summary.id} beat={current.beat_id} prose={visual.beat.prose}
+          paused={!ready || leaving || !!anchor || card || sketch !== undefined} track={setSpoken} />
+        <button className="glass keep-trigger" disabled={!ready} onClick={() => stageItem(index)}>
+          {items.length === 3 ? "Review Keep Card" : items.length ? "Keep · " + items.length : "Keep"}
+        </button>
         <ActivityPill />
       </div>
       <button className="glass" disabled={!ready} onClick={() => update({guidanceSnoozed: !state.guidanceSnoozed})}>
@@ -239,7 +289,7 @@ export function Publication({source, opening, reduce, close}: {
           const active = i === index;
           const first = claims[0]?.evidence[0] ?? item.visual?.evidence[0] ?? item.nodes[0]?.evidence;
           const selection = preview?.index === i ? preview.selection : active ? visual : undefined;
-          return <section key={beat.id} aria-label={"Beat " + (i + 1)} aria-current={active ? "step" : undefined}>
+          return <section key={beat.id} data-spoken={beat.id === spoken} aria-label={"Beat " + (i + 1)} aria-current={active ? "step" : undefined}>
             <div inert={!!anchor}>
               {!i && <header>
                 <small>{source.title} · {scopeLabel(summary.scope, source)} · Edition {summary.version}</small>
@@ -281,6 +331,20 @@ export function Publication({source, opening, reduce, close}: {
         <ElevationRail prepared={prepared} index={index} jump={jump} />
       </div>
     </div>
+    {sketch !== undefined && <SketchCritique key={sketch} edition={summary.id} beat={prepared[sketch].beat.id}
+      close={() => setSketch(undefined)} full={items.length >= 3} send={text => {
+        stageItem(sketch, text);
+        setSketch(undefined);
+      }} />}
+    {card && <KeepCard items={items} exiting={!!pendingExit.current}
+      cancel={() => { pendingExit.current = undefined; setCard(false); }}
+      finish={() => {
+        setItems([]);
+        setCard(false);
+        const done = pendingExit.current;
+        pendingExit.current = undefined;
+        if (done) void leave(done);
+      }} />}
     {error && <div role="alert" className="notice">
       {error}
       <button onClick={async () => { if (await position.retry()) exit.current?.(); }}>Retry</button>

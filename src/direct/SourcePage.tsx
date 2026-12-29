@@ -10,13 +10,21 @@ type Props = {
   zoom: number;
   notes: Note[];
   target?: Anchor;
+  overlay?: React.ReactNode;
   restoreZoom?: () => void;
 } & ({
+  peek?: never;
   evidence?: never;
   select: (anchor: Anchor | null) => void;
   remember: (offset: number) => void;
 } | {
+  peek?: never;
   evidence: Evidence;
+  select?: never;
+  remember?: never;
+} | {
+  peek: true;
+  evidence?: never;
   select?: never;
   remember?: never;
 });
@@ -97,6 +105,8 @@ export function SourcePage({
   notes,
   target: requested,
   evidence,
+  overlay,
+  peek,
   restoreZoom,
   select,
   remember,
@@ -238,11 +248,12 @@ export function SourcePage({
               </Fragment>
             ))}
           </p>
+          {overlay}
         </article>
       )}
       {pdf && data && (
         <>
-          {data.sparse && !evidence && (
+          {data.sparse && !evidence && !peek && (
             <Scan
               id={id}
               page={page}
@@ -252,7 +263,7 @@ export function SourcePage({
           <div
             className="sheet"
             style={{
-              width: evidence ? "100%" : zoom + "px",
+              width: evidence || peek ? "100%" : zoom + "px",
               visibility: loaded ? "visible" : "hidden",
             }}
           >
@@ -288,6 +299,7 @@ export function SourcePage({
                 </span>;
               })}
             </div>
+            {overlay}
           </div>
         </>
       )}

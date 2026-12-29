@@ -1,5 +1,5 @@
 import { Activity, ActivityPill, Credentials, active, useActivity } from "./Activity";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { extensions, type Source } from "./library";
 import { composition } from "./scope";
 import { Compose } from "./Compose";
@@ -7,6 +7,8 @@ import type { Opening } from "./readingState";
 import { Plate } from "./Plates";
 import { Staging, useStaging } from "./Staging";
 import "./desk.css";
+
+const KeptCanvas = lazy(() => import("./KeptCanvas"));
 
 type Props = {
   incoming?: File[] | string;
@@ -37,6 +39,7 @@ function Mark() {
 export function Desk({ incoming, documents, open, upload, busy, message, retry, resumeId, reduce, setReduce, opaque, setOpaque }: Props) {
   const [view, setView] = useState<View>("Desk");
   const [panel, setPanel] = useState<Panel | undefined>(incoming ? "Add" : undefined);
+  const beforeLeave = useRef<(() => Promise<boolean>) | null>(null);
   const queue = useStaging(incoming);
   const locked = !!busy || queue.busy;
   const [chosen, setChosen] = useState(resumeId);
@@ -99,6 +102,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
 
   useLayoutEffect(() => {
     function key(event: KeyboardEvent) {
+      if (view === "Kept" && !panel) return;
       if (view === "Desk" && !panel && !locked && !event.ctrlKey && !event.altKey && !event.metaKey &&
           (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
         event.preventDefault();
@@ -143,7 +147,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
   return (
     <main className={dragging ? "desk dragging" : "desk"}
       onPaste={event => {
-        if (locked || event.target instanceof HTMLInputElement) return;
+        if (view === "Kept" || locked || event.target instanceof HTMLInputElement) return;
         const url = event.clipboardData.getData("text/plain").trim();
         if (/^https?:\/\//i.test(url)) {
           event.preventDefault();
@@ -153,6 +157,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
         }
       }}
       onDragOver={event => {
+        if (view === "Kept") return;
         event.preventDefault();
         if (!locked && event.dataTransfer.types.includes("Files")) setDragging(true);
       }}
@@ -160,6 +165,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
       }}
       onDrop={event => {
+        if (view === "Kept") return;
         event.preventDefault();
         setDragging(false);
         choose(event.dataTransfer.files);
@@ -175,7 +181,12 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
           <nav className="glass" aria-label="Headquarters">
             {(["Desk", "Library", "Kept"] as const).map(name => (
               <button key={name} aria-current={view === name} disabled={locked}
-                onClick={() => { if (panel) dismiss(); window.scrollTo(0, 0); setView(name); }}>{name}</button>
+                onClick={async () => {
+                  if (name !== view && beforeLeave.current && !await beforeLeave.current()) return;
+                  if (panel) dismiss();
+                  window.scrollTo(0, 0);
+                  setView(name);
+                }}>{name}</button>
             ))}
             <span className="divider" />
             <button ref={settings} aria-label="Settings" aria-expanded={panel === "Settings"}
@@ -207,7 +218,8 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
                   {queue.rows.length === 1 && <small>{queue.rows[0].status}</small>}
                   {queue.rows.length > 1 && <button onClick={() => setTarget(undefined)}>← Files</button>}
                   <Compose key={target.id} doc={target} intention={intention} setIntention={setIntention}
-                    open={() => open(target)} started={() => {
+                    open={async () => { if (!beforeLeave.current || await beforeLeave.current()) open(target); }} started={async () => {
+                      if (beforeLeave.current && !await beforeLeave.current()) return;
                       trigger.current = null;
                       setChosen(target.id);
                       setView("Desk");
@@ -219,7 +231,9 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
                     }} />
                 </>
               ) : (
-                <Staging queue={queue} documents={documents} upload={upload} open={open}
+                <Staging queue={queue} documents={documents} upload={upload} open={async doc => {
+                    if (!beforeLeave.current || await beforeLeave.current()) open(doc);
+                  }}
                   choose={() => chooser.current?.click()} compose={setTarget}
                   intention={intention} setIntention={setIntention} />
               )}
@@ -228,12 +242,14 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
         </div>
       </header>
       <div className="canvas" inert={locked || !!panel}>
-        <section className="kept-stage" hidden={view !== "Kept"} aria-label="Kept">
-          <div className="empty">
-            <h1>Kept</h1>
-            <p>Discoveries you choose to keep will appear here.</p>
-          </div>
-        </section>
+        {view === "Kept" && <section className="kept-stage" aria-label="Kept"
+          onClickCapture={event => {
+            if (event.target instanceof Element && event.target.closest('a[href^="http"]')) event.preventDefault();
+          }}>
+          <Suspense fallback={<div className="waiting" role="status">Opening Kept…</div>}>
+            <KeptCanvas documents={documents} open={open} beforeLeave={beforeLeave} />
+          </Suspense>
+        </section>}
         {view !== "Kept" && !focal && !busy && <section className="empty">
           <h1>{view === "Desk" ? "On the Desk" : "Library"}</h1>
           <p>Open a paper, manuscript or technical essay to read locally.</p>

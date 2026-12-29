@@ -1,3 +1,4 @@
+import { PlatePreview } from "./Previews";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { active, useActivity } from "./Activity";
@@ -107,6 +108,7 @@ export function Plate({ doc, open, compose, peek }: {
     <article className="work" data-format={doc.format}>
       <button className="plate gr-plate" ref={plate} data-id={doc.id} aria-busy={loading || opening}
         aria-disabled={opening} onClick={peek ?? (() => void enter())} tabIndex={peek ? -1 : 0} title={doc.title}>
+        {specimen && doc.format === "pdf" && <PlatePreview id={doc.id} />}
         {specimen && <span className="specimen eyebrow">
           <span>{formats[doc.format]}</span>
           <span>{doc.pageCount} {units[doc.format]}{doc.pageCount === 1 ? "" : "s"}</span>
@@ -138,25 +140,5 @@ export function Plate({ doc, open, compose, peek }: {
         {error && <span role="alert">{error} <button onClick={() => setAttempt(n => n + 1)}>Retry</button></span>}
       </div>}
     </article>
-  );
-}
-
-export type Discovery = {
-  title: string;
-  detail: string;
-  origin?: string;
-  timestamp: string;
-  context?: string;
-};
-
-export function KeptCard({ item, open }: { item: Discovery; open: () => void }) {
-  return (
-    <button className="plate discovery" onClick={open}>
-      <span className="plate-title">{item.title}</span>
-      <span className="detail">{item.detail}</span>
-      <span className="plate-meta">
-        {[item.origin, item.timestamp, item.context].filter(Boolean).join(" · ")}
-      </span>
-    </button>
   );
 }

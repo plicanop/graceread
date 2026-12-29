@@ -149,13 +149,16 @@ function Drawing({edition, snapshot, inspect, hover, highlight}: DrawingProps) {
   </div>;
 }
 
-export function VisualStage(props: DrawingProps & {source: Source; cite: Cite; inline: boolean; active: boolean}) {
+export function VisualStage(props: DrawingProps & {critique: () => void; source: Source; cite: Cite; inline: boolean; active: boolean}) {
   const {edition, source, snapshot, inspect, cite} = props;
   const {nodes, edges, visual, selectedNodeId, selectedEdgeIndex} = snapshot;
   const node = nodes.find(item => item.id === selectedNodeId);
   const edge = edges.find(item => item.index === selectedEdgeIndex);
   const original = visual?.kind === "sourceFigure" || visual?.kind === "table";
   const page = visual?.evidence[0]?.page;
+  const caption = visual?.caption.trim();
+  const repeated = caption && [snapshot.beat.prose, ...snapshot.claims.map(claim => claim.text)]
+    .some(text => text.replace(/\s+/g, " ").includes(caption.replace(/\s+/g, " ")));
   // Reserve every inline figure, but decode only nearby images. In particular
   // a long reduced-motion edition must not request every PDF page on open.
   const area = useRef<HTMLDivElement>(null);
@@ -172,7 +175,10 @@ export function VisualStage(props: DrawingProps & {source: Source; cite: Cite; i
     <div className="figure-head">
       <small>{original ? visual.kind === "table" ? "Source table" : "Original figure" :
         "Conceptual reconstruction"}</small>
-      <button onClick={() => inspect(reset)}>Reset view</button>
+      <div className="row">
+        <button onClick={() => inspect(reset)}>Reset view</button>
+        <button className="glass" onClick={props.critique}>Critique</button>
+      </div>
     </div>
     <div className="artwork" ref={area}>
       {load && (original ? source.format === "pdf" && page && inScope(edition.summary.scope, source, page)
@@ -189,7 +195,9 @@ export function VisualStage(props: DrawingProps & {source: Source; cite: Cite; i
         </>}
       </div> : visual && <figcaption>
         {original && page && <small>Full page {page} · </small>}
-        <span className="caption-text">{visual.caption}</span> {visual.evidence.slice(0, 4).map(cite)}
+        {!repeated &&
+          <span className="caption-text">{visual.caption}</span>}
+        {visual.evidence.slice(0, 4).map(cite)}
       </figcaption>}
       {!!(nodes.length || edges.length) && <span className="select-field"><select aria-label="Inspect diagram"
         value={node ? "n" + nodes.indexOf(node) : edge ? "e" + edge.index : ""}

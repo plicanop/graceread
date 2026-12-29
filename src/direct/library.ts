@@ -46,8 +46,8 @@ export async function importDocument(file: File) {
 }
 export const readPage = (id: string, page: number) =>
   invoke<Page>("read_page", { id, page });
-export async function render(id: string, page: number) {
-  const data = await invoke<ArrayBuffer>("render_page", { id, page });
+export async function render(id: string, page: number, scale?: number) {
+  const data = await invoke<ArrayBuffer>("render_page", { id, page, scale });
   return new Blob([data], { type: "image/png" });
 }
 export const position = (id: string, page: number, offset: number) =>
