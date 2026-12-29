@@ -1822,3 +1822,45 @@ fn schema_4_to_5_rolls_back_on_ddl_collision() {
     );
     assert_v4_content(&db);
 }
+
+#[test]
+fn schema_4_to_5_preserves_transcriptions_notes_jobs_evidence_and_assets() {
+    let temp = tempfile::tempdir().unwrap();
+    let db = populated_v4(temp.path());
+    db.execute_batch(
+        "INSERT INTO pages(document,page,baseline,text,transcription)
+         SELECT id,1,'{}','scanned','recognised text' FROM documents;
+         INSERT INTO notes(document,page,start,end,quote,body)
+         SELECT id,1,0,1,'scanned','kept note' FROM documents;
+         INSERT INTO edition_evidence(edition,owner_kind,owner_id,ordinal,page,range_start,range_end,quote)
+         VALUES('e','node','n',0,1,0,1,'scanned');
+         INSERT INTO edition_assets(edition,id,ordinal,kind,caption,node_ids)
+         VALUES('e','a',0,'sourceFigure','figure','[]');",
+    )
+    .unwrap();
+    drop(Store::open(temp.path()).unwrap());
+    assert_eq!(
+        db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
+            .unwrap(),
+        5
+    );
+    assert_state_schema(&db);
+    assert_v4_content(&db);
+    let preserved: i64 = db
+        .query_row(
+            "SELECT count(*) FROM documents d
+             JOIN pages p ON p.document=d.id AND p.transcription='recognised text'
+             JOIN notes n ON n.document=d.id AND n.body='kept note'
+             JOIN jobs j ON j.document=d.id AND j.id='j' AND j.state='completed'
+             JOIN editions e ON e.document=d.id AND e.id='e'
+             JOIN edition_evidence ev ON ev.edition=e.id AND ev.quote='scanned'
+             JOIN edition_assets a ON a.edition=e.id AND a.caption='figure'
+             JOIN edition_beats b ON b.edition=e.id AND b.prose='saved prose'
+             JOIN primary_editions pe ON pe.document=d.id AND pe.edition=e.id
+             WHERE d.page=2 AND d.offset=0.625",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(preserved, 1);
+}

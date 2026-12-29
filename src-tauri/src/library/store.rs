@@ -17,6 +17,8 @@ const BAD_NOTE: Error = Error("Select a passage or enter a note of up to 8,000 c
 const NEWER: Error = Error("This library needs a newer GraceRead. Update the app to open it.");
 
 const SCHEMA: &str = include_str!("schema.sql");
+const EDITION_READING_STATE: &str = include_str!("edition_reading_state.sql");
+const SCHEMA_VERSION: u32 = 5;
 const JOBS_BEGIN: &str = "-- BEGIN jobs schema";
 const JOBS_END: &str = "-- END jobs schema";
 const COMPOSITION_BEGIN: &str = "-- BEGIN composition schema";
@@ -127,14 +129,14 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0));
-        if version(&db)? < 4 {
+        if version(&db)? < SCHEMA_VERSION {
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let mut current = version(&tx)?;
             if current == 0 {
                 tx.execute_batch(SCHEMA)?;
-                current = 4;
+                current = SCHEMA_VERSION;
             } else {
-                if current > 4 {
+                if current > SCHEMA_VERSION {
                     return Err(NEWER);
                 }
                 // Forward migration 1→2 adds the per-format source columns.
@@ -163,13 +165,20 @@ impl Store {
                     tx.pragma_update(None, "user_version", 4)?;
                     current = 4;
                 }
+                // Forward migration 4→5 adds mutable per-edition reading state
+                // using the shared frozen DDL verbatim.
+                if current == 4 {
+                    tx.execute_batch(EDITION_READING_STATE)?;
+                    tx.pragma_update(None, "user_version", 5)?;
+                    current = 5;
+                }
             }
-            if current != 4 {
+            if current != SCHEMA_VERSION {
                 return Err(NEWER);
             }
             tx.commit()?;
         }
-        if version(&db)? != 4 {
+        if version(&db)? != SCHEMA_VERSION {
             return Err(NEWER);
         }
         Ok(Self { db, sources })
