@@ -51,20 +51,20 @@ const INK_ACCENT: &str = "var(--ink-accent, #B83B24)";
 const SANS: &str = "Futura, Avenir Next, Inter, sans-serif";
 const MONO: &str = "Adwaita Mono, Noto Sans Mono, ui-monospace, monospace";
 
-const NODE_FONT_PX: f32 = 12.0;
-const EDGE_FONT_PX: f32 = 11.0;
+const NODE_FONT_PX: f32 = 14.0;
+const EDGE_FONT_PX: f32 = 12.0;
 const GLYPH_GAP: f32 = 6.0;
 const SMALL_FONT_PX: f32 = 10.0;
-const LINE_HEIGHT: f32 = 16.0;
-const EDGE_LABEL_HEIGHT: f32 = 18.0;
-const TAG_ROW: f32 = 16.0;
-const MIN_NODE_WIDTH: f32 = 112.0;
-const MIN_NODE_HEIGHT: f32 = 48.0;
-const NODE_H_PADDING: f32 = 48.0;
+const LINE_HEIGHT: f32 = 20.0;
+const EDGE_LABEL_HEIGHT: f32 = 20.0;
+const TAG_ROW: f32 = 20.0;
+const MIN_NODE_WIDTH: f32 = 116.0;
+const MIN_NODE_HEIGHT: f32 = 68.0;
+const NODE_H_PADDING: f32 = 44.0;
 const WRAP_MAX_WIDTH: f32 = 168.0;
 const SIBLING_GAP: f32 = 44.0;
 const MIN_RANK_GUTTER: f32 = 96.0;
-const MARGIN: f32 = 36.0;
+const MARGIN: f32 = 28.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct RenderedTopology {
@@ -224,13 +224,13 @@ impl NodeLayout {
                 x: self.left() + 10.0,
                 y: self.top() + 2.0,
                 width: tag_width,
-                height: 12.0,
+                height: 14.0,
             },
             Rect {
                 x: self.right() - 10.0 - glyph_width,
                 y: self.top() + 2.0,
                 width: glyph_width,
-                height: 12.0,
+                height: 14.0,
             },
         ]
     }
@@ -336,7 +336,7 @@ impl Layout {
                 .map(|line| text_width(line, NODE_FONT_PX))
                 .fold(0.0, f32::max);
             let width = (max_line_width + NODE_H_PADDING).max(MIN_NODE_WIDTH);
-            let height = (TAG_ROW + lines.len() as f32 * LINE_HEIGHT + 8.0).max(MIN_NODE_HEIGHT);
+            let height = (TAG_ROW + lines.len() as f32 * LINE_HEIGHT + 12.0).max(MIN_NODE_HEIGHT);
             let role = if blueprint
                 .edges
                 .iter()
@@ -746,7 +746,7 @@ impl Layout {
             let label_rect = node.label_rect();
             let first_y = label_rect.y + LINE_HEIGHT / 2.0 + NODE_FONT_PX * 0.35;
             svg.push_str(&format!(
-                "<text class=\"gr-node-label\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"middle\" font-family=\"{SANS}\" font-size=\"12\" fill=\"{INK_PRIMARY}\">",
+                "<text class=\"gr-node-label\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"middle\" font-family=\"{SANS}\" font-size=\"{NODE_FONT_PX}\" fill=\"{INK_PRIMARY}\">",
                 node.center.0, first_y
             ));
             for (line_index, line) in node.lines.iter().enumerate() {
@@ -761,14 +761,14 @@ impl Layout {
             svg.push_str("</text>");
             if !mode.is_plate() {
                 svg.push_str(&format!(
-                    "<text class=\"gr-node-index gr-annotation gr-stage-only\" x=\"{:.2}\" y=\"{:.2}\" font-family=\"{MONO}\" font-size=\"10\" fill=\"{INK_MUTED}\">{}</text>",
+                    "<text class=\"gr-node-index gr-annotation gr-stage-only\" x=\"{:.2}\" y=\"{:.2}\" font-family=\"{MONO}\" font-size=\"{SMALL_FONT_PX}\" fill=\"{INK_MUTED}\">{}</text>",
                     node.left() + 10.0,
                     node.top() + 12.0,
                     escape(&node.index_tag)
                 ));
             }
             svg.push_str(&format!(
-                "<text class=\"gr-node-glyph gr-epistemic-glyph\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"end\" font-family=\"{SANS}\" font-size=\"11\" fill=\"{}\">{}</text>",
+                "<text class=\"gr-node-glyph gr-epistemic-glyph\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"end\" font-family=\"{SANS}\" font-size=\"{EDGE_FONT_PX}\" fill=\"{}\">{}</text>",
                 node.right() - 10.0,
                 node.top() + 12.0,
                 style.color,
@@ -833,13 +833,13 @@ impl Layout {
                 let text_center_x =
                     left + 4.0 + edge.label_glyph_width + GLYPH_GAP + edge.label_text_width / 2.0;
                 svg.push_str(&format!(
-                    "<text class=\"gr-edge-label gr-stage-only\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"{SANS}\" font-size=\"11\" fill=\"{INK_PRIMARY}\">{}</text>",
+                    "<text class=\"gr-edge-label gr-stage-only\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"{SANS}\" font-size=\"{EDGE_FONT_PX}\" fill=\"{INK_PRIMARY}\">{}</text>",
                     text_center_x,
                     edge.label_at.1,
                     escape(&edge.label)
                 ));
                 svg.push_str(&format!(
-                    "<text class=\"gr-edge-glyph gr-epistemic-glyph gr-stage-only\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"{SANS}\" font-size=\"11\" fill=\"{}\">{}</text>",
+                    "<text class=\"gr-edge-glyph gr-epistemic-glyph gr-stage-only\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"start\" dominant-baseline=\"middle\" font-family=\"{SANS}\" font-size=\"{EDGE_FONT_PX}\" fill=\"{}\">{}</text>",
                     left + 4.0,
                     edge.label_at.1,
                     style.color,
@@ -886,7 +886,7 @@ impl Layout {
             annotation_rects,
             viewport: (self.width, self.height),
             min_font_px: if mode.is_plate() {
-                11
+                EDGE_FONT_PX as u32
             } else {
                 SMALL_FONT_PX as u32
             },
