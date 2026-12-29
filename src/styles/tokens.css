@@ -1,12 +1,12 @@
 /* DESIGN.md · Shared values only. Each surface owns its selectors. */
 :root {
-  --gr-paper: #f7f5ef;
+  --gr-paper: #f8f5ed;
   --gr-paper-raised: #fdfbf6;
   --gr-paper-tint: #eae8df;
-  --gr-ink: #232820;
-  --gr-ink-muted: #62685e;
+  --gr-ink: #23261f;
+  --gr-ink-muted: #565b50;
   --gr-ink-rule: #c9c9bf;
-  --gr-ink-accent: #a14a29;
+  --gr-ink-accent: #934121;
   --gr-ink-focus: var(--gr-ink-accent);
   --gr-glass: rgb(250 249 244 / 85%);
   --gr-glass-edge: rgb(43 45 34 / 18%);
@@ -14,6 +14,8 @@
   --gr-glass-fallback: var(--gr-paper-raised);
 
   --gr-font-sans: "Futura", "Avenir Next", "Inter", "Adwaita Sans", system-ui, sans-serif;
+  --gr-type-prose: 400 clamp(1.125rem, 1.45vw, 1.3125rem) / 1.72 var(--gr-font-sans);
+  --gr-measure: 64ch;
   --gr-font-math: "STIX Two Math", "Latin Modern Math", "Cambria Math", math, serif;
   --gr-font-mono: "Adwaita Mono", "Noto Sans Mono", ui-monospace, monospace;
   --gr-type-title: 500 clamp(2rem, 3.4vw, 3.5rem) / 1.18 var(--gr-font-sans);
@@ -53,6 +55,14 @@
     0, 0.062 5%, 0.192 10%, 0.338 15%, 0.476 20%, 0.596 25%,
     0.694 30%, 0.831 40%, 0.911 50%, 0.955 60%, 0.978 70%, 0.991 80%, 1
   );
+}
+
+.reduce {
+  --gr-motion-reveal: var(--gr-motion-crossfade);
+  --gr-motion-dismiss: var(--gr-motion-crossfade);
+  --gr-motion-edition: var(--gr-motion-crossfade);
+  --gr-motion-capsule: var(--gr-motion-crossfade);
+  --gr-motion-ease: linear;
 }
 
 @media (prefers-reduced-motion: reduce) {

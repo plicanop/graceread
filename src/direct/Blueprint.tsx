@@ -10,7 +10,7 @@ const attributes = new Set(("xmlns viewBox width height role aria-label aria-lab
   "font-family font-size font-weight text-anchor dominant-baseline vector-effect color " +
   "markerWidth markerHeight markerUnits refX refY orient marker-end marker-start preserveAspectRatio").split(" "));
 
-function imageSource(svg: string) {
+export function staticDrawing(svg: string) {
   if (!svg || /<[!?]/.test(svg)) return;
   const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
   if (root.tagName !== "svg") return;
@@ -22,7 +22,11 @@ function imageSource(svg: string) {
       if (/^marker-/.test(name) && !/^url\(#[\w-]+\)$/.test(value)) return;
     }
   }
-  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  return root;
+}
+
+function imageSource(svg: string) {
+  return staticDrawing(svg) && "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }
 
 export function Topology({edition}: {edition: Edition}) {

@@ -445,7 +445,12 @@ function previewBridge() {
       case "list_documents": return docs;
       case "sarvam_status": return false;
       case "import_pdf": return docs[1];
-      case "read_page": return {words: [{text: "This"}, {text: "field"}], sparse: false, transcription: null};
+      case "list_notes": return [];
+      case "save_position":
+        window.directWrites = (window.directWrites ?? 0) + 1;
+        return;
+      case "read_page": return {words: [{text: "This"}, {text: "field"},
+        ...Array.from({length: 1100}, (_, i) => ({text: "word" + i}))], sparse: false, transcription: null};
       case "preview_action": {
         const scope = {...args.request};
         if (scope.kind === "composeChapter") {
@@ -457,7 +462,7 @@ function previewBridge() {
       default: window.forbidden.push(command); throw Error(command);
     }
   };
-  window.__TAURI_INTERNALS__ = {invoke: (...args) => window.testInvoke(...args),
+  window.__TAURI_INTERNALS__ = {metadata: {currentWindow: {label: "main"}}, invoke: (...args) => window.testInvoke(...args),
     transformCallback: fn => fn, runCallback: (fn, event) => fn(event)};
 }
 
@@ -501,6 +506,7 @@ async function previewChecks() {
   await click("Settings");
   document.querySelectorAll(".drawer input")[1].click();
   await click("Close");
+  await directErgonomics();
   await compositionFlow("short");
 }
 
@@ -510,6 +516,10 @@ async function compositionFlow(id) {
   const plate = () => document.querySelector('[data-id="' + id + '"]');
   let preview, job, edition, starts = 0, snapshot;
   const evidence = {page: 1, range: [0, 2], quote: "This field"};
+  const initial = {beatId:"Opening", offset:0, selectedNodeId:null, selectedEdgeIndex:null,
+    expandedBeatIds:[], guidanceSnoozed:false, revision:0};
+  const states = new Map();
+  let earlier, failing = false, writes = 0, pending = false;
   const nodes = ["Input", "Output"].map(label => ({id:label, label, evidence}));
   const edges = [{from:"Input", to:"Output", label:"supports", claimId:"c"}];
   const emit = (event, payload) => window.__TAURI_INTERNALS__.runCallback(
@@ -532,7 +542,22 @@ async function compositionFlow(id) {
       check(window.progressHandler && args.jobId === job.id, "snapshot before subscription");
       return new Promise(resolve => { snapshot = resolve; });
     }
-    if (edition && command === "list_editions" && args.documentId === id) return [edition.summary];
+    if (edition && command === "list_editions" && args.documentId === id)
+      return [edition.summary, earlier.summary];
+    if (earlier && command === "get_edition" && args.editionId === earlier.summary.id) return earlier;
+    if (command === "get_edition_state") return states.get(args.editionId) ?? initial;
+    if (command === "save_edition_state") {
+      check(!pending, "overlapping saves");
+      writes++;
+      pending = true;
+      await sleep(75);
+      pending = false;
+      if (failing) throw "storage";
+      const revision = (states.get(args.editionId) ?? initial).revision;
+      if (args.state.revision !== revision) throw "conflict";
+      states.set(args.editionId, {...args.state, revision: revision + 1});
+      return states.get(args.editionId);
+    }
     if (edition && command === "get_edition" && args.editionId === edition.summary.id) return edition;
     return original(command, args, options);
   };
@@ -570,27 +595,97 @@ async function compositionFlow(id) {
       }
       emit("composition_progress", {...progress, verified:true, version:3, pass:"verification"});
       await until(() => $('[data-verified=true] .relationship'), "verified link");
-      edition = {summary:{id:"local", version:1, title:"Notes", scope:job.scope},
-        topologySvg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 20"><g data-kind="edge" data-edge-from="Input"><path stroke="black" d="M1 4H79"/></g></svg>',
+      edition = {summary:{id:"local", version:2, title:"Notes", scope:job.scope},
+        topologySvg:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120">' +
+          nodes.map(({id}, i) => `<g data-kind="node" data-node-id="${id}" data-label="${id}"><rect x="${i*200+10}" y="40" width="100" height="40" stroke="black" fill="none"/><text x="${i*200+30}" y="65">${id}</text></g>`).join("") +
+          '<g data-kind="edge" data-edge-from="Input" data-edge-to="Output" data-claim-id="c"><path stroke="black" d="M110 60H210"/><text x="160" y="54" text-anchor="middle">supports</text></g></svg>',
         blueprint:{schemaVersion:1, title:"Notes", nodes, edges, visuals:[],
           claims:[{id:"c", origin:"commentary", status:"hypothesis", text:"A hypothesis", evidence:[evidence]}],
-          beats:["Opening", "Conclusion"].map(prose => ({id:prose, prose, claimIds:["c"],
-            nodeIds:["Input","Output"], visualId:null}))}};
+          beats:["Opening", "Reasoning", "Conclusion"].map((name, i) => ({id:name,
+            prose:name + ". Input supports Output. " + "Follow the relationship through the system. ".repeat(15),
+            claimIds:["c"], nodeIds:i ? ["Input","Output"] : ["Input"], visualId:null}))}};
+      earlier = {...edition, summary:{...edition.summary, id:"earlier", version:1}};
       emit("job_changed", {...job, version:4, state:"completed"});
       emit("job_changed", {...job, version:3, state:"sending", externalActive:true});
     }
     await until(() => plate().querySelector("img.drawing")?.naturalWidth, "published SVG");
-    plate().click();
-    await until(() => $(".publication section"), "edition");
+    const direct = window.directWrites;
+    const open = async () => {
+      await until(() => plate()?.getAttribute("aria-busy") === "false", "loaded plate");
+      plate().click();
+      await until(() => $('.publication[aria-busy=false]'), "edition ready");
+    };
+    await open();
     check($(".publication").innerText.includes("Conclusion") &&
       $(".claim small").innerText.includes("commentary · hypothesis"), "continuous reading");
-    $(".claim button").click();
-    await until(() => $("dialog .match"), "evidence anchor");
-    await click("Back to edition");
+    check(getComputedStyle($(".spread")).animationDuration === "0.12s", "reduced transition");
+    check(!writes, "wrote during restore");
+    await beatChecks();
+    check(writes < 50, "scroll writes not coalesced");
+    const selected = () => $('[data-edge="0"][aria-pressed=true]');
+    const place = $(".narrative").scrollTop;
+    await returnDesk();
+    const saved = states.get("local");
+    check(saved.selectedEdgeIndex === 0 && saved.offset > 0 && saved.expandedBeatIds.includes("Reasoning") &&
+      saved.guidanceSnoozed, "flush lost state");
+    await until(() => $(".versions summary"), "version choice");
+    $(".versions summary").click();
+    $(".versions button").click();
+    await until(() => $('.publication[data-edition-id=earlier][aria-busy=false]'), "earlier edition");
+    check(!selected() && button("Snooze guidance") && !button("Hide detail"), "shared history");
+    await click("Next beat");
+    await click("Next beat");
+    await returnDesk();
+    check(states.get("earlier").beatId === "Conclusion", "earlier save");
+    const count = writes;
+    await open();
+    await sleep(510);
+    check(writes === count && selected() && button("Restore guidance") && button("Hide detail") &&
+      Math.abs($(".narrative").scrollTop - place) < 2, "lost resume");
+    failing = true;
+    await click("Reset view");
+    await click("← Desk");
+    await until(() => button("Leave without saving") && button("Retry"), "failed exit");
+    check($(".publication") && !$(".desk"), "closed on failure");
+    failing = false;
+    await click("Retry");
+    await until(() => $(".desk"), "retry exit");
+    check(states.get("local").selectedEdgeIndex === null, "retry did not save");
+    await open();
+    failing = true;
+    await click("Next beat");
+    await until(() => button("Leave without saving"), "failed background write");
+    await click("Leave without saving");
+    failing = false;
+    await until(() => button("Compose again"), "recompose");
+    check(states.get("local").beatId === "Reasoning", "discard changed state");
+    await click("Compose again");
+    await click("Compose Edition");
+    await until(() => $(".disclosure"), "fresh disclosure");
+    check(starts === 2, "recomposition without consent");
+    await click("Close");
+    await click("Settings");
+    document.querySelectorAll(".drawer input")[1].click();
+    await click("Close");
+    await open();
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+      check(getComputedStyle($(".spread")).animationDuration === "0.325s", "plate continuity");
+    const other = {...states.get("local"), revision:states.get("local").revision + 1};
+    states.set("local", other);
+    await click("Next beat");
+    await click("← Desk");
+    await until(() => $(".publication [role=alert]")?.innerText.includes("newer position"), "stale writer");
+    check(states.get("local") === other, "stale write committed");
+    await click("Leave without saving");
+    await open();
     edition.topologySvg = '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.invalid"/></svg>';
     await returnDesk();
-    await until(() => plate().closest(".work").innerText.includes("Edition 1"), "local replay");
+    await until(() => plate().closest(".work").innerText.includes("Edition 2"), "local replay");
     check(!plate().querySelector("img") && starts === 2 && !window.forbidden.length, "unsafe replay");
+    await open();
+    check(!$(".diagram") && $(".publication .citation") && window.directWrites === direct, "unsafe fallback");
+    await figureChecks(edition, states, direct);
+    check(!window.forbidden.length && starts === 2, "unexpected external command");
   } finally {
     window.testInvoke = original;
   }
@@ -651,14 +746,66 @@ async function nativeChapter(phase) {
   }
   await until(() => $(".plate img.drawing")?.naturalWidth, "Rust topology plate");
   $(".plate").focus();
-  if (phase === "resume") await capture("plate");
-  $(".plate").click();
-  await until(() => $(".publication .claim button"), "saved edition");
+  if (phase === "resume") {
+    await capture("plate");
+    await click("Read Directly");
+    await until(() => $(".flow"), "chapter reader");
+    await click("Outline");
+    $(".outline button:last-child").click();
+    await until(() => $(".pager input").value === "3" && $(".flow"), "appendix");
+    await click("Add note");
+    type("dialog textarea", "Direct only");
+    await click("Save");
+    await until(() => $(".note"), "direct note");
+    await returnDesk();
+    await until(() => $(".plate img.drawing")?.naturalWidth, "finished artwork");
+  } else {
+    check(!(await invoke("sarvam_status")), "expected no key");
+    $(".plate").click();
+    await until(() => $('.publication[aria-busy=false]'), "primary edition restart");
+    check($('[data-node=Streams][aria-pressed=true]') && !button("Hide detail"), "primary history");
+    await returnDesk();
+    await until(() => $(".versions summary"), "earlier versions");
+    $(".versions summary").click();
+    $(".versions button").click();
+  }
+  if (phase === "resume") $(".plate").click();
+  await until(() => $('.publication[aria-busy=false]'), "saved edition");
+  if (phase === "resume") {
+    await click("Show detail");
+    await click("Snooze guidance");
+    $('[data-edge="0"]').click();
+  } else {
+    check(button("Hide detail") && button("Restore guidance") && $('[data-edge="0"][aria-pressed=true]'),
+      "earlier history after restart");
+  }
+  await until(() => $(".publication .claim button"), "prepared claims");
   check($(".publication").innerText.includes("source · asserted"), "provenance");
   $(".claim button").click();
   await until(() => $("dialog .match"), "chapter evidence");
+  check(Array.from(document.querySelectorAll("dialog .match"), word => word.dataset.word).join() ===
+    "1,2,3,4,5,6,7", "native half-open range");
   await click("Back to edition");
   await returnDesk();
+  if (phase === "resume") {
+    await click("Compose again");
+    await until(() => $(".drawer select"), "new chapter choice");
+    $(".drawer select").value = "1";
+    $(".drawer select").dispatchEvent(new Event("change", {bubbles:true}));
+    type('[aria-label="Reading intention"]', "Trace the flow");
+    await sleep(80);
+    await click("Compose Edition");
+    await until(() => $(".disclosure")?.innerText.includes("Page 2"), "fresh scope");
+    await click("Start composition");
+    await until(() => $(".versions summary") && $(".plate img.drawing")?.naturalWidth, "new publication");
+    $(".plate").click();
+    await until(() => $('.publication[aria-busy=false]'), "replacement opened");
+    check(!button("Hide detail") && button("Snooze guidance"), "replacement inherited old state");
+    $('[data-node=Streams]').click();
+    await until(() => $('[data-node=Streams][aria-pressed=true]'), "new selection");
+    await returnDesk();
+  }
+  check(!window.forbidden.length, "unexpected paid action on reopen");
 }
 
 async function verify() {
@@ -773,7 +920,14 @@ async function verify() {
     "Search results lost their reading alignment",
   );
   const width = $(".sheet").clientWidth;
+  const point = () => {
+    const sheet = $(".sheet").getBoundingClientRect();
+    const view = $(".viewport");
+    return (view.getBoundingClientRect().top + view.clientHeight / 2 - sheet.top) / sheet.height;
+  };
+  const beforeZoom = point();
   await click("Zoom in");
+  check(Math.abs(point() - beforeZoom) < .003, "PDF centre moved on zoom");
   check($(".sheet").clientWidth > width, "Zoom did not enlarge the source");
   await click("Reset zoom");
   check($(".sheet").clientWidth === width, "Zoom did not reset");
@@ -810,9 +964,197 @@ async function verify() {
 verify()
   .then(
     () => "PASS",
-    (error) => "FAIL " + String(error),
+    (error) => "FAIL " + String(error) + (window.directTest.preview ?
+      " " + JSON.stringify({beat:$(".publication")?.dataset.beatId,
+        y:$(".narrative")?.scrollTop, forbidden:window.forbidden}) : ""),
   )
   .then(async (message) => {
     await fetch("/result", { method: "POST", body: message });
     await invoke("plugin:window|close", { label: "main" });
   });
+
+async function directErgonomics() {
+  $('[data-id="long"]').click();
+  await until(() => $(".flow"), "local direct reader");
+  await click("Outline");
+  check($(".outline [aria-current]")?.innerText.includes("Opening"), "active chapter");
+  $(".outline button:nth-child(2)").click();
+  await until(() => $(".pager input").value === "3" && $(".flow"), "chapter jump");
+  await click("Next page");
+  await until(() => $(".pager input").value === "4" && $(".flow"), "within chapter");
+  await click("Outline");
+  check($(".outline [aria-current]")?.innerText.includes("Mechanism"), "chapter extent");
+  window.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape"}));
+  await until(() => !$(".outline") && document.activeElement === button("Outline"), "outline focus");
+  const view = $(".viewport");
+  view.scrollTop = 1234;
+  await sleep(80);
+  const centre = view.getBoundingClientRect().top + view.clientHeight / 2;
+  const line = Array.from(document.querySelectorAll(".flow span")).find(el => el.getBoundingClientRect().bottom >= centre);
+  const before = line.getBoundingClientRect().top;
+  await click("Zoom in");
+  await until(() => button("Reset zoom").innerText !== "100%" &&
+    Math.abs(line.getBoundingClientRect().top - before) < 2, "zoom line moved " +
+      [line.dataset.word, before, line.getBoundingClientRect().top, view.scrollTop]);
+  await click("Reset zoom");
+  check(button("Reset zoom").innerText === "100%" &&
+    Math.abs(line.getBoundingClientRect().top - before) < 36, "zoom reset");
+  await returnDesk();
+}
+
+async function beatChecks() {
+  const view = $(".narrative");
+  const sections = Array.from(view.children);
+  const snapshot = () => JSON.stringify([$(".publication").dataset.beatId, $(".diagram img")?.src,
+    $(".visual-stage").innerText, $(".visual-stage [aria-pressed=true]")?.title]);
+  const at = id => $(".publication").dataset.beatId === id;
+  const key = key => window.dispatchEvent(new KeyboardEvent("keydown", {key}));
+  await until(() => $(".diagram img")?.naturalWidth, "interactive drawing");
+  key("ArrowRight");
+  await until(() => at("Reasoning"), "keyboard beat");
+  await until(() => $(".diagram img")?.naturalWidth, "linked diagram");
+  const expected = snapshot();
+  key("ArrowRight");
+  await until(() => at("Conclusion"), "last beat");
+  await click("Previous beat");
+  check(snapshot() === expected, "previous beat mismatch");
+  const select = $(".edition-head select");
+  const jump = i => {
+    select.value = String(i);
+    select.dispatchEvent(new Event("change", {bubbles:true}));
+  };
+  jump(0);
+  await until(() => at("Opening"), "jump back");
+  jump(1);
+  await until(() => at("Reasoning"), "jump ahead");
+  check(snapshot() === expected, "jump mismatch");
+  for (const i of [2,1,0,1]) {
+    view.scrollTop = sections[i].offsetTop + 12;
+    await until(() => at(["Opening","Reasoning","Conclusion"][i]), "bidirectional scroll");
+    if (i === 1) check(snapshot() === expected, "scroll mismatch");
+  }
+  for (let n = 0; n < 180; n++) {
+    view.scrollTop = sections[n % 3].offsetTop + (n * 13 % 120);
+    await new Promise(requestAnimationFrame);
+  }
+  await until(() => at("Conclusion"), "final scroll frame");
+  view.scrollTop = sections[1].offsetTop + 75;
+  await until(() => at("Reasoning"), "soak recovery");
+  const beat = sections[1];
+  beat.querySelector(".mention").click();
+  await until(() => $('[data-node="Input"][aria-pressed=true]'), "prose to visual");
+  check($('[data-node="Output"][data-ghost=true]'), "ghost cue");
+  $(".diagram button:last-of-type").click();
+  await until(() => beat.querySelector('.mention[aria-pressed=true]')?.innerText === "supports", "visual to prose");
+  beat.querySelector(".depth button").click();
+  await click("Snooze guidance");
+  await until(() => button("Hide detail") && button("Restore guidance"), "depth and guidance");
+  // Let expansion reflow the current beat before recording its resized baseline.
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const place = view.scrollTop;
+  const spread = $(".spread");
+  spread.style.width = "86%";
+  await sleep(180);
+  check(at("Reasoning") && $('[data-edge="0"][aria-pressed=true]'), "selection lost on resize");
+  const resized = view.scrollTop;
+  spread.style.width = "";
+  await until(() => Math.abs(view.scrollTop - place) < 2, "resize anchor " + place + " via " + resized);
+  const source = $(".selected-item .citation");
+  for (const escape of [true, false]) {
+    source.focus();
+    source.click();
+    await until(() => $("dialog .match"), "exact source jump");
+    check(Array.from(document.querySelectorAll("dialog .match"), el => el.dataset.word).join() === "0,1" &&
+      !$("dialog .scan"), "wrong source span");
+    if (escape) $("dialog").dispatchEvent(new KeyboardEvent("keydown", {key:"Escape", bubbles:true}));
+    else await click("Back to edition");
+    await until(() => !$("dialog") && document.activeElement === source, "exact focus");
+    check(at("Reasoning") && view.scrollTop === place && $('[data-edge="0"][aria-pressed=true]') &&
+      button("Hide detail"), "source return lost state");
+  }
+}
+
+async function figureChecks(edition, states, direct) {
+  const original = window.testInvoke;
+  const docId = edition.summary.scope.documentId;
+  const anchor = {page: 2, range: [1,3], quote:"the result"};
+  const visual = {id:"fig", kind:"sourceFigure", caption:"The recorded result", nodeIds:[],
+    evidence:[anchor, {...anchor, quote:"different"}, {...anchor, page:1}, {...anchor, range:[1,9]}]};
+  const pdf = {...edition, summary:{...edition.summary, scope:{kind:"composeChapter",
+    documentId:docId, chapterIndex:0, firstPage:2, pageCount:1, intention:null}},
+    blueprint:{...edition.blueprint, visuals:[visual], beats:edition.blueprint.beats.map(beat =>
+      ({...beat, visualId:"fig"}))}};
+  const canvas = document.createElement("canvas");
+  canvas.width = 380;
+  canvas.height = 560;
+  const png = await new Promise(resolve => canvas.toBlob(resolve));
+  let missing = false, wrongPage = false;
+  const before = states.get("local");
+  window.testInvoke = async (command, args, options) => {
+    if (command === "list_documents") return (await original(command, args, options)).map(doc =>
+      doc.id === docId ? {...doc, format:"pdf"} : doc);
+    if (command === "get_edition") return pdf;
+    if (command === "read_page" || command === "render_page") {
+      if (args.id !== docId || args.page !== 2) wrongPage = true;
+      if (command === "render_page") {
+        await sleep(270);
+        return png.arrayBuffer();
+      }
+      return {sparse:true, transcription:null, words:["See","the","result","here"].map((text,i) =>
+        ({text, rect:i === 2 && missing ? [0,0,0,0] : [.1*i,.45,.09,.02]}))};
+    }
+    return original(command, args, options);
+  };
+  await returnDesk();
+  await until(() => $('.plate[aria-busy=false]'), "PDF plate");
+  $(".plate").click();
+  await until(() => $('.publication[aria-busy=false]'), "figure ready");
+  const y = $(".narrative").scrollTop;
+  const height = $(".artwork").clientHeight;
+  await until(() => $(".artwork img")?.naturalWidth, "delayed figure");
+  check($(".figure-head").innerText.includes("Original figure") &&
+    $(".narrative").scrollTop === y && $(".artwork").clientHeight === height, "figure layout shifted");
+  for (const i of [0, 0, 1, 2, 3]) {
+    document.querySelectorAll("figcaption .citation")[i].click();
+    if (missing) {
+      await until(() => $("dialog [role=alert]")?.innerText.includes("Unresolved"), "unresolved evidence");
+      check(!$("dialog .match") && $("dialog blockquote").textContent === visual.evidence[i].quote,
+        "invalid highlight or lost quote");
+    } else {
+      await until(() => $("dialog .sheet img")?.naturalWidth, "PDF source");
+      check(Array.from(document.querySelectorAll("dialog .match"), el => el.dataset.word).join() === "1,2" &&
+        !$("dialog .scan"), "read-only PDF span");
+    }
+    await click("Back to edition");
+    await until(() => !$("dialog"), "dialog closed");
+    missing = true;
+  }
+  await returnDesk();
+  check(!wrongPage && window.directWrites === direct && before === states.get("local"), "evidence isolation");
+  await click("Read Directly");
+  await page(1);
+  check(!button("Outline"), "outline without chapters");
+  $(".reader").style.width = "540px";
+  for (const name of ["Find", "Notes", "Activity"]) {
+    const control = buttons().find(el => el.innerText.startsWith(name));
+    check(control && control.getBoundingClientRect().right <= 540, "narrow " + name);
+    control.click();
+    await until(() => $(".reading aside"), "narrow panel");
+    await click("Close panel");
+  }
+  const viewport = $(".viewport");
+  viewport.scrollTop = 200;
+  const point = () => {
+    const sheet = $(".sheet").getBoundingClientRect();
+    const bounds = viewport.getBoundingClientRect();
+    return [(bounds.left + viewport.clientWidth/2 - sheet.left) / sheet.width,
+      (bounds.top + viewport.clientHeight/2 - sheet.top) / sheet.height];
+  };
+  const start = point();
+  for (const name of ["Zoom in", "Reset zoom"]) {
+    await click(name);
+    check(point().every((value, i) => Math.abs(value - start[i]) < .003), "PDF zoom point");
+  }
+  await returnDesk();
+  window.testInvoke = original;
+}

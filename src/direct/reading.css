@@ -33,7 +33,7 @@ button {
   cursor: pointer;
   font-size: 14px;
   font-weight: 500;
-  transition: background-color 100ms ease;
+  transition: background-color var(--gr-motion-dismiss) ease;
 }
 button:hover:not(:disabled),
 button[aria-pressed="true"],
@@ -78,11 +78,18 @@ h2 {
 .glass {
   display: flex;
   align-items: center;
-  background: var(--gr-glass);
+  background: var(--gr-glass-fallback);
   border: var(--gr-glass-border);
   border-radius: var(--gr-radius-pill);
   padding: 4px;
 }
+@supports (backdrop-filter: blur(1px)) {
+  .glass {
+    background: var(--gr-glass);
+    backdrop-filter: blur(var(--gr-glass-blur));
+  }
+}
+.opaque .glass { backdrop-filter: none; }
 .opaque, .opaque .glass {
   --gr-glass: var(--gr-glass-fallback);
 }
@@ -132,6 +139,7 @@ small {
   left: 0;
 }
 .reader {
+  container-type: inline-size;
   display: grid;
   grid-template-rows: auto 1fr;
   height: 100vh;
@@ -171,7 +179,7 @@ small {
   position: absolute;
   inset: 0;
   overflow: auto;
-  background: #eeede6;
+  background: var(--gr-paper-tint);
   padding: 22px 20px 86px;
 }
 .viewport:focus-visible {
@@ -366,7 +374,7 @@ textarea {
 }
 .viewport:has(.linear) { background: var(--gr-paper); }
 .linear {
-  max-width: 690px;
+  max-width: min(720px, var(--gr-measure));
   margin: 2vh auto;
   overflow-wrap: anywhere;
 }
@@ -393,4 +401,27 @@ textarea {
 }
 .flow { margin-top: 26px; line-height: 1.75; user-select: text; }
 .flow .match, .flow .marked { scroll-margin-block: 90px; }
-.pager { background: var(--gr-glass-fallback); }
+
+button, input, select, textarea { font-family: var(--gr-font-sans); }
+button { line-height: 1.4; }
+.reduce button { transition: none; }
+button[aria-pressed=true], button[aria-current=true] { font-weight: 650; }
+.notice { z-index: var(--gr-z-overlay); flex-wrap: wrap; width: max-content; max-width: 94vw; }
+.pager [role=group] { display: flex; align-items: center; gap: 2px; }
+.pager button[aria-label="Reset zoom"] { min-width: 64px; font: var(--gr-type-meta); color: var(--ink); }
+.reader-head nav { flex-wrap: wrap; }
+.reader-head h1 { min-width: 0; }
+.reader-head > button { flex-shrink: 0; }
+.outline [aria-current] { background: var(--tint); border-left: 2px solid var(--accent); font-weight: 600; }
+.outline [aria-current] small { color: var(--accent); }
+.flow { font-kerning: normal; letter-spacing: -.008em; }
+@container (max-width: 840px) {
+  .reader-head { flex-wrap: wrap; padding: 8px 12px; gap: 6px; }
+  .reader-head nav { width: 100%; }
+  .reading { position: relative; }
+  .reading aside { position: absolute; inset: 0 0 0 auto; max-width: 95vw; background: var(--paper); }
+}
+@container (max-width: 450px) {
+  .pager button { padding-inline: 7px; }
+  .pager [role=group] { gap: 0; }
+}
