@@ -947,6 +947,9 @@ async function verify() {
     getComputedStyle($(".results button:nth-child(2)")).textAlign === "left",
     "Search results lost their reading alignment",
   );
+  // Word spans mount while the PDF is still hidden. Wait for image decode
+  // and the search anchor scroll before sampling the visible reading point.
+  await page(1);
   const width = $(".sheet").clientWidth;
   const point = () => {
     const sheet = $(".sheet").getBoundingClientRect();
@@ -955,7 +958,7 @@ async function verify() {
   };
   const beforeZoom = point();
   await click("Zoom in");
-  check(Math.abs(point() - beforeZoom) < .003, "PDF centre moved on zoom");
+  check(Math.abs(point() - beforeZoom) < .003, "PDF centre moved on zoom " + [beforeZoom, point()]);
   check($(".sheet").clientWidth > width, "Zoom did not enlarge the source");
   await click("Reset zoom");
   check($(".sheet").clientWidth === width, "Zoom did not reset");

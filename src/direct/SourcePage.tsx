@@ -29,7 +29,9 @@ export function captureZoom(view: HTMLElement) {
   const y = box.top + view.clientHeight / 2;
   const sheet = view.querySelector(".sheet");
   if (sheet) {
+    if (getComputedStyle(sheet).visibility !== "visible") return;
     const before = sheet.getBoundingClientRect();
+    if (!before.width || !before.height) return;
     const fx = (x - before.left) / before.width;
     const fy = (y - before.top) / before.height;
     return () => {
