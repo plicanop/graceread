@@ -551,9 +551,8 @@ fn parse_pass_output(pass: Pass, text: &str, draft: &mut Blueprint) -> Result<bo
             normalized.len(),
         ));
     }
-    let output: PassOutput = serde_json::from_str(&normalized).map_err(|_| {
-        compose_incomplete_with_len(stage, "json_parse_error", normalized.len())
-    })?;
+    let output: PassOutput = serde_json::from_str(&normalized)
+        .map_err(|_| compose_incomplete_with_len(stage, "json_parse_error", normalized.len()))?;
     if let Some(version) = output.schema_version
         && version != BLUEPRINT_VERSION
     {
@@ -738,9 +737,7 @@ async fn execute_passes(
             Pass::Evidence if draft.claims.is_empty() => Some("no_grounded_claims"),
             Pass::Narrative if draft.beats.is_empty() => Some("no_grounded_beats"),
             Pass::Verification
-                if draft.nodes.is_empty()
-                    || draft.claims.is_empty()
-                    || draft.beats.is_empty() =>
+                if draft.nodes.is_empty() || draft.claims.is_empty() || draft.beats.is_empty() =>
             {
                 Some("no_grounded_edition")
             }
@@ -947,10 +944,7 @@ async fn resume_composition_inner(
             return Err(error);
         }
         if let Err(error) = ctx.verifier.verify(&checkpoint.draft, &pages) {
-            let error = compose_incomplete(
-                "resume_verification",
-                verification_error_name(error),
-            );
+            let error = compose_incomplete("resume_verification", verification_error_name(error));
             if let Some(cancelled) = fail_job(ctx, &job, &error)? {
                 return Ok(cancelled);
             }
@@ -1112,8 +1106,7 @@ mod tests {
         }
     }
 
-    fn pass_response(pass: Pass) -> String {
-        let blueprint = sample();
+    fn pass_response_for(pass: Pass, blueprint: &Blueprint) -> String {
         let value = match pass {
             Pass::Structure => serde_json::json!({
                 "title": blueprint.title,
@@ -1128,8 +1121,44 @@ mod tests {
         value.to_string()
     }
 
+    fn pass_response(pass: Pass) -> String {
+        pass_response_for(pass, &sample())
+    }
+
+    fn chapter_blueprint() -> Blueprint {
+        let mut blueprint = sample();
+        let evidence = Evidence {
+            page: 2,
+            range: [0, 1],
+            quote: "Alpha".into(),
+        };
+        for node in &mut blueprint.nodes {
+            node.evidence = evidence.clone();
+        }
+        for claim in &mut blueprint.claims {
+            claim.text = evidence.quote.clone();
+            claim.evidence = vec![evidence.clone()];
+        }
+        for visual in &mut blueprint.visuals {
+            visual.caption = evidence.quote.clone();
+            visual.evidence = vec![evidence.clone()];
+        }
+        for beat in &mut blueprint.beats {
+            beat.prose = evidence.quote.clone();
+        }
+        blueprint
+    }
+
     fn scripted_responses() -> VecDeque<Result<String, JobError>> {
         PASSES.iter().map(|pass| Ok(pass_response(*pass))).collect()
+    }
+
+    fn chapter_responses() -> VecDeque<Result<String, JobError>> {
+        let blueprint = chapter_blueprint();
+        PASSES
+            .iter()
+            .map(|pass| Ok(pass_response_for(*pass, &blueprint)))
+            .collect()
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1233,7 +1262,7 @@ mod tests {
             let catalog = TestCatalog::chapters();
             let credentials = MemoryCredentialStore::with_key("test-key");
             let transport = ScriptedTransport::default();
-            *transport.responses.lock().unwrap() = scripted_responses();
+            *transport.responses.lock().unwrap() = chapter_responses();
             let verifier = FakeVerifier(Ok(()));
             let renderer = FakeRenderer(Ok("<svg/>".into()));
             let on_job = |_job: Job| {};

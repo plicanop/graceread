@@ -9,9 +9,7 @@
 //! only when no grounded structure remains.
 
 use crate::composition::verification::{anchor, support};
-use crate::composition::{
-    Beat, Blueprint, Claim, Edge, Evidence, Node, Pass, SourcePage, Visual,
-};
+use crate::composition::{Beat, Blueprint, Claim, Edge, Evidence, Node, Pass, SourcePage, Visual};
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -115,7 +113,9 @@ fn repair_evidence(evidence: &mut Evidence, source: &[SourcePage], hint: Option<
             continue;
         }
         if candidate == evidence.quote
-            || hint.is_some_and(|hint| support::claim_supported(hint, &[candidate.clone()]))
+            || hint.is_some_and(|hint| {
+                support::claim_supported(hint, std::slice::from_ref(&candidate))
+            })
         {
             evidence.range = [start as u32, end as u32];
             evidence.quote = candidate;
@@ -130,7 +130,7 @@ fn repair_evidence(evidence: &mut Evidence, source: &[SourcePage], hint: Option<
     {
         let candidate = words[start..end].join(" ");
         if candidate.len() <= super::MAX_QUOTE_BYTES
-            && support::claim_supported(hint, &[candidate.clone()])
+            && support::claim_supported(hint, std::slice::from_ref(&candidate))
         {
             evidence.range = [start as u32, end as u32];
             evidence.quote = candidate;
@@ -146,7 +146,9 @@ fn repair_evidence(evidence: &mut Evidence, source: &[SourcePage], hint: Option<
         let candidate = words[clamped_start..clamped_end].join(" ");
         if candidate.len() <= super::MAX_QUOTE_BYTES
             && (hint.is_none()
-                || hint.is_some_and(|hint| support::claim_supported(hint, &[candidate.clone()])))
+                || hint.is_some_and(|hint| {
+                    support::claim_supported(hint, std::slice::from_ref(&candidate))
+                }))
         {
             evidence.range = [clamped_start as u32, clamped_end as u32];
             evidence.quote = candidate;
@@ -156,7 +158,11 @@ fn repair_evidence(evidence: &mut Evidence, source: &[SourcePage], hint: Option<
     false
 }
 
-fn repair_nodes(draft: &mut Blueprint, source: &[SourcePage], outcome: &mut RepairOutcome) -> HashSet<String> {
+fn repair_nodes(
+    draft: &mut Blueprint,
+    source: &[SourcePage],
+    outcome: &mut RepairOutcome,
+) -> HashSet<String> {
     let mut ids = HashSet::new();
     let mut nodes: Vec<Node> = Vec::new();
     for mut node in draft.nodes.drain(..) {
@@ -311,9 +317,8 @@ fn repair_beats(
         let mut valid = bounded_id(&beat.id, super::MAX_ID_BYTES)
             && !beat.prose.trim().is_empty()
             && beat.prose.len() <= super::MAX_TEXT_BYTES;
-        let had_references = !beat.claim_ids.is_empty()
-            || !beat.node_ids.is_empty()
-            || beat.visual_id.is_some();
+        let had_references =
+            !beat.claim_ids.is_empty() || !beat.node_ids.is_empty() || beat.visual_id.is_some();
         beat.claim_ids.retain(|id| claim_ids.contains(id));
         beat.node_ids.retain(|id| node_ids.contains(id));
         if beat
@@ -352,21 +357,9 @@ pub(crate) fn repair_draft(
         pass,
         Pass::Evidence | Pass::Visuals | Pass::Narrative | Pass::Verification
     );
-    repair_edges(
-        draft,
-        &node_ids,
-        &claim_ids,
-        claims_settled,
-        &mut outcome,
-    );
+    repair_edges(draft, &node_ids, &claim_ids, claims_settled, &mut outcome);
     if matches!(pass, Pass::Narrative | Pass::Verification) || !draft.beats.is_empty() {
-        repair_beats(
-            draft,
-            &node_ids,
-            &claim_ids,
-            &visual_ids,
-            &mut outcome,
-        );
+        repair_beats(draft, &node_ids, &claim_ids, &visual_ids, &mut outcome);
     }
     outcome
 }
@@ -374,9 +367,10 @@ pub(crate) fn repair_draft(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::composition::BlueprintVerifier;
     use crate::composition::test_support::sample;
-    use crate::composition::{Origin, Status, VerificationError, VisualKind};
     use crate::composition::verification::Verifier;
+    use crate::composition::{Origin, Status, VerificationError, VisualKind};
 
     fn page(words: &str) -> Vec<SourcePage> {
         vec![SourcePage {

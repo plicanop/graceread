@@ -9,6 +9,7 @@ pub mod kept;
 mod kept_commands;
 mod library;
 mod sarvam;
+mod update_check;
 pub mod voice;
 mod voice_commands;
 
@@ -77,6 +78,8 @@ pub fn run() {
             voice_commands::voice_barge_in,
             voice_commands::voice_set_amplitude,
             voice_commands::voice_stop,
+            voice_commands::voice_synthesize_beat,
+            update_check::check_for_updates,
             critique_commands::critique_compare_sketch,
         ])
         .run(tauri::generate_context!())

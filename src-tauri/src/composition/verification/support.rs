@@ -215,9 +215,9 @@ pub(crate) fn claim_support_window(claim_text: &str, words: &[String]) -> Option
         while have == required.len() {
             let start_word = tokens[left].0;
             let end_word = tokens[right].0 + 1;
-            if best.is_none_or(|(best_start, best_end)| {
-                end_word - start_word < best_end - best_start
-            }) {
+            if best
+                .is_none_or(|(best_start, best_end)| end_word - start_word < best_end - best_start)
+            {
                 best = Some((start_word, end_word));
             }
             let left_token = &tokens[left].1;

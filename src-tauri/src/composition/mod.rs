@@ -151,9 +151,7 @@ fn flexible_u32_value(value: &serde_json::Value) -> Option<u32> {
             .or_else(|| {
                 number
                     .as_f64()
-                    .filter(|value| {
-                        value.is_finite() && value.fract() == 0.0 && *value >= 0.0
-                    })
+                    .filter(|value| value.is_finite() && value.fract() == 0.0 && *value >= 0.0)
                     .and_then(|value| u32::try_from(value as u64).ok())
             }),
         serde_json::Value::String(text) => text.trim().parse::<u32>().ok(),
@@ -198,7 +196,7 @@ where
         serde_json::Value::String(text) => {
             let trimmed = text.trim();
             let mut parts = trimmed
-                .split(|character: char| matches!(character, '-' | ',' | ':'))
+                .split(['-', ',', ':'])
                 .filter(|part| !part.trim().is_empty());
             let start = parts
                 .next()
