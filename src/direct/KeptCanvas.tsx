@@ -7,6 +7,8 @@ import { listKeptItems, loadExcalidrawScene, saveExcalidrawScene,
   type ExcalidrawSceneSnapshot, type KeptItem } from "./kept";
 import type { Source } from "./library";
 import { reset, type Opening } from "./readingState";
+import { isWebDemoMode } from "./webDemo";
+import { DEMO_EXAMPLE } from "./demo/demoState";
 import "./kept.css";
 
 type Change = NonNullable<ComponentProps<typeof Excalidraw>["onChange"]>;
@@ -40,6 +42,7 @@ export default function KeptCanvas({documents, open, beforeLeave}: {
   beforeLeave: RefObject<(() => Promise<boolean>) | null>;
 }) {
   const [initial, setInitial] = useState<Initial>();
+  const demo = isWebDemoMode();
   const [items, setItems] = useState<KeptItem[]>([]);
   const [selected, setSelected] = useState<KeptItem>();
   const [error, setError] = useState("");
@@ -144,12 +147,37 @@ export default function KeptCanvas({documents, open, beforeLeave}: {
     finally { setOpening(false); }
   }
 
+  const linked = demo ? items.filter(item => item.provenance.beat_id || item.provenance.source_page) : [];
+  function destination(item: KeptItem) {
+    return item.provenance.beat_id ? "Open source beat ↗" : "Open source page ↗";
+  }
+
   return <>
     {initial ? <Excalidraw initialData={initial} theme="light" onChange={change}
       validateEmbeddable={false} onLinkOpen={(_,event) => event.preventDefault()}
       UIOptions={{tools: {image: true}}} />
       : !error && <div className="waiting" role="status">Opening Kept…</div>}
-    {selected && <div className="glass provenance">
+    {demo && initial ? <div className="glass provenance demo-provenance">
+      {selected ? <>
+        <small>{selected.id === DEMO_EXAMPLE ? "Example" : selected.epistemic_status}</small>
+        <button disabled={opening} onClick={() => void follow(selected)}>{destination(selected)}</button>
+      </> : <small>{linked.length ? "Select a card to return to its source" : "Keep a beat to link it here"}</small>}
+      {!!linked.length && <details onKeyDown={event => {
+        if (event.key !== "Escape") return;
+        event.currentTarget.open = false;
+        event.currentTarget.querySelector("summary")?.focus();
+      }} onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+      }}>
+        <summary>Linked items · {linked.length}</summary>
+        <nav aria-label="Linked Kept items">
+          {linked.map(item => <button key={item.id} disabled={opening} onClick={() => void follow(item)}>
+            <strong>{item.id === DEMO_EXAMPLE && !item.title.startsWith("Example") && "Example · "}{item.title}</strong>
+            <small>{destination(item)}</small>
+          </button>)}
+        </nav>
+      </details>}
+    </div> : selected && <div className="glass provenance">
       <span className="badge">{selected.epistemic_status}</span>
       <button disabled={opening} onClick={() => void follow(selected)}>Open source beat ↗</button>
     </div>}

@@ -1,0 +1,146 @@
+/* All overrides are limited to the browser demo. Keep paper out of floating tools. */
+.demo-entry, .demo-menu, .demo-boundary, .demo-import, .demo-provenance, .demo-receipt {
+  --ink: var(--gr-carbon);
+  --muted: #5C584F;
+  --accent: var(--gr-vermilion);
+  --paper: var(--gr-archival-paper);
+  --gr-focus-ring: 2px solid var(--accent);
+  color: var(--ink);
+  font: var(--gr-type-control);
+}
+
+.desk-stage:has(.demo-entry) {
+  padding-block: 12px 24px;
+  gap: clamp(10px, 1.5vh, 18px);
+}
+.desk[data-web-demo] .desk-stage:has(.demo-entry) h1 {
+  font: var(--gr-type-meta);
+  letter-spacing: .14em;
+}
+.desk-stage:has(.demo-entry) .focal .work { height: clamp(255px, 34vh, 440px); }
+.demo-entry {
+  position: relative;
+  min-width: 0;
+  width: min(820px, 92vw);
+  padding: 14px 22px 16px;
+  border-block: var(--gr-hairline) solid var(--gr-drafting-rule);
+  background: var(--paper);
+}
+.demo-entry > small:first-of-type {
+  color: var(--accent);
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.demo-entry h2 {
+  margin: 4px 20px 6px 0;
+  font: 500 clamp(22px, 2.1vw, 28px)/1.15 var(--font-display);
+  letter-spacing: -.02em;
+}
+.demo-entry p, .demo-boundary p, .demo-reset p { color: var(--muted); line-height: 1.5; }
+.demo-entry [role=alert], .demo-storage { display: block; margin-top: 8px; color: var(--accent); }
+.demo-dismiss { position: absolute; top: 6px; right: 8px; font-size: 18px; }
+.demo-entry-actions, .demo-entry-actions label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.demo-entry-actions { margin-top: 12px; }
+.demo-entry-actions :is(label, button, a) { font-size: 13px; }
+.demo-entry-actions label { cursor: pointer; }
+.demo-entry-actions input { margin: 0; accent-color: var(--accent); }
+.demo-download {
+  display: inline-block;
+  font: var(--gr-type-control);
+  color: var(--gr-vermilion);
+  text-underline-offset: .2em;
+}
+.demo-entry-actions .demo-download { margin-left: auto; }
+.demo-download:hover { text-decoration-thickness: 2px; }
+.demo-menu, .demo-reset, .demo-boundary { display: grid; gap: 10px; }
+.demo-menu > button, .demo-menu > .demo-download { text-align: left; padding: 7px 12px; }
+.demo-reset { border-top: var(--gr-hairline) solid var(--gr-drafting-rule); padding-top: 12px; }
+.demo-boundary .demo-download { justify-self: start; }
+.demo-import.notice { font: var(--gr-type-control); background: var(--paper); }
+.demo-receipt.glass {
+  position: fixed;
+  bottom: 12vh;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--gr-z-overlay);
+  background-color: var(--paper);
+  border-radius: var(--gr-radius-pill);
+  padding: 8px 16px;
+  gap: 6px;
+  pointer-events: none;
+  width: max-content;
+  max-width: 94vw;
+}
+.publication[data-web-demo] .eyebrow { color: var(--muted); }
+.publication[data-web-demo] .voice { width: auto; }
+.publication[data-web-demo] .voice-language select { max-width: 112px; }
+.publication[data-web-demo] .edition-preferences .demo-download {
+  font-size: 13px;
+  padding: 7px 11px;
+  white-space: nowrap;
+}
+.publication[data-web-demo] .prose .mention:focus-visible {
+  text-decoration-style: solid;
+  color: var(--accent);
+}
+.demo-start, .publication .demo-voice-note {
+  color: var(--muted);
+  font: var(--gr-type-control);
+  line-height: 1.5;
+}
+.demo-start { margin-bottom: 12px; }
+.demo-start > div { padding-top: 8px; color: var(--ink); }
+.demo-start button { color: var(--accent); }
+.publication .demo-voice-note { display: block; font-size: 13px; margin-top: 9px; }
+.kept-stage .provenance.demo-provenance {
+  background-color: var(--paper);
+  border-radius: var(--gr-radius-pill);
+  max-width: 95%;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.demo-provenance details summary {
+  cursor: pointer;
+  padding: 6px 12px;
+  color: var(--accent);
+}
+.demo-provenance nav {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: min(350px, 100%);
+  max-height: 50vh;
+  overflow: auto;
+  padding: 6px;
+  background: var(--paper);
+  border: var(--gr-hairline) solid var(--gr-drafting-rule);
+}
+.demo-provenance nav button {
+  width: 100%;
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 0;
+  padding: 10px;
+}
+@media (min-width: 900px) and (max-width: 1070px) {
+  .publication[data-web-demo] .edition-head { padding-left: 100px; }
+}
+@media (max-width: 840px) {
+  .demo-entry-actions .demo-download { margin-left: 0; }
+  .demo-entry-actions { gap: 10px; }
+}
+@media (max-width: 500px) {
+  .desk[data-web-demo] .mast { padding-inline: 0; }
+  .desk[data-web-demo] .instrument nav { gap: 0; padding-inline: 4px; }
+  .desk[data-web-demo] .instrument nav button { font-size: 12px; padding-inline: 5px; }
+  .demo-entry { padding-inline: 14px; }
+  .demo-provenance > small { white-space: normal; }
+}

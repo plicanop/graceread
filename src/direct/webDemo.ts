@@ -1,3 +1,4 @@
+import { DEMO_DOCUMENT, DEMO_ENTRY_KEY, DEMO_EXAMPLE, reportTemporaryStorage } from "./demo/demoState";
 import { cancelBrowserNarration, preloadBrowserSpeechVoices } from "./voice";
 
 let webDemoActive = false;
@@ -66,8 +67,7 @@ export function resolveLatestAppImageUrl(): Promise<string> {
 }
 
 export function resetWebDemoState(): void {
-  if (typeof window === "undefined") return;
-  if (!webDemoActive && "__TAURI_INTERNALS__" in window) return;
+  if (!webDemoActive || typeof window === "undefined") return;
   try {
     cancelBrowserNarration();
   } catch {
@@ -77,16 +77,6 @@ export function resetWebDemoState(): void {
     resetDemoStores?.();
   } catch {
     // The reload below still restores a clean demo session.
-  }
-  try {
-    const keys: string[] = [];
-    for (let index = 0; index < window.localStorage.length; index++) {
-      const key = window.localStorage.key(index);
-      if (key && key.startsWith("graceread.")) keys.push(key);
-    }
-    for (const key of keys) window.localStorage.removeItem(key);
-  } catch {
-    // Private browsing may reject storage access.
   }
   try {
     window.location.reload();
@@ -131,9 +121,6 @@ export function installWebDemoIfBrowser() {
     editionStates: Record<string, any>;
     keptItems: any[];
     scene: any;
-    jobs: any[];
-    keyConnected: boolean;
-    composed: Record<string, boolean>;
   };
 
   const w = window as unknown as AnyRecord;
@@ -146,7 +133,7 @@ export function installWebDemoIfBrowser() {
 
   const baseDocs: DemoDoc[] = [
     {
-      id: "doc-bitcoin",
+      id: DEMO_DOCUMENT,
       title: "Bitcoin: A Peer-to-Peer Electronic Cash System",
       format: "pdf",
       origin: "https://bitcoin.org/bitcoin.pdf",
@@ -195,39 +182,14 @@ export function installWebDemoIfBrowser() {
       offset: 0,
     },
   ];
-  const extraDocs: DemoDoc[] = [];
-  const extraContent = new Map<string, Block[]>();
   const layouts = new Map<string, Layout>();
   const pageBuffers = new Map<string, ArrayBuffer>();
   const thumbnailCache = new Map<string, any>();
-  const progressMap = new Map<string, any>();
-  const grants = new Map<string, any>();
   const callbacks = new Map<number, (data: any) => any>();
   const listeners = new Map<string, Set<number>>();
   let nextCallback = 1;
-  let nextGrant = 1;
-  let nextJob = 1;
-  let voiceState: AnyRecord = {
-    state: "idle",
-    cursor: null,
-    mic_amplitude: 0,
-    capture_active: false,
-    active_spoken_beat_id: null,
-    playback_position: null,
-    interrupted: null,
-    partial_transcript: null,
-    turns: [],
-  };
-  let silentWav = "";
-
-  function clone<T>(value: T): T {
-    return JSON.parse(JSON.stringify(value)) as T;
-  }
-  function allDocs(): DemoDoc[] {
-    return [...baseDocs, ...extraDocs];
-  }
   function getDoc(id: string): DemoDoc | undefined {
-    return allDocs().find((doc) => doc.id === id);
+    return baseDocs.find((doc) => doc.id === id);
   }
   function sourceFor(doc: DemoDoc): AnyRecord {
     const pos = state.positions[doc.id];
@@ -413,27 +375,11 @@ export function installWebDemoIfBrowser() {
       { kind: "para", text: "The chain rule, computational graphs and reverse-mode automatic differentiation are foundational tools for reasoning about neural networks, optimization and scientific computing." },
     ];
   }
-  function genericPage(id: string, page: number): Block[] {
-    const doc = getDoc(id);
-    const title = doc?.title ?? "Imported document";
-    return [
-      { kind: "title", text: title, full: true },
-      { kind: "subtitle", text: `Page ${page} · Local web demo facsimile`, full: true },
-      { kind: "heading", text: "Overview" },
-      { kind: "para", text: "This imported document is available for direct reading in the interactive web demo. Its pages are rendered locally with crisp vector text and a selectable word layer, without any network or AI requests." },
-      { kind: "para", text: "Use the Pages panel for the Okular-style overview, pin pages for comparison, or turn on Instant Draw to annotate the page with ink." },
-      { kind: "para", text: "Read Directly makes zero AI calls and spends zero AI credits. The demo mirrors that contract in the browser by keeping all reading state in local storage." },
-    ];
-  }
   function contentFor(id: string, page: number): Block[] {
-    if (extraContent.has(id)) {
-      const blocks = extraContent.get(id)!;
-      return blocks.length ? blocks : genericPage(id, page);
-    }
-    if (id === "doc-bitcoin") return bitcoinPage(page);
+    if (id === DEMO_DOCUMENT) return bitcoinPage(page);
     if (id === "doc-attention") return attentionPage(page);
     if (id === "doc-backprop") return backpropPage();
-    return genericPage(id, page);
+    throw new Error("This sample is unavailable.");
   }
 
   function wordWidth(text: string, size: number): number {
@@ -756,7 +702,7 @@ export function installWebDemoIfBrowser() {
   }
 
   function evidenceFor(page: number, phrase: string): AnyRecord {
-    const words = layoutPage("doc-bitcoin", page).words;
+    const words = layoutPage(DEMO_DOCUMENT, page).words;
     const target = tokenize(phrase);
     const normalized = words.map((word) => normalizeToken(word.text));
     let start = -1;
@@ -773,8 +719,9 @@ export function installWebDemoIfBrowser() {
         break;
       }
     }
-    if (start < 0) start = 0;
-    const end = Math.min(words.length, start + Math.max(1, target.length));
+    // A missing reference invalidates the sample edition. Direct reading remains available.
+    if (start < 0 || !target.length) throw new Error("Sample evidence is unavailable on page " + page + ".");
+    const end = start + target.length;
     return { page, range: [start, end], quote: words.slice(start, end).map((word) => word.text).join(" ") };
   }
 
@@ -903,7 +850,7 @@ export function installWebDemoIfBrowser() {
         scope: {
           kind: "composeFull",
           intention: "Trace how proof-of-work turns signed coins into a peer-to-peer timestamp chain",
-          documentId: "doc-bitcoin",
+          documentId: DEMO_DOCUMENT,
         },
         title: "Bitcoin: A Peer-to-Peer Electronic Cash System",
       },
@@ -915,12 +862,12 @@ export function installWebDemoIfBrowser() {
 
   function seedKeptItem(): AnyRecord {
     return {
-      id: "kept-bitcoin-pow-1",
+      id: DEMO_EXAMPLE,
       kind: "explanation",
-      title: "Proof-of-Work & Longest Chain",
+      title: "Example · Proof-of-Work & Longest Chain",
       body: "Proof-of-work scans for a nonce whose SHA-256 hash begins with zero bits. The longest chain carries the greatest accumulated work, so honest nodes outpace attackers.",
       provenance: {
-        document_id: "doc-bitcoin",
+        document_id: DEMO_DOCUMENT,
         edition_id: "ed-bitcoin-1",
         beat_id: "beat-03-proof-of-work",
         source_page: 4,
@@ -1011,9 +958,6 @@ export function installWebDemoIfBrowser() {
         elements_json: JSON.stringify(elements),
         app_state_json: JSON.stringify({ scrollX: 0, scrollY: 0, zoom: { value: 1 }, viewBackgroundColor: "transparent", gridSize: null, files: {} }),
       },
-      jobs: [],
-      keyConnected: false,
-      composed: {},
     };
   }
   function loadState(): SavedState {
@@ -1024,168 +968,37 @@ export function installWebDemoIfBrowser() {
         if (parsed && typeof parsed === "object") return { ...defaultState(), ...parsed };
       }
     } catch {
-      // Fall back to a fresh local demo state.
+      reportTemporaryStorage();
     }
     return defaultState();
   }
+  let resetting = false;
   function saveState() {
+    if (resetting) return;
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(state));
     } catch {
-      // Private browsing may reject localStorage; the session still works.
+      reportTemporaryStorage();
     }
   }
   const state: SavedState = loadState();
 
   resetDemoStores = () => {
-    extraDocs.length = 0;
-    extraContent.clear();
+    // Ignore pending canvas/position writes during reload. Only the demo owns these keys.
+    resetting = true;
     layouts.clear();
     pageBuffers.clear();
     thumbnailCache.clear();
-    progressMap.clear();
-    grants.clear();
     bitcoinEditionCache = undefined;
-    const fresh = defaultState();
-    state.positions = fresh.positions;
-    state.notes = fresh.notes;
-    state.noteSeq = fresh.noteSeq;
-    state.editionStates = fresh.editionStates;
-    state.keptItems = fresh.keptItems;
-    state.scene = fresh.scene;
-    state.jobs = fresh.jobs;
-    state.keyConnected = fresh.keyConnected;
-    state.composed = fresh.composed;
-    voiceState = {
-      state: "idle",
-      cursor: null,
-      mic_amplitude: 0,
-      capture_active: false,
-      active_spoken_beat_id: null,
-      playback_position: null,
-      interrupted: null,
-      partial_transcript: null,
-      turns: [],
-    };
-    silentWav = "";
-    nextGrant = 1;
-    nextJob = 1;
+    Object.assign(state, defaultState());
+    const keys = [STORE_KEY, DEMO_ENTRY_KEY, "graceread.desk.categories.v1"];
+    for (const doc of baseDocs) {
+      keys.push("graceread.bookmarks.v1:" + doc.id);
+      for (let page = 1; page <= doc.pageCount; page++)
+        keys.push("graceread.ink.v1:" + doc.id + ":" + page);
+    }
+    for (const key of keys) localStorage.removeItem(key);
   };
-
-  function scopeFor(request: AnyRecord): AnyRecord {
-    if (request.kind === "composeChapter") {
-      const doc = getDoc(request.documentId);
-      const chapter = doc?.eligibility?.chapters?.[request.chapterIndex] ?? { first_page: 1, page_count: doc?.pageCount ?? 1 };
-      return {
-        kind: "composeChapter",
-        intention: request.intention ?? null,
-        documentId: request.documentId,
-        chapterIndex: request.chapterIndex,
-        firstPage: chapter.first_page,
-        pageCount: chapter.page_count,
-      };
-    }
-    return { ...request };
-  }
-  function updateJob(id: string, patch: AnyRecord): AnyRecord | undefined {
-    const job = state.jobs.find((item) => item.id === id);
-    if (!job) return undefined;
-    Object.assign(job, patch);
-    job.version = (job.version ?? 0) + 1;
-    saveState();
-    emitEvent("job_changed", job);
-    return job;
-  }
-  function startJobSimulation(job: AnyRecord) {
-    const scope = job.scope;
-    const active = () => {
-      const current = state.jobs.find((item) => item.id === job.id);
-      return !!current && current.state !== "cancelled" && current.state !== "completed";
-    };
-    if (scope.kind === "composeFull" || scope.kind === "composeChapter") {
-      const blueprint = bitcoinEdition().blueprint;
-      const passes = ["structure", "dependencies", "evidence", "visuals", "narrative", "verification"];
-      window.setTimeout(() => {
-        if (active()) updateJob(job.id, { state: "sending", externalActive: true });
-      }, 180);
-      window.setTimeout(() => {
-        if (active()) updateJob(job.id, { state: "submitted", externalActive: true });
-      }, 380);
-      window.setTimeout(() => {
-        if (active()) updateJob(job.id, { state: "fetching", externalActive: true });
-      }, 560);
-      passes.forEach((pass, index) => {
-        window.setTimeout(() => {
-          if (!active()) return;
-          const progress = {
-            jobId: job.id,
-            version: index + 1,
-            pass,
-            nodes: blueprint.nodes,
-            edges: index >= 1 ? blueprint.edges : [],
-            verified: pass === "verification",
-          };
-          progressMap.set(job.id, progress);
-          emitEvent("composition_progress", progress);
-        }, 700 + index * 190);
-      });
-      window.setTimeout(() => {
-        if (!active()) return;
-        progressMap.set(job.id, {
-          jobId: job.id,
-          version: passes.length,
-          pass: "verification",
-          nodes: blueprint.nodes,
-          edges: blueprint.edges,
-          verified: true,
-        });
-        state.composed[scope.documentId] = true;
-        updateJob(job.id, { state: "completed", externalActive: false });
-        saveState();
-        if (scope.documentId === "doc-bitcoin") {
-          window.setTimeout(() => {
-            if (document.querySelector(".publication, .reader")) return;
-            const plate = document.querySelector<HTMLButtonElement>('.plate[data-id="doc-bitcoin"]');
-            if (plate && !plate.disabled) plate.click();
-          }, 650);
-        }
-      }, 1900);
-      return;
-    }
-    window.setTimeout(() => {
-      if (active()) updateJob(job.id, { state: "completed", externalActive: false });
-    }, 700);
-  }
-
-  function makeSilentWavBase64(): string {
-    if (silentWav) return silentWav;
-    const sampleRate = 8000;
-    const samples = 1200;
-    const dataBytes = samples * 2;
-    const buffer = new ArrayBuffer(44 + dataBytes);
-    const view = new DataView(buffer);
-    const writeString = (offset: number, value: string) => {
-      for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
-    };
-    writeString(0, "RIFF");
-    view.setUint32(4, 36 + dataBytes, true);
-    writeString(8, "WAVE");
-    writeString(12, "fmt ");
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * 2, true);
-    view.setUint16(32, 2, true);
-    view.setUint16(34, 16, true);
-    writeString(36, "data");
-    view.setUint32(40, dataBytes, true);
-    const bytes = new Uint8Array(buffer);
-    let binary = "";
-    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-    silentWav = btoa(binary);
-    return silentWav;
-  }
 
   function critiqueSketch(editionId: string, beatId: string, sketchModel: AnyRecord): AnyRecord {
     const edition = bitcoinEdition();
@@ -1432,7 +1245,7 @@ export function installWebDemoIfBrowser() {
     return { hits, truncated };
   }
 
-  async function handleInvoke(cmd: string, args: AnyRecord = {}, options?: AnyRecord): Promise<any> {
+  async function handleInvoke(cmd: string, args: AnyRecord = {}): Promise<any> {
     if (cmd.startsWith("plugin:event|")) {
       if (cmd === "plugin:event|listen") {
         const set = listeners.get(args.event) ?? new Set<number>();
@@ -1460,45 +1273,9 @@ export function installWebDemoIfBrowser() {
       case "export_annotations":
         return typeof args.data === "string" ? args.data : JSON.stringify(args.data ?? {});
       case "sarvam_status":
-        return state.keyConnected;
-      case "sarvam_connect":
-        state.keyConnected = true;
-        saveState();
-        return true;
-      case "sarvam_disconnect":
-        state.keyConnected = false;
-        saveState();
-        return null;
-      case "sarvam_test":
-        return null;
+        return false;
       case "list_documents":
-        return allDocs().map(sourceFor);
-      case "import_pdf": {
-        const header = options?.headers?.["x-source-name"];
-        let name = "Imported document";
-        try {
-          if (typeof header === "string" && header) name = atob(header);
-        } catch {
-          // Keep the fallback name.
-        }
-        const id = `doc-import-${extraDocs.length + 1}`;
-        const lower = name.toLowerCase();
-        const format: DemoDoc["format"] = lower.endsWith(".md") || lower.endsWith(".markdown") ? "markdown" : lower.endsWith(".html") || lower.endsWith(".htm") ? "html" : "pdf";
-        const doc: DemoDoc = {
-          id,
-          title: name.replace(/\.[^.]+$/, "") || "Imported document",
-          format,
-          origin: null,
-          revision: null,
-          eligibility: { triage: "full", chapters: [{ title: "Full document", first_page: 1, page_count: 1 }], observations: [] },
-          pageCount: 1,
-          page: 1,
-          offset: 0,
-        };
-        extraDocs.push(doc);
-        extraContent.set(id, genericPage(id, 1));
-        return sourceFor(doc);
-      }
+        return baseDocs.map(sourceFor);
       case "read_page": {
         const layout = layoutPage(args.id, args.page);
         return {
@@ -1541,7 +1318,7 @@ export function installWebDemoIfBrowser() {
         saveState();
         return null;
       case "list_editions":
-        return args.documentId === "doc-bitcoin" ? [bitcoinEdition().summary] : [];
+        return args.documentId === DEMO_DOCUMENT ? [bitcoinEdition().summary] : [];
       case "get_edition":
         return args.editionId === "ed-bitcoin-1" ? bitcoinEdition() : null;
       case "get_edition_state": {
@@ -1558,45 +1335,8 @@ export function installWebDemoIfBrowser() {
         saveState();
         return saved;
       }
-      case "get_composition_progress":
-        return progressMap.get(args.jobId) ?? null;
-      case "preview_action": {
-        const scope = scopeFor(args.request ?? {});
-        const grantId = `grant-${nextGrant++}`;
-        grants.set(grantId, scope);
-        return { grantId, scope, provider: "Sarvam", mayCost: true };
-      }
-      case "start_job": {
-        const scope = grants.get(args.grantId);
-        if (!scope) throw new Error("The action grant is missing or expired.");
-        grants.delete(args.grantId);
-        const job = {
-          id: `job-${nextJob++}`,
-          scope,
-          state: "queued",
-          version: 1,
-          externalActive: false,
-          errorCode: null,
-        };
-        state.jobs.unshift(job);
-        saveState();
-        emitEvent("job_changed", job);
-        startJobSimulation(job);
-        return job;
-      }
       case "list_jobs":
-        return state.jobs;
-      case "cancel_job": {
-        const job = updateJob(args.jobId, { state: "cancelled", externalActive: false });
-        if (!job) throw new Error("The job was not found.");
-        return job;
-      }
-      case "resume_job": {
-        const job = state.jobs.find((item) => item.id === args.jobId);
-        if (!job) throw new Error("The job was not found.");
-        updateJob(job.id, { state: "completed", externalActive: false, errorCode: null });
-        return job;
-      }
+        return [];
       case "kept_list_items":
         return state.keptItems;
       case "kept_preview_diff": {
@@ -1648,57 +1388,8 @@ export function installWebDemoIfBrowser() {
       }
       case "critique_compare_sketch":
         return critiqueSketch(args.editionId, args.beatId, args.sketchModel ?? { schemaVersion: 1, nodes: [], edges: [] });
-      case "voice_synthesize_beat": {
-        return { audioBase64: makeSilentWavBase64(), mimeType: "audio/wav", languageCode: String(args.languageCode ?? "en-IN") };
-      }
-      case "voice_get_state":
-        return clone(voiceState);
-      case "voice_start_narration":
-        voiceState = {
-          ...voiceState,
-          state: "narrating",
-          cursor: { edition_id: args.editionId, beat_id: args.beatId },
-          active_spoken_beat_id: args.beatId,
-          playback_position: { beat_id: args.beatId, segment: 0, offset_ms: 0 },
-          capture_active: false,
-        };
-        return clone(voiceState);
-      case "voice_barge_in": {
-        const cursor = { edition_id: args.editionId, beat_id: args.beatId };
-        voiceState = {
-          ...voiceState,
-          state: "listening",
-          cursor,
-          capture_active: true,
-          mic_amplitude: 0.2,
-          active_spoken_beat_id: args.beatId,
-          interrupted: { cursor, position: { beat_id: args.beatId, segment: 0, offset_ms: 0 }, from_state: "narrating" },
-        };
-        return clone(voiceState);
-      }
-      case "voice_set_amplitude":
-        voiceState.mic_amplitude = Number(args.level ?? 0);
-        return clone(voiceState);
-      case "voice_stop":
-        voiceState = { ...voiceState, state: "idle", capture_active: false, mic_amplitude: 0, active_spoken_beat_id: null, playback_position: null };
-        return clone(voiceState);
-      case "check_for_updates":
-        return {
-          currentVersion: "1.0.0",
-          latestVersion: null,
-          updateAvailable: false,
-          releaseUrl: "https://github.com/plicanop/graceread/releases",
-          status: "unavailable",
-        };
-      case "start_voice":
-      case "control_voice":
-      case "translate":
-      case "sarvam_chat":
-      case "memory_links":
-      case "extract_page":
-        return null;
       default:
-        return null;
+        throw new Error("This action requires the GraceRead Linux app.");
     }
   }
 
@@ -1718,41 +1409,4 @@ export function installWebDemoIfBrowser() {
     unregisterListener: (_event: string, id: number) => callbacks.delete(id),
   };
   webDemoActive = true;
-
-  function injectPill() {
-    const mount = () => {
-      if (document.getElementById("graceread-web-demo-pill")) return;
-      const pill = document.createElement("div");
-      pill.id = "graceread-web-demo-pill";
-      Object.assign(pill.style, {
-        position: "fixed", left: "16px", bottom: "16px", zIndex: "2147483000",
-        display: "flex", alignItems: "center", gap: "8px", padding: "8px 12px",
-        borderRadius: "9999px", background: "rgba(255,254,252,0.86)",
-        backdropFilter: "blur(18px)", border: "1px solid rgba(20,21,26,0.12)",
-        boxShadow: "0 8px 24px -12px rgba(15,23,42,0.28)",
-        font: "500 12px/1.3 system-ui, sans-serif", color: "#14151A",
-      });
-      const link = document.createElement("a");
-      link.href = LATEST_RELEASE_FALLBACK_URL;
-      link.target = "_blank";
-      link.rel = "noreferrer";
-      link.textContent = "Interactive Web Demo · Download Linux v1.0.0 AppImage ↗";
-      link.style.color = "inherit";
-      link.style.textDecoration = "none";
-      void resolveLatestAppImageUrl().then((url) => {
-        link.href = url;
-      });
-      const close = document.createElement("button");
-      close.type = "button";
-      close.textContent = "×";
-      close.setAttribute("aria-label", "Dismiss demo notice");
-      close.style.cssText = "border:0;background:transparent;cursor:pointer;font-size:16px;line-height:1;padding:0 2px;color:#475166";
-      close.onclick = () => pill.remove();
-      pill.append(link, close);
-      document.body.append(pill);
-    };
-    if (document.body) mount();
-    else window.addEventListener("DOMContentLoaded", mount, { once: true });
-  }
-  injectPill();
 }

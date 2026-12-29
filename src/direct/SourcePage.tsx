@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { localError, readPage, render, type Anchor, type Note, type Page, type Source } from "./library";
 import type { Evidence } from "./editions";
 import { Scan } from "./Scan";
+import { isWebDemoMode } from "./webDemo";
 
 type Props = {
   source: Source;
@@ -214,7 +215,7 @@ export function SourcePage({
       )}
       {pdf && data && (
         <>
-          {data.sparse && !evidence && !peek && (
+          {data.sparse && !evidence && !peek && !isWebDemoMode() && (
             <Scan
               id={id}
               page={page}
@@ -230,7 +231,7 @@ export function SourcePage({
           >
             <img
               src={image}
-              alt={"Original PDF, page " + page}
+              alt={(isWebDemoMode() ? "Reconstructed sample, page " : "Original PDF, page ") + page}
               draggable={false}
               onLoad={() => setLoaded(true)}
               onError={() => setError("Could not display this page.")}

@@ -13,6 +13,10 @@ import { KeepCard } from "./KeepCard";
 import type { KeptCandidate } from "./kept";
 import { VoiceCapsule } from "./VoiceCapsule";
 import { SketchCritique } from "./SketchCritique";
+import { isWebDemoMode } from "./webDemo";
+import { DemoDownload, DemoImportNotice, DemoSavedNotice } from "./demo/DemoMenu";
+import { DemoStartingPoint } from "./demo/DemoEntry";
+import { reportKept } from "./demo/demoState";
 import "./publication.css";
 
 // Preserve the published string. Only exact, unambiguous mentions within the
@@ -135,6 +139,7 @@ export function Publication(props: PublicationProps) {
 type Drawer = {mode: DrawerMode; at: number; reference?: Reference};
 
 function EditionReader({source, opening, reduce, close, openDirect}: PublicationProps & {openDirect: () => void}) {
+  const demo = isWebDemoMode();
   const {edition} = opening;
   const {summary, blueprint} = edition;
   const position = useEditionPosition(opening);
@@ -234,7 +239,8 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
   }
 
   function citation(at: number, item: Evidence, status?: Status, key?: number) {
-    const label = "View source · p. " + item.page + " · words " + (item.range[0] + 1) + "–" + item.range[1];
+    const label = (demo ? "Open Source Aperture · sample" : "View source") +
+      " · p. " + item.page + " · words " + (item.range[0] + 1) + "–" + item.range[1];
     return <button className="citation" key={key ?? label} title={label} aria-label={label}
       onMouseDown={event => event.preventDefault()}
       onClick={event => inspect("source", at, event.currentTarget, {item, status})}>[p. {item.page}]</button>;
@@ -338,7 +344,7 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
     return () => window.removeEventListener("keydown", key);
   }, [drawer, leaving, jump, latest, prepared, card, outline, preferences]);
 
-  const sourceLabel = source.format === "pdf" ? "Source PDF" : "Source";
+  const sourceLabel = demo ? "Source Aperture" : source.format === "pdf" ? "Source PDF" : "Source";
   const reference = drawer && (drawer.reference ?? firstReference(prepared[drawer.at]));
   const sourceOpen = drawer?.mode === "source";
   function splitSource(button: HTMLButtonElement) {
@@ -346,7 +352,7 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
     else inspect("source", index, button);
   }
   return <ReadingContext.Provider value={current}>
-  <main className="publication" data-edition-id={current.edition_id} data-beat-id={current.beat_id}
+  <main className="publication" data-web-demo={demo || undefined} data-edition-id={current.edition_id} data-beat-id={current.beat_id}
     aria-busy={!ready} data-reduce={reduce} data-split={!!drawer}
     onPointerMove={event => { if (event.clientY <= 52) setTucked(false); }}
     onPointerDownCapture={event => {
@@ -362,7 +368,7 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
           aria-expanded={outline} onClick={() => setOutline(!outline)}>Outline</button>
         <nav aria-label="Beat navigation">
           <button aria-label="Previous beat" disabled={!ready || !index} onClick={() => jump(index - 1)}>←</button>
-          <small>{padded(index + 1)} / {padded(prepared.length)}</small>
+          <small>{demo && "Beat "}{padded(index + 1)} / {padded(prepared.length)}</small>
           <button aria-label="Next beat" disabled={!ready || index === prepared.length - 1}
             onClick={() => jump(index + 1)}>→</button>
         </nav>
@@ -385,15 +391,18 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
               update({guidanceSnoozed: !state.guidanceSnoozed});
               setPreferences(false);
               preferenceButton.current?.focus();
-            }}>{state.guidanceSnoozed ? "Restore guidance" : "Snooze guidance"}</button>
+            }}>{state.guidanceSnoozed ? "Restore" : "Snooze"}{demo ? " diagram guidance" : " guidance"}</button>
             <button disabled={!ready} onClick={() => {
               setPreferences(false);
               void requestLeave(openDirect);
             }}>Open in Direct Reader</button>
+            {demo && <DemoDownload />}
           </div>}
         </div>
       </div>
     </header>
+    {demo && <><DemoImportNotice /><DemoSavedNotice /></>}
+    {demo && !ready && <div className="waiting" role="status">Opening Interactive Edition…</div>}
     <div className="edition-activity" inert={leaving}><ActivityPill onlyActive /></div>
     <div className="spread" inert={!ready || leaving}>
       <div className="narrative" ref={pane} tabIndex={0} aria-label="Edition text" onScroll={() => {
@@ -413,19 +422,23 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
           }} />
           <article className="edition-article">
             <header className="paper-hero">
-              <div className="eyebrow">Edition {summary.version} · {prepared.length} verified beats · {source.format} · {scopeLabel(summary.scope, source)}</div>
+              <div className="eyebrow">{demo ? <>Sample Interactive Edition · {prepared.length} prepared beats</> :
+                <>Edition {summary.version} · {prepared.length} verified beats · {source.format} · {scopeLabel(summary.scope, source)}</>}</div>
               <h1>{blueprint.title || source.title}</h1>
               {summary.scope.intention && <p>{summary.scope.intention}</p>}
+              {demo && <DemoStartingPoint />}
               <div className="quick-actions">
                 <button onClick={() => {
                   setTucked(false);
                   if (narrate.current) narrate.current.click();
                   else instruments.current?.querySelector<HTMLButtonElement>(".voice button")?.focus();
-                }}>Listen ({language.slice(0,2).toUpperCase()})</button>
-                <button aria-pressed={sourceOpen} onClick={e => splitSource(e.currentTarget)}>Split {sourceLabel}</button>
-                <button onClick={e => inspect("critique", index, e.currentTarget)}>Test Understanding (Critique)</button>
-                <button onClick={() => stageItem(index)}>Keep Takeaways</button>
+                }}>{demo ? "Narrate this beat" : "Listen (" + language.slice(0,2).toUpperCase() + ")"}</button>
+                <button aria-pressed={sourceOpen} onClick={e => splitSource(e.currentTarget)}>{demo ? "Split Source" : "Split " + sourceLabel}</button>
+                <button onClick={e => inspect("critique", index, e.currentTarget)}>{demo ? "Critique · Test your understanding" : "Test Understanding (Critique)"}</button>
+                <button onClick={() => stageItem(index)}>{demo ? "Keep this beat" : "Keep Takeaways"}</button>
+                {demo && <button onClick={() => void requestLeave(openDirect)}>Open in Direct Reader</button>}
               </div>
+              {demo && <small className="demo-voice-note">Browser voices read one beat in its original text. Voice availability varies. The Linux app offers 11 Sarvam language options.</small>}
             </header>
             {prepared.map((item, i) => {
               const {beat, edges} = item;
@@ -521,7 +534,8 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
     </div>
     {card && <KeepCard items={items} exiting={!!pendingExit.current}
       cancel={() => { pendingExit.current = undefined; setCard(false); }}
-      finish={() => {
+      finish={saved => {
+        if (demo && saved) reportKept();
         setItems([]);
         setCard(false);
         const done = pendingExit.current;

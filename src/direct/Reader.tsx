@@ -16,6 +16,8 @@ import { PageBrowser } from "./PageBrowser";
 import { useInk } from "./Ink";
 import { Compose } from "./Compose";
 import { Editor, Notes, Search, type Draft } from "./Tools";
+import { isWebDemoMode } from "./webDemo";
+import { DemoImportNotice, DemoSavedNotice } from "./demo/DemoMenu";
 
 type Panel = "Navigate" | "Compose Edition" | "External activity" | "Find" | "Notes";
 
@@ -27,6 +29,7 @@ export function Reader({
   close: (input?: File[] | string) => void;
 }) {
   const { id, pageCount, title } = source;
+  const demo = isWebDemoMode();
   const bookmarkKey = "graceread.bookmarks.v1:" + id;
   const [bookmarks, setBookmarks] = useState<number[] | null>(() => {
     try {
@@ -208,7 +211,7 @@ export function Reader({
     const keyboard = (event: KeyboardEvent) => {
       if (event.ctrlKey && event.key.toLowerCase() === "o") {
         event.preventDefault();
-        if (!draft && !leaving) chooser.current?.click();
+        if (!demo && !draft && !leaving) chooser.current?.click();
         return;
       }
       if (draft || leaving || event.defaultPrevented) return;
@@ -284,19 +287,19 @@ export function Reader({
         if (e.buttons === 0) setNearTop(e.clientY <= 56);
       }}
       onPointerLeave={() => setNearTop(false)}
-      onDragOver={event => {
+      onDragOver={demo ? undefined : event => {
         event.preventDefault();
         if (!draft && event.dataTransfer.types.includes("Files")) setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
-      onDrop={event => {
+      onDrop={demo ? undefined : event => {
         event.preventDefault();
         setDragging(false);
         if (draft) return;
         const files = event.dataTransfer.files;
         if (files.length) void leave(Array.from(files));
       }}
-      onPaste={event => {
+      onPaste={demo ? undefined : event => {
         if (draft || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
         const url = event.clipboardData.getData("text/plain").trim();
         if (/^https?:\/\//i.test(url)) {
@@ -305,13 +308,14 @@ export function Reader({
         }
       }}
     >
-      {dragging && <div className="drop"><span>Drop to open or compose</span></div>}
-      <input hidden multiple type="file" ref={chooser} accept={extensions} disabled={!!draft || leaving}
+      {demo && <><DemoImportNotice /><DemoSavedNotice /></>}
+      {!demo && dragging && <div className="drop"><span>Drop to open or compose</span></div>}
+      {!demo && <input hidden multiple type="file" ref={chooser} accept={extensions} disabled={!!draft || leaving}
         onChange={event => {
           const files = event.currentTarget.files;
           if (files?.length) void leave(Array.from(files));
           event.currentTarget.value = "";
-        }} />
+        }} />}
       <header ref={header} className="reader-head" inert={leaving} data-visible={nearTop || pinBar || !!panel || !!draft}
         onPointerLeave={event => {
           if (event.currentTarget.contains(document.activeElement)
@@ -326,7 +330,7 @@ export function Reader({
               <path d="M5 2h6l-1 5 3 3H3l3-3zM8 10v5"/>
             </svg>
           </button>
-          <h1 title={title}>{title}</h1>
+          <h1 title={title}>{demo && "Sample · "}{title}</h1>
           {(["back", "forward"] as const).map(dir =>
             <button key={dir} disabled={!history[dir].length} aria-label={"Jump " + dir}
               title={dir === "back" ? "Back · Alt+←" : "Forward · Alt+→"}
@@ -353,12 +357,14 @@ export function Reader({
           >
             {selection ? "Annotate" : "Add note"}
           </button>
-          <button aria-expanded={panel === "External activity"} aria-pressed={panel === "External activity"}
-            onClick={() => setPanel(panel === "External activity" ? null : "External activity")}>
-            Activity {running > 0 || recovery ? <span role="status">{running ? running + " active" : "Review"}</span> : null}
-          </button>
-          <button className="compose-cta" aria-expanded={panel === "Compose Edition"}
-            onClick={() => setPanel(panel === "Compose Edition" ? null : "Compose Edition")}>Compose Interactive Edition</button>
+          {!demo && <>
+            <button aria-expanded={panel === "External activity"} aria-pressed={panel === "External activity"}
+              onClick={() => setPanel(panel === "External activity" ? null : "External activity")}>
+              Activity {running > 0 || recovery ? <span role="status">{running ? running + " active" : "Review"}</span> : null}
+            </button>
+            <button className="compose-cta" aria-expanded={panel === "Compose Edition"}
+              onClick={() => setPanel(panel === "Compose Edition" ? null : "Compose Edition")}>Compose Interactive Edition</button>
+          </>}
         </nav>
       </header>
       <div className="reading" inert={leaving}>

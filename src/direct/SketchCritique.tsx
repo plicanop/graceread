@@ -1,6 +1,7 @@
 import type { PreparedBeat } from "./readingState";
 import type { Cite } from "./VisualStage";
 import { useState } from "react";
+import { isWebDemoMode } from "./webDemo";
 import { compareSketch, type CritiqueComparison, type SketchEdge, type SketchNode,
   type CleanReconstruction, type EdgeClassification, type NodeClassification } from "./critique";
 
@@ -72,7 +73,8 @@ export function SketchCritique({edition, snapshot, send, full, cite}: {
         Compare the concepts alone. An unsupported arrow may still be possible.</p>}
     {!!concepts.length && step === 0 && <fieldset disabled={busy}>
       <h3>Build your sketch</h3>
-      <p>Use your own words or start with a concept from this beat.</p>
+      {isWebDemoMode() ? <p>Choose two concepts, then name the arrow between them. This sample checks names and arrow direction against the diagram. Try its exact labels first.</p> :
+        <p>Use your own words or start with a concept from this beat.</p>}
       <div className="sketch-chips">
         {concepts.filter(n => !hasNode(n.label)).slice(0, 6).map(n =>
           <button key={n.id} onClick={() => addNode(n.label)}>+ {n.label}</button>)}
@@ -136,6 +138,7 @@ export function SketchCritique({edition, snapshot, send, full, cite}: {
     </>}
     {step === 2 && reconstruction && <>
       <h3>Clean reconstruction</h3>
+      {isWebDemoMode() && !!reconstruction.length && <p>Keep this text outline of the diagram and a link back to this beat.</p>}
       {!reconstruction.length && <p>This beat has too little linked evidence for a reconstruction.</p>}
       {reconstruction.map((line,i) => <p className="reconstructed" key={i}>{line}</p>)}
       <button className="solid" disabled={full || !reconstruction.length}

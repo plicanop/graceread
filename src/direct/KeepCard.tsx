@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { isWebDemoMode } from "./webDemo";
 import { commitKeepCard, previewKnownGroundDiff, type KeptCandidate, type KnownGroundDiff } from "./kept";
 
 export function KeepCard({items, exiting, cancel, finish}: {
-  items: KeptCandidate[]; exiting: boolean; cancel: () => void; finish: () => void;
+  items: KeptCandidate[]; exiting: boolean; cancel: () => void; finish: (saved: boolean) => void;
 }) {
   const card = useRef<HTMLDialogElement>(null);
   const [diff, setDiff] = useState<KnownGroundDiff>();
@@ -24,7 +25,7 @@ export function KeepCard({items, exiting, cancel, finish}: {
       setDiff(result);
       setSelected(result.entries.filter(({classification: c}) => c === "Added" || "Refined" in c)
         .map(entry => entry.proposed.id));
-    }, () => { if (!closed) setError("Could not preview changes to Known Ground."); });
+    }, () => { if (!closed) setError(isWebDemoMode() ? "Could not preview these items." : "Could not preview changes to Known Ground."); });
     return () => { closed = true; };
   }, [items, attempt]);
 
@@ -33,7 +34,7 @@ export function KeepCard({items, exiting, cancel, finish}: {
     setError("");
     try {
       await commitKeepCard(items, selected);
-      finish();
+      finish(true);
     } catch {
       setError("Could not keep this selection. Review the changes and retry.");
       setBusy(false);
@@ -47,7 +48,9 @@ export function KeepCard({items, exiting, cancel, finish}: {
         <h2>{exiting ? "Keep before leaving?" : "Keep Card"}</h2>
         <button disabled={busy} onClick={cancel} aria-label="Return to publication">×</button>
       </div>
-      <small>Known Ground · {items.length} / 3</small>
+      {isWebDemoMode() && <p>Choose what to save to your Kept canvas in this browser. Closing keeps the list for review. Discard clears it.</p>}
+      <small>{isWebDemoMode() ? "Items for review" : "Known Ground"} · {items.length} / 3</small>
+      {isWebDemoMode() && items.length >= 3 && <p role="status">Card full. Save or discard these items before adding another.</p>}
       {!diff && !error && <p role="status">Checking changes…</p>}
       {diff?.entries.map(({proposed, classification}) => {
         const conflict = classification !== "Added" && "ContradictsExisting" in classification
@@ -64,7 +67,7 @@ export function KeepCard({items, exiting, cancel, finish}: {
       })}
       {error && <p role="alert">{error} <button onClick={() => setAttempt(a => a + 1)}>Refresh</button></p>}
       <div className="row">
-        <button disabled={busy} onClick={finish}>Discard</button>
+        <button disabled={busy} onClick={() => finish(false)}>Discard</button>
         <button className="solid" disabled={busy || !diff || !selected.length} onClick={keep}>
           {busy ? "Keeping…" : "Keep Selected"}
         </button>

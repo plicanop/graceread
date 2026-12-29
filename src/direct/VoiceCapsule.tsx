@@ -222,6 +222,7 @@ export function VoiceCapsule({edition, beat, prose, paused, track, onActive, tri
   }, [edition, beat, track, stop, onActive, fail]);
 
   useEffect(() => {
+    if (isWebDemoMode()) return;
     function shortcut(event: KeyboardEvent) {
       if (paused || event.repeat || !event.altKey || event.code !== "KeyV") return;
       event.preventDefault();
@@ -241,26 +242,28 @@ export function VoiceCapsule({edition, beat, prose, paused, track, onActive, tri
   }, []);
 
   const expanded = mode !== "idle" && mode !== "error";
-  return <div className="voice" role="group" aria-label="Voice and thinking" ref={group} data-expanded={expanded}>
-    {!expanded && <button ref={trigger} disabled={paused || !prose.trim()} title="Narrate this beat · Alt+V to speak"
+  const demo = isWebDemoMode();
+  return <div className="voice" role="group" aria-label={demo ? "Browser narration" : "Voice and thinking"} ref={group} data-expanded={expanded}>
+    {!expanded && <button ref={trigger} disabled={paused || !prose.trim()}
+      title={demo ? "Narrate this beat with a browser voice" : "Narrate this beat · Alt+V to speak"}
       onClick={() => void narrate(language)}>Narrate</button>}
     {mode !== "conversation" && <label className="voice-language">
-      <select aria-label="Narration language" value={language} disabled={paused}
+      <select aria-label={demo ? "Browser voice language" : "Narration language"} value={language} disabled={paused}
         onChange={event => {
           const code = event.target.value;
           changeLanguage(code);
           if (expanded) void narrate(code);
         }}>
         {SUPPORTED_VOICE_LANGUAGES.map(({code, shortLabel, label}) =>
-          <option value={code} key={code} aria-label={label} title={label}>{shortLabel}</option>)}
+          <option value={code} key={code} aria-label={label} title={label}>{demo ? label : shortLabel}</option>)}
       </select>
     </label>}
     {expanded && <>
-      <span className="amplitude" aria-hidden="true"><span ref={meter} /></span>
+      {!demo && <span className="amplitude" aria-hidden="true"><span ref={meter} /></span>}
       {mode !== "conversation" && <button onClick={pauseOrResume}>
         {mode === "paused" ? "Resume" : "Pause"}
       </button>}
-      <button title="Stop immediately · Alt+V to speak" onClick={stop}>Stop</button>
+      <button title={demo ? "Stop narration" : "Stop immediately · Alt+V to speak"} onClick={stop}>Stop</button>
     </>}
     {status && <div className="voice-status glass" role="status">
       <span>{status}</span>

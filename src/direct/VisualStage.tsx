@@ -5,6 +5,7 @@ import { render, type Source } from "./library";
 import { SourcePage } from "./SourcePage";
 import { reset, type PreparedBeat, type Selection } from "./readingState";
 import { inScope } from "./scope";
+import { isWebDemoMode } from "./webDemo";
 
 export type Inspect = (selection: Selection) => void;
 export type Cite = (item: Evidence, status?: Status) => React.ReactNode;
@@ -49,7 +50,7 @@ function OriginalPage({id, page}: {id: string; page: number}) {
     };
   }, [id, page, visible, failed]);
   return <span className="page-preview" ref={host}>{failed ?
-    <small>Page image unavailable. See the caption and citations.</small> : url ? <img src={url} alt={"Original page " + page} onError={() => setFailed(true)}
+    <small>Page image unavailable. See the caption and citations.</small> : url ? <img src={url} alt={(isWebDemoMode() ? "Sample page " : "Original page ") + page} onError={() => setFailed(true)}
     onLoad={e => { if (e.currentTarget.naturalWidth < 240) setFailed(true); }} /> : <small>Opening page…</small>}</span>;
 }
 
@@ -228,6 +229,7 @@ export function VisualStage(props: FigureProps & {
   guidance: boolean; dismissGuidance: () => void;
 }) {
   const {snapshot, selection, inspect, hover, cite, guidance, dismissGuidance} = props;
+  const demo = isWebDemoMode();
   const {nodes, edges, beat} = snapshot;
   const node = nodes.find(n => n.id === selection.selectedNodeId);
   const edge = edges.find(e => e.index === selection.selectedEdgeIndex);
@@ -251,7 +253,7 @@ export function VisualStage(props: FigureProps & {
       <small>{nodes.length} {nodes.length === 1 ? "concept" : "concepts"} · {edges.length} {edges.length === 1 ? "link" : "links"}</small>
       <button onClick={resetView}>Reset view</button>
     </div>
-    {drawing ? <div className="artwork" ref={area} tabIndex={0} aria-label="Verified topology">
+    {drawing ? <div className="artwork" ref={area} tabIndex={0} aria-label={demo ? "Sample concept diagram" : "Verified topology"}>
       <div className="diagram" style={{width: drawing.width, minWidth: drawing.width * .82,
         aspectRatio: drawing.width / drawing.height}}>
         <img src={drawing.src} alt={nodes.map(n => n.label).join(", ")} onError={onError} />
@@ -269,9 +271,11 @@ export function VisualStage(props: FigureProps & {
               width:width * 100 / drawing.width + "%", height:height * 100 / drawing.height + "%"}}
             onClick={() => inspect(target)} />)}
       </div>
-    </div> : <p>{nodes.length ? "Drawing unavailable. Explore the verified concepts below." :
+    </div> : <p>{nodes.length ? (demo ? "Drawing unavailable. Explore the concepts below." : "Drawing unavailable. Explore the verified concepts below.") :
       "This beat has no mapped diagram. Open the source to check its evidence."}</p>}
-    {guidance && !!nodes.length && <small>Tab to a concept or link, then press Enter to see its evidence.</small>}
+    {guidance && !!nodes.length && <small>{demo ?
+      "Select a concept or arrow to inspect its evidence. You can also use Tab and Enter." :
+      "Tab to a concept or link, then press Enter to see its evidence."}</small>}
     <div className="inspection" aria-live="polite">
       {node && <p><strong>{node.label}</strong> {cite(node.evidence)}</p>}
       {edge ? <>
@@ -308,7 +312,7 @@ export function Aperture({reference, source, edition, index, dismiss}: {
     view.scrollLeft += rect.left - bounds.left + (rect.width - bounds.width) / 2;
     view.scrollTop += rect.top - bounds.top + (rect.height - bounds.height) / 2;
   }, [zoom]);
-  return <section className="source-aperture" aria-label="Source evidence">
+  return <section className="source-aperture" aria-label={isWebDemoMode() ? "Source Aperture" : "Source evidence"}>
     <div className="row">
       <button onClick={dismiss}>← Return to Beat {index + 1}</button>
       {evidence && <div className="zoom-controls" role="group" aria-label="Source zoom">
@@ -320,7 +324,7 @@ export function Aperture({reference, source, edition, index, dismiss}: {
     {!evidence ? <p>No source passage is linked to this beat.</p> :
       !inScope(edition.summary.scope, source, evidence.page) ?
         <p role="alert">Unresolved evidence. This page is outside the edition’s scope.</p> : <>
-        <small>Page {evidence.page} · Words {evidence.range[0] + 1}–{evidence.range[1]}
+        <small>{isWebDemoMode() && "Reconstructed sample · "}Page {evidence.page} · Words {evidence.range[0] + 1}–{evidence.range[1]}
           {status && " · " + status[0].toUpperCase() + status.slice(1)}</small>
         <blockquote tabIndex={0}><mark>{evidence.quote}</mark></blockquote>
         <div className="evidence" ref={area} style={{"--page-width": zoom + "%"} as CSSProperties}>
