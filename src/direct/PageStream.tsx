@@ -16,7 +16,7 @@ export function usePageView(source: Source, page: number) {
   const [size, setSize] = useState({width: 0, height: 0});
   const [mode, setMode] = useState<Mode>("Continuous Scroll");
   const [scale, setScale] = useState<Scale>("Auto Fit");
-  const [overviewScale, setOverviewScale] = useState<Scale>(24);
+  const [overviewScale, setOverviewScale] = useState<Scale>("Auto Fit");
   const [jump, setJump] = useState({page: source.page, offset: source.offset});
   const [ratio, setRatio] = useState(1.36);
   const overview = mode === "Overview Mode";
@@ -24,12 +24,13 @@ export function usePageView(source: Source, page: number) {
   const double = mode === "Double Page";
   const setting = overview ? overviewScale : scale;
   const available = Math.max(100, size.width - 40);
-  const across = double ? (available - 18) / 2 : available;
-  const tall = Math.max(100, (size.height - 112) / ratio);
+  const columns = overview ? (size.width <= 840 ? 2 : 3) : double ? 2 : 1;
+  const across = overview ? Math.floor((available - 18 * (columns - 1)) / columns) :
+    double ? (available - 18) / 2 : available;
+  const tall = Math.max(100, (size.height - 112) / (overview ? 1.36 : ratio));
   const width = Math.round(typeof setting === "number" ? setting * baseWidth / 100 :
     setting === "Fit Width" ? across : setting === "Fit Height" ? tall :
-    continuous ? Math.min(baseWidth, across) : Math.min(across, tall));
-  const columns = overview ? Math.max(1, Math.floor((available + 18) / (width + 18))) : double ? 2 : 1;
+    overview ? across : continuous ? Math.min(baseWidth, across) : Math.min(across, tall));
   const first = continuous || overview ? 1 : double ? page - (page - 1) % 2 : page;
   const count = continuous || overview ? source.pageCount : Math.min(columns, source.pageCount - first + 1);
   const percent = width * 100 / baseWidth;
@@ -56,17 +57,27 @@ export function usePageView(source: Source, page: number) {
       event.preventDefault();
       delta += event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientHeight : 1);
       if (frame) return;
-      const slot = (event.target as Element).closest<HTMLElement>(".page-slot") ??
-        el.querySelector<HTMLElement>('[data-page="' + page + '"]');
-      if (!slot) return;
-      const box = slot.getBoundingClientRect();
       const {clientX: x, clientY: y} = event;
+      let slot = (event.target as Element).closest<HTMLElement>(".page-slot");
+      // In the gutters, anchor to the nearby row even if the selection is far offscreen.
+      if (!slot && overview) {
+        const grid = el.querySelector<HTMLElement>(".page-grid");
+        if (grid) {
+          const box = grid.getBoundingClientRect();
+          const row = Math.floor((y - box.top + 22) / (width * 1.36 + 44));
+          const col = clamp(Math.floor((x - box.left + 9) / (width + 18)), 0, columns - 1);
+          slot = grid.children[clamp(row * columns + col, 0, grid.childElementCount - 1)] as HTMLElement;
+        }
+      }
+      const sheet = slot ?? getSlot(viewport, page);
+      if (!sheet) return;
+      const box = sheet.getBoundingClientRect();
       frame = requestAnimationFrame(() => {
         frame = 0;
         const next = clamp(percent * Math.exp(-delta * .002), min, 500);
         delta = 0;
         if (Math.round(next * baseWidth / 100) === width) return;
-        anchor.current = {page: Number(slot.dataset.page), x, y, fx: (x-box.left)/box.width, fy: (y-box.top)/box.height};
+        anchor.current = {page: Number(sheet.dataset.page), x, y, fx: (x-box.left)/box.width, fy: (y-box.top)/box.height};
         zoom(next);
       });
     }
@@ -76,10 +87,10 @@ export function usePageView(source: Source, page: number) {
       stage.removeEventListener("wheel", wheel);
       cancelAnimationFrame(frame);
     };
-  }, [page, percent, width, min, zoom]);
+  }, [page, percent, width, min, zoom, overview, columns]);
 
-  const navigate = useCallback((next: number, offset = 0) => {
-    if (overview) setMode("Continuous Scroll");
+  const navigate = useCallback((next: number, offset = 0, focus = true) => {
+    if (overview && focus) setMode("Continuous Scroll");
     setJump({page: next, offset});
   }, [overview]);
   return {viewport, page, jump, navigate, mode, setMode, overview, continuous, double, first, count,
@@ -168,6 +179,7 @@ type SlotProps = {
   page: number;
   width: number;
   overview: boolean;
+  active: boolean;
   visible: boolean;
   bookmarked: boolean;
   target?: Anchor;
@@ -177,7 +189,7 @@ type SlotProps = {
   drawing: boolean;
 };
 
-const Slot = memo(function Slot({source, page, width, overview, visible, bookmarked, target, notes, select, ready, drawing}: SlotProps) {
+const Slot = memo(function Slot({source, page, width, overview, active, visible, bookmarked, target, notes, select, ready, drawing}: SlotProps) {
   const slot = useRef<HTMLDivElement>(null);
   const [ratio, setRatio] = useState(1.36);
   const [loaded, setLoaded] = useState(false);
@@ -187,8 +199,8 @@ const Slot = memo(function Slot({source, page, width, overview, visible, bookmar
   const onReady = useCallback((n: number, aspect?: number) => {
     setLoaded(true);
     if (aspect) setRatio(aspect);
-    ready(n, aspect);
-  }, [ready]);
+    if (!overview) ready(n, aspect);
+  }, [ready, overview]);
   useLayoutEffect(() => {
     if (!loaded || !visible || overview) return;
     const el = slot.current!;
@@ -201,14 +213,16 @@ const Slot = memo(function Slot({source, page, width, overview, visible, bookmar
   const ribbon = useMemo(() => bookmarked && <span className="ribbon" aria-label="Bookmarked" />, [bookmarked]);
   const overlay = useMemo(() => <>{ribbon}{!drawing && <SavedInk id={source.id} page={page}/>}</>,
     [ribbon, drawing, source.id, page]);
-  return <div className="page-slot" data-page={page} ref={slot}
-    style={{height: overview ? width * 1.36 : !loaded || !visible ? width * ratio : undefined}}>
-    {overview ? <button className="tile" aria-label={"Read page " + page}>
+  return <div className="page-slot" data-page={page} ref={slot} data-active={active || undefined}
+    style={{height: overview ? (drawing ? undefined : width * 1.36) : !loaded || !visible ? width * ratio : undefined}}>
+    {overview && !drawing ? <button className="tile" aria-label={"Select page " + page} aria-current={active ? "page" : undefined}
+      title="Double-click or press Enter to focus page">
       {visible && <Preview source={source} page={page} large={width > 380}/>}
-      {ribbon}<small>{page}</small>
+      {visible && overlay}
     </button> : visible && <StreamPage source={source} page={page} offset={0}
       zoom={source.format === "pdf" ? baseWidth : width} notes={notes}
       select={select} target={target} onReady={onReady} overlay={overlay} />}
+    {overview && <small>{page}</small>}
   </div>;
 });
 
@@ -309,7 +323,8 @@ export function PageStream({view, source, bookmarks, notes, target, select, reme
       root.scrollTop += box.top - rect.top - 16 + (overview ? 0 : point.current.offset * height);
       if (changed || modeChanged || resized) {
         if (view.double && root.scrollWidth > root.clientWidth) root.scrollLeft += box.left - rect.left - 20;
-        else root.scrollLeft = overview ? 0 : Math.max(0, (root.scrollWidth - root.clientWidth) / 2);
+        else if (overview) root.scrollLeft += box.left - rect.left - (root.clientWidth - box.width) / 2;
+        else root.scrollLeft = Math.max(0, (root.scrollWidth - root.clientWidth) / 2);
       }
     }
   }, [jump, view.mode, view.ready, width, columns, loaded, target, viewport, anchor, continuous, overview, view.double]);
@@ -341,14 +356,30 @@ export function PageStream({view, source, bookmarks, notes, target, select, reme
   return <div className="viewport page-stream" tabIndex={0} aria-label="Document pages" ref={viewport}
     onScroll={event => track(event.currentTarget)}
     onClick={event => {
-      const el = (event.target as Element).closest<HTMLElement>(".page-slot");
-      if (overview && el) go(Number(el.dataset.page));
+      if (!overview) return;
+      const el = (event.target as Element).closest(".tile")?.closest<HTMLElement>(".page-slot");
+      if (!el) return;
+      const n = Number(el.dataset.page);
+      point.current = {page: n, offset: 0};
+      pendingMatch.current = undefined;
+      remember(n, 0);
+    }}
+    onDoubleClick={event => {
+      if (!overview) return;
+      const el = (event.target as Element).closest(".tile")?.closest<HTMLElement>(".page-slot");
+      if (el) go(Number(el.dataset.page));
+    }}
+    onKeyDown={event => {
+      if (overview && event.key === "Enter" && (event.target as Element).matches(".tile")) {
+        event.preventDefault();
+        go(Number((event.target as Element).closest<HTMLElement>(".page-slot")?.dataset.page));
+      }
     }}>
-    {view.ready && <div className="page-grid" data-continuous={continuous}
+    {view.ready && <div className="page-grid" data-continuous={continuous} data-overview={overview}
       style={{gridTemplateColumns: "repeat(" + Math.min(count, columns) + ", " + width + "px)"}}>
       {Array.from({length: count}, (_, i) => {
         const n = first + i;
-        return <Slot key={n} source={source} page={n} width={width} overview={overview}
+        return <Slot key={n} source={source} page={n} width={width} overview={overview} active={overview && page === n}
           visible={(!continuous && !overview) || n === page || (observedMode === view.mode && visible.has(n))}
           bookmarked={!!bookmarks?.includes(n)} notes={notes} target={target?.page === n ? target : undefined}
           select={select} ready={onReady} drawing={drawing && page === n} />;

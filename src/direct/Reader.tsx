@@ -127,7 +127,7 @@ export function Reader({
   }, [enqueue, leaving, draft]);
 
   const go = useCallback(
-    (next: number, anchor?: Anchor, travel?: "back" | "forward") => {
+    (next: number, anchor?: Anchor, travel?: "back" | "forward", focus = true) => {
       if (
         leaving ||
         draft ||
@@ -144,7 +144,7 @@ export function Reader({
       } else if (Math.abs(next - page) > 1) {
         setHistory({back: [point, ...history.back], forward: []});
       }
-      view.navigate(next, offset);
+      view.navigate(next, offset, focus);
       enqueue(next, offset);
       setSelection(null);
       setTarget(anchor ? { ...anchor } : undefined);
@@ -339,7 +339,7 @@ export function Reader({
           </button>
           <button title="Bookmark · Ctrl+B" aria-pressed={!!bookmarks?.includes(page)}
             onClick={() => toggleBookmark(page)}>Bookmark</button>
-          <button aria-pressed={ink.drawing} onClick={() => { setPanel(null); if (view.overview) go(page); ink.setDrawing(!ink.drawing); }}>Instant Draw</button>
+          <button aria-pressed={ink.drawing} onClick={() => { setPanel(null); ink.setDrawing(!ink.drawing); }}>Instant Draw</button>
           <button aria-pressed={pins.includes(page)} onClick={() => pins.includes(page) ? unpin(page) : setPins([...pins, page])}>Pin Page</button>
           <button aria-pressed={ruler} title="Reading ruler · R" onClick={() => setRuler(!ruler)}>Ruler</button>
           {(["Find", "Notes"] as const).map(name => <button key={name} aria-expanded={panel === name}
@@ -377,7 +377,7 @@ export function Reader({
           </div>
           {ink.overlay}
           {ink.error && <div role="alert" className="ink-error glass-frame">{ink.error}</div>}
-          {ink.dock(delta => go(page + delta), pageCount)}
+          {ink.dock(delta => go(page + delta, undefined, undefined, false), pageCount)}
           <div className="glass pager" hidden={ink.drawing}>
             <div role="group" aria-label="Page navigation">
               <button
