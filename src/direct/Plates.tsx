@@ -9,6 +9,7 @@ import type { Source } from "./library";
 
 const formats = { pdf: "PDF", markdown: "Markdown", epub: "EPUB", html: "Web snapshot" };
 const units = { pdf: "Page", markdown: "Section", epub: "Chapter", html: "Essay" };
+const sources = { pdf: "Original PDF", markdown: "Local text", epub: "Digital publication", html: "Saved article" };
 
 export function Plate({ doc, open, compose, peek }: {
   peek?: () => void;
@@ -100,11 +101,20 @@ export function Plate({ doc, open, compose, peek }: {
   const plate = useRef<HTMLButtonElement>(null);
   const fraction = edition ? (progress ? (progress.index + progress.offset) / edition.blueprint.beats.length : 0)
     : (doc.page - 1 + doc.offset) / doc.pageCount;
+  const specimen = !loading && !edition && !running.length;
+  const titleSize = doc.title.length > 100 ? "compact" : doc.title.length > 44 || /\S{16}/.test(doc.title) ? "small" : "normal";
   return (
-    <article className="work">
+    <article className="work" data-format={doc.format}>
       <button className="plate gr-plate" ref={plate} data-id={doc.id} aria-busy={loading || opening}
         aria-disabled={opening} onClick={peek ?? (() => void enter())} tabIndex={peek ? -1 : 0} title={doc.title}>
-        <span className="plate-title">{doc.title}</span>
+        {specimen && <span className="specimen eyebrow">
+          <span>{formats[doc.format]}</span>
+          <span>{doc.pageCount} {units[doc.format]}{doc.pageCount === 1 ? "" : "s"}</span>
+        </span>}
+        <span className="plate-title" data-size={titleSize}>{doc.title}</span>
+        {specimen && <span className="specimen imprint">
+          {doc.eligibility?.chapters[0]?.title || sources[doc.format]}
+        </span>}
         {!running.length && edition && <Topology key={edition.summary.id} edition={edition} />}
         {fraction > 0 && <span className="progress" style={{ width: fraction * 100 + "%" }} />}
       </button>
@@ -112,7 +122,7 @@ export function Plate({ doc, open, compose, peek }: {
       {!peek && <div className="plate-meta">
         <span>{formats[doc.format]} · {edition
           ? "Edition " + edition.summary.version + (progress ? " · Beat " + (progress.index + 1) +
-            " / " + edition.blueprint.beats.length : "")
+            "/" + edition.blueprint.beats.length : "")
           : units[doc.format] + " " + doc.page + " / " + doc.pageCount}</span>
         {earlier.length > 0 && <details className="versions">
           <summary>Earlier editions</summary>

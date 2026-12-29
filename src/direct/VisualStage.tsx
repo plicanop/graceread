@@ -54,11 +54,14 @@ function diagram(edition: Edition, snapshot: Snapshot, highlight: Selection) {
   if (groups.length !== edition.blueprint.nodes.length || links.length !== edition.blueprint.edges.length) return;
   const styles = getComputedStyle(document.documentElement);
   const accent = styles.getPropertyValue("--ink-accent").trim();
+  const ink = styles.getPropertyValue("--ink-primary").trim();
   const paper = styles.getPropertyValue("--paper-sheet").trim();
   const seen = new Set<string>();
   function paint(group: Element, ghost: boolean) {
-    if (ghost) group.setAttribute("opacity", "0.25");
-    else if (id !== null || selected) {
+    if (ghost) {
+      group.setAttribute("opacity", "0.45");
+      group.querySelectorAll(".gr-node-index").forEach(tag => tag.setAttribute("fill", ink));
+    } else if (id !== null || selected) {
       group.querySelectorAll("rect:not(.gr-edge-label-bg),path,line,circle,ellipse,polyline,polygon").forEach(shape => {
         shape.setAttribute("stroke", accent);
       });

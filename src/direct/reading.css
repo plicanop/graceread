@@ -79,7 +79,7 @@ h2 {
   display: flex;
   align-items: center;
   background: var(--gr-glass-fallback);
-  box-shadow: var(--gr-elevation);
+  box-shadow: inset 0 1px var(--gr-glass-light), var(--gr-elevation);
   border: var(--gr-glass-border);
   border-radius: var(--gr-radius-pill);
   padding: 4px;
@@ -152,7 +152,9 @@ small {
   align-items: center;
   gap: 22px;
   padding: 13px 22px;
-  border-bottom: 1px solid var(--line);
+  background: var(--paper-sheet);
+  z-index: var(--gr-z-annotation);
+  border-bottom: var(--gr-rule);
 }
 .reader-head h1 {
   flex: 1;
@@ -168,6 +170,7 @@ small {
   gap: 4px;
 }
 .reading {
+  position: relative;
   display: flex;
   min-height: 0;
 }
@@ -175,13 +178,16 @@ small {
   min-width: 0;
   flex: 1;
   position: relative;
+  background: var(--paper-sheet);
 }
+.stage:has(.sheet) { background: var(--paper-recess); }
+.stage .viewport { bottom: 78px; padding-bottom: 16px; }
 .viewport {
   position: absolute;
   inset: 0;
   overflow: auto;
   background: var(--gr-paper-tint);
-  padding: 22px 20px 86px;
+  padding: 22px 20px;
 }
 .viewport:focus-visible {
   outline-offset: -3px;
@@ -221,10 +227,9 @@ small {
 .marked {
   background: #e7be484f;
 }
-.match {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-  outline: 1px solid var(--accent);
-}
+.match, .wash { background: var(--gr-wash); }
+.evidence .words .match { background: transparent; }
+.evidence .words .wash { position: absolute; pointer-events: none; }
 .pager {
   position: absolute;
   bottom: 18px;
@@ -284,14 +289,36 @@ small {
   margin-top: 10px;
   overflow-wrap: anywhere;
 }
-aside {
-  width: clamp(300px, 27vw, 440px);
-  padding: 24px;
-  display: flex;
+.reading aside.glass {
+  position: absolute;
+  z-index: var(--gr-z-controls);
+  inset: 8px 22px auto auto;
+  width: min(92%, clamp(300px, 27vw, 440px));
+  max-height: calc(100% - 84px);
+  padding: 16px 20px 20px;
   flex-direction: column;
-  border-left: 1px solid var(--line);
-  gap: 18px;
+  align-items: stretch;
+  border-radius: var(--gr-radius-frame);
+  gap: 12px;
 }
+.reading aside .activity { background: transparent; }
+#reader-outline { width: min(248px, 92%); }
+#reader-outline:has(.page-index) { width: min(202px, 92%); }
+.tools-head h2 { font: 400 24px/1.2 var(--font-display); }
+.results.page-index {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(46px, 1fr));
+  gap: 3px;
+}
+.page-index small { grid-column: 1 / -1; border-bottom: var(--gr-rule); padding-bottom: 10px; }
+.results.page-index button {
+  font: var(--gr-type-meta);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  padding: 8px 0;
+  border: 0;
+}
+.page-index button[aria-current] { color: var(--accent); background: var(--paper-recess); text-decoration: underline; text-underline-offset: 4px; }
 .tools-head,
 .find,
 .result-count {
@@ -375,7 +402,7 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   button { transition: none; }
 }
-.viewport:has(.linear) { background: var(--gr-paper); }
+.stage .viewport:has(.linear) { background: var(--paper-sheet); }
 .linear {
   font: var(--gr-type-prose);
   max-width: var(--gr-measure);
@@ -416,14 +443,15 @@ button[aria-pressed=true], button[aria-current=true] { font-weight: 650; }
 .reader-head nav { flex-wrap: wrap; }
 .reader-head h1 { min-width: 0; }
 .reader-head > button { flex-shrink: 0; }
+.results.outline > button { padding-block: 12px; }
 .outline [aria-current] { background: var(--tint); border-left: 2px solid var(--accent); font-weight: 600; }
 .outline [aria-current] small { color: var(--accent); }
 .flow { font-kerning: normal; letter-spacing: -.008em; }
 @container (max-width: 840px) {
   .reader-head { flex-wrap: wrap; padding: 8px 12px; gap: 6px; }
   .reader-head nav { width: 100%; }
-  .reading { position: relative; }
-  .reading aside { position: absolute; inset: 0 0 0 auto; max-width: 95vw; background: var(--paper); }
+  .reading aside.glass { right: 12px; }
+  .reader-head nav { justify-content: flex-end; }
 }
 @container (max-width: 450px) {
   .pager button { padding-inline: 7px; }

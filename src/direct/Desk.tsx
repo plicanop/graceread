@@ -42,7 +42,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
   const [chosen, setChosen] = useState(resumeId);
   const [query, setQuery] = useState("");
   const [format, setFormat] = useState("");
-  const [scale, setScale] = useState(252);
+  const [scale, setScale] = useState(212);
   const [target, setTarget] = useState<Source>();
   const trigger = useRef<HTMLButtonElement | null>(null);
   const [dragging, setDragging] = useState(false);

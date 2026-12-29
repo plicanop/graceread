@@ -8,7 +8,7 @@
   scrollbar-width: thin;
   scrollbar-color: var(--rule-hairline) transparent;
 }
-small, .plate-meta, .folio, .index, .citation, .pager, .queue {
+small, .plate-meta, .specimen, .folio, .index, .citation, .pager, .queue, [role=status] {
   font-variant-numeric: tabular-nums;
 }
 .katex { font-size: 1.08em; }
