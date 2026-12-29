@@ -95,9 +95,12 @@ pub struct Store {
 }
 
 fn document(row: &Row<'_>) -> rusqlite::Result<Document> {
+    let title: String = row.get(1)?;
     Ok(Document {
         id: row.get(0)?,
-        title: row.get(1)?,
+        // Legacy rows can still carry raw Info-dictionary junk; sanitize on
+        // read as well as on import without touching the stored source or id.
+        title: super::title::sanitize(Some(&title), None),
         page_count: row.get(2)?,
         page: row.get(3)?,
         offset: row.get(4)?,
@@ -259,12 +262,13 @@ impl Store {
     pub fn insert(
         &mut self,
         id: &str,
-        fallback: &str,
+        filename: &str,
         temp: NamedTempFile,
         format: Format,
         parsed: Parsed,
     ) -> Result<Document> {
         let target = self.path(id, format)?;
+        let title = super::title::sanitize(parsed.title.as_deref(), Some(filename));
         let eligibility = serde_json::to_string(&parsed.eligibility).map_err(|_| BAD_INDEX)?;
         let tx = self
             .db
@@ -275,7 +279,7 @@ impl Store {
              ON CONFLICT(id) DO NOTHING",
             params![
                 id,
-                parsed.title.as_deref().unwrap_or(fallback),
+                title,
                 IR_VERSION,
                 parsed.pages.len() as u32,
                 format.as_str(),

@@ -43,6 +43,7 @@ pub fn run() {
             library::import_pdf,
             library::read_page,
             library::render_page,
+            library::render_plate_thumbnail,
             library::save_position,
             library::search_document,
             library::list_notes,

@@ -12,6 +12,12 @@
 //!   and `sarvam-105b-conversations` remain selectable fallbacks.
 //! - `GRACEREAD_COMPOSITION_BASE_URL` selects an official Sarvam base URL
 //!   (`https://api.sarvam.ai/v1` or `https://api.sarvam.ai/v2`).
+//! - `GRACEREAD_COMPOSITION_MAX_TOKENS` overrides the output budget, clamped
+//!   to `1024..=65536`. The default is `16384` so reasoning tokens counted
+//!   against `max_tokens` do not truncate structured JSON passes.
+//! - `GRACEREAD_COMPOSITION_REASONING_EFFORT` selects `none`, `low`, `medium`,
+//!   `high` or `max`. DeepSeek V4.1 Flash defaults to `low`; `sarvam-105b*`
+//!   fallbacks omit the field entirely.
 
 use super::client;
 use crate::composition::{CompositionTransport, PassRequest};
@@ -28,8 +34,14 @@ pub const DEFAULT_COMPOSITION_MODEL: &str = TOKEN_FACTORY_MODEL;
 pub const COMPOSITION_MODEL: &str = DEFAULT_COMPOSITION_MODEL;
 pub const COMPOSITION_MODEL_ENV: &str = "GRACEREAD_COMPOSITION_MODEL";
 pub const COMPOSITION_BASE_URL_ENV: &str = "GRACEREAD_COMPOSITION_BASE_URL";
+pub const COMPOSITION_MAX_TOKENS_ENV: &str = "GRACEREAD_COMPOSITION_MAX_TOKENS";
+pub const COMPOSITION_REASONING_EFFORT_ENV: &str = "GRACEREAD_COMPOSITION_REASONING_EFFORT";
 pub const DEFAULT_COMPOSITION_BASE_URL: &str = "https://api.sarvam.ai/v2";
-pub const MAX_OUTPUT_TOKENS: u32 = 8192;
+pub const MAX_OUTPUT_TOKENS: u32 = 16384;
+pub const MIN_OUTPUT_TOKENS: u32 = 1024;
+pub const MAX_OUTPUT_TOKENS_LIMIT: u32 = 65536;
+pub const DEFAULT_REASONING_EFFORT: &str = "low";
+const REASONING_EFFORTS: [&str; 5] = ["none", "low", "medium", "high", "max"];
 const MAX_PREFIX_BYTES: usize = 512 * 1024;
 const MAX_PROMPT_BYTES: usize = 512 * 1024;
 const MAX_RESPONSE_BYTES: usize = 512 * 1024;
@@ -122,24 +134,87 @@ fn parse_base_url(value: Option<&str>) -> Result<Url, JobError> {
     Ok(url)
 }
 
+fn parse_max_tokens(value: Option<&str>) -> Result<u32, JobError> {
+    let Some(raw) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(MAX_OUTPUT_TOKENS);
+    };
+    let parsed: u32 = raw.parse().map_err(|_| config_error())?;
+    Ok(parsed.clamp(MIN_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS_LIMIT))
+}
+
+fn parse_reasoning_effort(value: Option<&str>) -> Result<Option<String>, JobError> {
+    let Some(raw) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let normalized = raw.to_ascii_lowercase();
+    if !REASONING_EFFORTS.contains(&normalized.as_str()) {
+        return Err(config_error());
+    }
+    Ok(Some(normalized))
+}
+
+fn is_deepseek_v4_flash(model: &str) -> bool {
+    model == TOKEN_FACTORY_MODEL || model.starts_with("deepseekv4.1-flash")
+}
+
+fn is_105b_fallback(model: &str) -> bool {
+    model.starts_with("sarvam-105b")
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct CompositionConfig {
     model: String,
     base_url: Url,
+    max_tokens: u32,
+    reasoning_effort: Option<String>,
 }
 
 impl CompositionConfig {
+    #[cfg(test)]
     fn resolve(model: Option<&str>, base_url: Option<&str>) -> Result<Self, JobError> {
+        Self::resolve_with(model, base_url, None, None)
+    }
+
+    fn resolve_with(
+        model: Option<&str>,
+        base_url: Option<&str>,
+        max_tokens: Option<&str>,
+        reasoning_effort: Option<&str>,
+    ) -> Result<Self, JobError> {
+        let model = parse_model(model)?;
+        let base_url = parse_base_url(base_url)?;
+        let max_tokens = parse_max_tokens(max_tokens)?;
+        let explicit_effort = parse_reasoning_effort(reasoning_effort)?;
+        let reasoning_effort = if is_105b_fallback(&model) {
+            // Keep the 105B fallback wire-compatible: it does not accept the
+            // reasoning-effort control even when an override is configured.
+            None
+        } else if explicit_effort.is_some() {
+            explicit_effort
+        } else if is_deepseek_v4_flash(&model) {
+            Some(DEFAULT_REASONING_EFFORT.to_owned())
+        } else {
+            None
+        };
         Ok(Self {
-            model: parse_model(model)?,
-            base_url: parse_base_url(base_url)?,
+            model,
+            base_url,
+            max_tokens,
+            reasoning_effort,
         })
     }
 
     fn from_env() -> Result<Self, JobError> {
         let model = std::env::var(COMPOSITION_MODEL_ENV).ok();
         let base_url = std::env::var(COMPOSITION_BASE_URL_ENV).ok();
-        Self::resolve(model.as_deref(), base_url.as_deref())
+        let max_tokens = std::env::var(COMPOSITION_MAX_TOKENS_ENV).ok();
+        let reasoning_effort = std::env::var(COMPOSITION_REASONING_EFFORT_ENV).ok();
+        Self::resolve_with(
+            model.as_deref(),
+            base_url.as_deref(),
+            max_tokens.as_deref(),
+            reasoning_effort.as_deref(),
+        )
     }
 
     fn endpoint_url(&self) -> Result<Url, JobError> {
@@ -166,19 +241,29 @@ fn validate_request(request: &PassRequest) -> Result<(), JobError> {
     Ok(())
 }
 
-fn request_body_with(request: &PassRequest, model: &str) -> Result<Value, JobError> {
+fn request_body_for(request: &PassRequest, config: &CompositionConfig) -> Result<Value, JobError> {
     validate_request(request)?;
     let _cache_key = prefix_cache_key(&request.prefix);
-    Ok(json!({
-        "model": model,
+    let mut body = json!({
+        "model": config.model,
         "messages": [
             {"role": "system", "content": request.prefix},
             {"role": "user", "content": request.prompt}
         ],
         "temperature": 0.1,
-        "max_tokens": MAX_OUTPUT_TOKENS,
+        "max_tokens": config.max_tokens,
         "stream": false
-    }))
+    });
+    if let Some(effort) = &config.reasoning_effort {
+        body["reasoning_effort"] = json!(effort);
+    }
+    Ok(body)
+}
+
+#[cfg(test)]
+fn request_body_with(request: &PassRequest, model: &str) -> Result<Value, JobError> {
+    let config = CompositionConfig::resolve(Some(model), None)?;
+    request_body_for(request, &config)
 }
 
 #[cfg(test)]
@@ -191,6 +276,11 @@ fn parse_completion(bytes: &[u8], key: &str) -> Result<String, JobError> {
         return Err(JobError::incomplete());
     }
     let value: Value = serde_json::from_slice(bytes).map_err(|_| JobError::incomplete())?;
+    if value["choices"][0]["finish_reason"].as_str() == Some("length") {
+        // Reasoning tokens can exhaust the output budget and truncate JSON.
+        // Surface incomplete output directly with no silent retry.
+        return Err(JobError::incomplete());
+    }
     let content = value["choices"][0]["message"]["content"]
         .as_str()
         .ok_or_else(JobError::incomplete)?;
@@ -219,7 +309,7 @@ impl CompositionTransport for SarvamCompositionTransport {
         Box::pin(async move {
             client::subscription(key).map_err(|_| JobError::invalid_key())?;
             let config = CompositionConfig::from_env()?;
-            let body = request_body_with(&request, &config.model)?;
+            let body = request_body_for(&request, &config)?;
             let endpoint = config.endpoint_url()?;
             let request = client::request_url(Method::POST, endpoint, key)
                 .map_err(|_| JobError::offline())?
@@ -254,6 +344,8 @@ mod tests {
         let body = request_body(&first).unwrap();
         assert_eq!(body["model"], COMPOSITION_MODEL);
         assert_eq!(body["max_tokens"], MAX_OUTPUT_TOKENS);
+        assert_eq!(body["max_tokens"], 16384);
+        assert_eq!(body["reasoning_effort"], "low");
         assert_eq!(body["stream"], false);
         assert_eq!(body["messages"][0]["role"], "system");
         assert_eq!(body["messages"][0]["content"], first.prefix);
@@ -379,6 +471,86 @@ mod tests {
             assert_eq!(error.code, JobErrorCode::InvalidScope);
             assert!(!error.message.contains(model));
         }
+    }
+
+    #[test]
+    fn output_budget_and_reasoning_defaults_are_bounded_and_configurable() {
+        let default = CompositionConfig::resolve(None, None).unwrap();
+        assert_eq!(default.max_tokens, 16384);
+        assert_eq!(default.reasoning_effort.as_deref(), Some("low"));
+
+        let overridden = CompositionConfig::resolve_with(
+            Some(TOKEN_FACTORY_MODEL),
+            None,
+            Some(" 24576 "),
+            Some("HIGH"),
+        )
+        .unwrap();
+        assert_eq!(overridden.max_tokens, 24576);
+        assert_eq!(overridden.reasoning_effort.as_deref(), Some("high"));
+        let body = request_body_for(&request("prefix", "prompt"), &overridden).unwrap();
+        assert_eq!(body["max_tokens"], 24576);
+        assert_eq!(body["reasoning_effort"], "high");
+
+        let low = CompositionConfig::resolve_with(None, None, Some("512"), Some("none")).unwrap();
+        assert_eq!(low.max_tokens, MIN_OUTPUT_TOKENS);
+        assert_eq!(low.reasoning_effort.as_deref(), Some("none"));
+        let high =
+            CompositionConfig::resolve_with(None, None, Some("999999"), Some("max")).unwrap();
+        assert_eq!(high.max_tokens, MAX_OUTPUT_TOKENS_LIMIT);
+        assert_eq!(high.reasoning_effort.as_deref(), Some("max"));
+
+        for effort in ["low", "medium", "high", "max", "none"] {
+            let config = CompositionConfig::resolve_with(None, None, None, Some(effort)).unwrap();
+            assert_eq!(config.reasoning_effort.as_deref(), Some(effort));
+        }
+        for invalid in ["minimal", "extreme", "low,high"] {
+            let error =
+                CompositionConfig::resolve_with(None, None, None, Some(invalid)).unwrap_err();
+            assert_eq!(error.code, JobErrorCode::InvalidScope);
+        }
+        let error = CompositionConfig::resolve_with(None, None, Some("many"), None).unwrap_err();
+        assert_eq!(error.code, JobErrorCode::InvalidScope);
+    }
+
+    #[test]
+    fn sarvam_105b_fallback_omits_reasoning_effort_even_when_configured() {
+        for model in ["sarvam-105b", "sarvam-105b-conversations"] {
+            let config =
+                CompositionConfig::resolve_with(Some(model), None, None, Some("high")).unwrap();
+            assert_eq!(config.reasoning_effort, None);
+            let body = request_body_for(&request("prefix", "prompt"), &config).unwrap();
+            assert_eq!(body["model"], model);
+            assert!(body.get("reasoning_effort").is_none(), "{model}");
+            assert_eq!(body["max_tokens"], MAX_OUTPUT_TOKENS);
+        }
+        let fallback_body =
+            request_body_with(&request("prefix", "prompt"), FALLBACK_COMPOSITION_MODEL).unwrap();
+        assert!(fallback_body.get("reasoning_effort").is_none());
+    }
+
+    #[test]
+    fn length_truncation_maps_to_incomplete_without_retry() {
+        for payload in [
+            br#"{"choices":[{"finish_reason":"length","message":{"content":""}}]}"#.as_slice(),
+            br#"{"choices":[{"finish_reason":"length","message":{"content":"{\"partial\":"}}]}"#,
+            br#"{"choices":[{"finish_reason":"length","message":{}}]}"#,
+            br#"{"choices":[{"finish_reason":"length","message":{"content":null,"reasoning_content":"thinking"}}]}"#,
+        ] {
+            let error = parse_completion(payload, "secret-key").unwrap_err();
+            assert_eq!(error.code, JobErrorCode::Incomplete);
+        }
+        let complete =
+            br#"{"choices":[{"finish_reason":"stop","message":{"content":"{\"ok\":true}"}}]}"#;
+        assert_eq!(
+            parse_completion(complete, "secret-key").unwrap(),
+            "{\"ok\":true}"
+        );
+        let empty_stop = br#"{"choices":[{"finish_reason":"stop","message":{"content":"  "}}]}"#;
+        assert_eq!(
+            parse_completion(empty_stop, "secret-key").unwrap_err().code,
+            JobErrorCode::Incomplete
+        );
     }
 
     #[test]

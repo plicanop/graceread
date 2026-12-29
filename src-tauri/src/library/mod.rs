@@ -4,6 +4,7 @@ mod ir;
 pub(crate) mod job_store;
 mod pdf;
 mod store;
+mod title;
 
 #[cfg(test)]
 mod tests;
@@ -13,7 +14,9 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use ir::{Anchor, Document, Matches, Note, Page};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 use store::Store;
 use tauri::{
     AppHandle, Manager,
@@ -98,16 +101,7 @@ async fn import(
         Format::Markdown => adapters::markdown::parse(temp.path()).await?,
         Format::Html => adapters::web::parse(temp.path()).await?,
     };
-    local(path, move |db| {
-        let title = Path::new(&name)
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or("Untitled document");
-        db.insert(&id, title, temp, format, parsed)
-    })
-    .await
+    local(path, move |db| db.insert(&id, &name, temp, format, parsed)).await
 }
 
 #[tauri::command]
@@ -134,6 +128,98 @@ pub async fn list_documents(app: AppHandle) -> Result<Vec<Document>> {
 #[tauri::command]
 pub async fn read_page(app: AppHandle, id: String, page: u32) -> Result<Page> {
     local(root(&app)?, move |db| db.page(&id, page)).await
+}
+
+/// A read-only Page-1 PDF specimen for Desk and Library plates.
+/// Serialized as `{ "dataUrl": "data:image/png;base64,…", "width": u32, "height": u32 }`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlateThumbnail {
+    pub data_url: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+const THUMBNAIL_CACHE_CAP: usize = 256;
+
+fn thumbnail_cache() -> &'static Mutex<BTreeMap<(PathBuf, String), PlateThumbnail>> {
+    static CACHE: OnceLock<Mutex<BTreeMap<(PathBuf, String), PlateThumbnail>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
+
+fn cached_thumbnail(root: &Path, document_id: &str) -> Option<PlateThumbnail> {
+    thumbnail_cache()
+        .lock()
+        .ok()?
+        .get(&(root.to_path_buf(), document_id.to_owned()))
+        .cloned()
+}
+
+fn cache_thumbnail(root: &Path, document_id: &str, thumbnail: &PlateThumbnail) {
+    if let Ok(mut cache) = thumbnail_cache().lock() {
+        let key = (root.to_path_buf(), document_id.to_owned());
+        if cache.len() >= THUMBNAIL_CACHE_CAP
+            && !cache.contains_key(&key)
+            && let Some(evict) = cache.keys().next().cloned()
+        {
+            cache.remove(&evict);
+        }
+        cache.insert(key, thumbnail.clone());
+    }
+}
+
+#[cfg(test)]
+fn clear_thumbnail_cache() {
+    if let Ok(mut cache) = thumbnail_cache().lock() {
+        cache.clear();
+    }
+}
+
+async fn plate_thumbnail_at(root: PathBuf, document_id: String) -> Option<PlateThumbnail> {
+    if let Some(thumbnail) = cached_thumbnail(&root, &document_id) {
+        return Some(thumbnail);
+    }
+    // A read-only display lookup must not create a library database.
+    if !root.join("library.sqlite3").is_file() {
+        return None;
+    }
+    let source = {
+        let id = document_id.clone();
+        local(root.clone(), move |db| {
+            if db.format(&id)? != Format::Pdf {
+                return Err(Error("Plate thumbnails require a PDF."));
+            }
+            db.source(&id, 1)
+        })
+        .await
+        .ok()?
+    };
+    let image = pdf::render_thumbnail(&source).await.ok()?;
+    let (width, height) = pdf::png_dimensions(&image)?;
+    if width > pdf::THUMBNAIL_MAX_WIDTH {
+        return None;
+    }
+    let thumbnail = PlateThumbnail {
+        data_url: format!("data:image/png;base64,{}", STANDARD.encode(&image)),
+        width,
+        height,
+    };
+    cache_thumbnail(&root, &document_id, &thumbnail);
+    Some(thumbnail)
+}
+
+/// Local-only Page-1 specimen renderer. Non-PDF documents, missing sources and
+/// damaged PDFs return `Ok(None)` so the Library grid keeps its typographic
+/// fallback instead of surfacing an error.
+#[tauri::command]
+pub async fn render_plate_thumbnail(
+    app: AppHandle,
+    document_id: String,
+) -> Result<Option<PlateThumbnail>> {
+    let Ok(root) = root(&app) else {
+        return Ok(None);
+    };
+    Ok(plate_thumbnail_at(root, document_id).await)
 }
 
 #[tauri::command]

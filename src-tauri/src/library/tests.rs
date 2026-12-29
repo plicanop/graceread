@@ -14,6 +14,10 @@ mod evaluation;
 
 // A real, self-contained two-page PDF. Page two contains only an inline image.
 fn pdf() -> Vec<u8> {
+    pdf_with_info("<< /Title (Signals & Noise) >>")
+}
+
+fn pdf_with_info(info: &str) -> Vec<u8> {
     let mut pdf = String::from("%PDF-1.4\n");
     let mut offsets = Vec::new();
     let stream = |s: &str| format!("<< /Length {} >>\nstream\n{}\nendstream", s.len(), s);
@@ -28,7 +32,7 @@ fn pdf() -> Vec<u8> {
         stream(
             "q 200 0 0 200 60 60 cm BI /W 2 /H 2 /BPC 8 /CS /DeviceGray /F /ASCIIHexDecode ID 00ffff00> EI Q",
         ),
-        "<< /Title (Signals & Noise) >>".to_string(),
+        info.to_string(),
     ] {
         offsets.push(pdf.len());
         writeln!(pdf, "{} 0 obj\n{object}\nendobj", offsets.len()).unwrap();
@@ -44,6 +48,120 @@ fn pdf() -> Vec<u8> {
     )
     .unwrap();
     pdf.into_bytes()
+}
+
+#[test]
+fn import_sanitizes_pdf_info_junk_and_falls_back_to_humanized_filename() {
+    tauri::async_runtime::block_on(async {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().to_owned();
+        let eps = import(
+            path.clone(),
+            "Period_vs_V_mu.eps".into(),
+            pdf_with_info("<< /Title (Period_vs_V_mu.eps) >>"),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(eps.title, "Period vs V mu");
+        assert_eq!(
+            eps.id,
+            identity(&pdf_with_info("<< /Title (Period_vs_V_mu.eps) >>"))
+        );
+
+        let untitled = import(
+            path.clone(),
+            "untitled.pdf".into(),
+            pdf_with_info("<< /Title (untitled) >>"),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(untitled.title, "Untitled document");
+
+        let named = import(
+            path.clone(),
+            "Deep_Learning_Notes.pdf".into(),
+            pdf_with_info("<< /Title (Document) >>"),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(named.title, "Deep Learning Notes");
+
+        let valid = import(
+            path.clone(),
+            "paper.pdf".into(),
+            pdf_with_info("<< /Title (Signals & Noise) >>"),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(valid.title, "Signals & Noise");
+    });
+}
+
+#[test]
+fn plate_thumbnail_renders_page_one_pdf_and_returns_none_cleanly_otherwise() {
+    tauri::async_runtime::block_on(async {
+        clear_thumbnail_cache();
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().to_owned();
+        let doc = import(path.clone(), "signals.pdf".into(), pdf(), None)
+            .await
+            .unwrap();
+        let thumbnail = plate_thumbnail_at(path.clone(), doc.id.clone())
+            .await
+            .expect("a valid PDF should produce a Page-1 specimen");
+        assert!(thumbnail.data_url.starts_with("data:image/png;base64,"));
+        assert!(thumbnail.width > 0 && thumbnail.width <= 420);
+        assert!(thumbnail.height > 0);
+        // Cached second lookup returns the same specimen without re-rendering.
+        assert_eq!(
+            plate_thumbnail_at(path.clone(), doc.id.clone()).await,
+            Some(thumbnail)
+        );
+
+        let markdown = import(
+            path.clone(),
+            "notes.md".into(),
+            b"# Study\nSignal, phase! Next.".to_vec(),
+            None,
+        )
+        .await
+        .unwrap();
+        assert!(
+            plate_thumbnail_at(path.clone(), markdown.id)
+                .await
+                .is_none()
+        );
+        assert!(
+            plate_thumbnail_at(path.clone(), "0".repeat(64))
+                .await
+                .is_none()
+        );
+
+        let broken_root = tempfile::tempdir().unwrap();
+        let broken_path = broken_root.path().to_owned();
+        let broken = import(broken_path.clone(), "signals.pdf".into(), pdf(), None)
+            .await
+            .unwrap();
+        let source = Store::open(&broken_path)
+            .unwrap()
+            .source(&broken.id, 1)
+            .unwrap();
+        fs::write(&source, b"%PDF-1.4\ntruncated").unwrap();
+        assert!(plate_thumbnail_at(broken_path, broken.id).await.is_none());
+
+        // No library database exists yet: read-only lookup creates nothing.
+        let empty = tempfile::tempdir().unwrap();
+        assert!(
+            plate_thumbnail_at(empty.path().to_owned(), "0".repeat(64))
+                .await
+                .is_none()
+        );
+        assert!(!empty.path().join("library.sqlite3").exists());
+    });
 }
 
 #[test]
