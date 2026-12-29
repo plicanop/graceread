@@ -131,7 +131,11 @@ export function SourcePage({
       const match = view.querySelector(
         target.range ? ".match" : ".transcription",
       );
-      if (match) match.scrollIntoView({ block: "center", inline: "nearest" });
+      if (match && evidence) {
+        // Centre only the aperture. Never scroll an enclosing edition beat.
+        const rect = match.getBoundingClientRect();
+        view.scrollTop += rect.top - view.getBoundingClientRect().top + (rect.height - view.clientHeight) / 2;
+      } else if (match) match.scrollIntoView({ block: "center", inline: "nearest" });
       else view.scrollTop = 0;
     }
   }, [loaded, target, remember]);
@@ -207,7 +211,7 @@ export function SourcePage({
           </header>
           {missing && <p className="limitation">Remote images are unavailable offline, including any equations stored as MathJax images.</p>}
           {data.sparse && <p className="limitation">Little or no text was found in this section.</p>}
-          <p className="flow" style={{ fontSize: 19 * zoom / 760 }}
+          <p className="flow" style={{ fontSize: 18 * zoom / 760 }}
             onMouseUp={selection} onKeyUp={selection}>
             {data.words.map(({ text }, i) => (
               <Fragment key={i}>{i > 0 && " "}<span data-word={i} className={mark(i)}>{text}</span></Fragment>
@@ -227,7 +231,7 @@ export function SourcePage({
           <div
             className="sheet"
             style={{
-              width: zoom + "px",
+              width: evidence ? "100%" : zoom + "px",
               visibility: loaded ? "visible" : "hidden",
             }}
           >

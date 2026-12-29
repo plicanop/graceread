@@ -14,7 +14,7 @@ function prepare(blueprint: Blueprint, beat: Beat) {
     if (!ids.has(edge.from) || !ids.has(edge.to)) return [];
     const claim = blueprint.claims.find(item => item.id === edge.claimId)!;
     const label = (id: string) => nodes.find(node => node.id === id)!.label;
-    return [{...edge, index, claim, description: [label(edge.from), edge.label, label(edge.to)].join(" → ")}];
+    return [{...edge, index, claim, description: [label(edge.from), edge.label, label(edge.to)].join(" ")}];
   });
   const claims = blueprint.claims.filter(claim => beat.claimIds.includes(claim.id));
   return {beat, visual, nodes, edges, claims};

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { staticDrawing } from "./Blueprint";
 import type { Edition, Evidence } from "./editions";
 import { render, type Source } from "./library";
@@ -7,100 +7,6 @@ import { inScope } from "./scope";
 
 export type Inspect = (selection: Selection) => void;
 export type Cite = (item: Evidence, index: number) => React.ReactNode;
-
-type Spot = {label: string; selection: Selection; x: number; y: number; width: number; height: number};
-
-// Keep the stored SVG in image mode. Only numeric positions from matching
-// renderer groups are used to place native controls over the static artwork.
-function diagram(edition: Edition, snapshot: Snapshot) {
-  const root = staticDrawing(edition.topologySvg);
-  if (!root) return;
-  const [left, top, width, height] = (root.getAttribute("viewBox") ?? "").split(/\s+/).map(Number);
-  if (left !== 0 || top !== 0 || !(width > 0 && width <= 4096 && height > 0 && height <= 8192)) return;
-  if (Array.from(root.querySelectorAll("text")).some(text => Number(text.getAttribute("font-size") ?? 12) < 10))
-    return;
-  const {nodes, edges, selectedNodeId, selectedEdgeIndex} = snapshot;
-  const selected = edges.find(edge => edge.index === selectedEdgeIndex);
-  const spots: Spot[] = [];
-  const groups = root.querySelectorAll('g[data-kind="node"]');
-  const links = root.querySelectorAll('g[data-kind="edge"]');
-  if (groups.length !== edition.blueprint.nodes.length || links.length !== edition.blueprint.edges.length) return;
-  for (const [i, group] of Array.from(groups).entries()) {
-    const {id, label} = edition.blueprint.nodes[i];
-    const rect = group.querySelector("rect");
-    if (!rect || group.getAttribute("data-node-id") !== id ||
-        group.getAttribute("data-label") !== label || !group.querySelector("text")) return;
-    const eligible = nodes.some(n => n.id === id);
-    if (!eligible || (selectedNodeId && selectedNodeId !== id) ||
-        (selected && selected.from !== id && selected.to !== id)) group.setAttribute("opacity", ".67");
-    if (eligible) spots.push({label, selection: {...reset, selectedNodeId: id},
-      x: Number(rect.getAttribute("x")), y: Number(rect.getAttribute("y")),
-      width: Number(rect.getAttribute("width")), height: Number(rect.getAttribute("height"))});
-  }
-  const paper = getComputedStyle(document.documentElement).getPropertyValue("--gr-paper-raised").trim();
-  for (const [i, group] of Array.from(links).entries()) {
-    const edge = edition.blueprint.edges[i];
-    const text = group.querySelector("text");
-    if (!text || !group.querySelector("path") || group.getAttribute("data-edge-from") !== edge.from ||
-        group.getAttribute("data-edge-to") !== edge.to || group.getAttribute("data-claim-id") !== edge.claimId ||
-        text.textContent !== edge.label) return;
-    // Keep a crossing arrow from striking through its label in image mode.
-    text.setAttribute("paint-order", "stroke fill");
-    text.setAttribute("stroke", paper);
-    text.setAttribute("stroke-width", "3");
-    const eligible = edges.find(item => item.index === i);
-    if (!eligible || (selected && selected.index !== i) ||
-        (selectedNodeId && selectedNodeId !== edge.from && selectedNodeId !== edge.to))
-      group.setAttribute("opacity", ".72");
-    if (eligible) spots.push({label: eligible.description, selection: {...reset, selectedEdgeIndex: i},
-      x: Number(text.getAttribute("x")) - 34, y: Number(text.getAttribute("y")) - 14,
-      width: 68, height: 28});
-  }
-  if (spots.some(s => !(s.width > 0 && s.height > 0 && s.x >= 0 && s.y >= 0 &&
-      s.x + s.width <= width && s.y + s.height <= height))) return;
-  const src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(root));
-  return {width, height, spots, src};
-}
-
-function Drawing({edition, snapshot, inspect}: {
-  edition: Edition; snapshot: Snapshot; inspect: Inspect;
-}) {
-  const drawing = useMemo(() => diagram(edition, snapshot), [edition, snapshot]);
-  const [failed, setFailed] = useState(false);
-  const area = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const view = area.current;
-    if (!view) return;
-    const selected = view.querySelector<HTMLElement>('[aria-pressed=true]');
-    const targets = Array.from(view.querySelectorAll("button"));
-    // Centre the participating nodes, or the first one if the graph spans
-    // multiple viewports. Offsets are relative to the unscaled image.
-    if (!targets.length) return;
-    const left = Math.min(...targets.map(item => item.offsetLeft));
-    const top = Math.min(...targets.map(item => item.offsetTop));
-    const width = Math.max(...targets.map(item => item.offsetLeft + item.offsetWidth)) - left;
-    const height = Math.max(...targets.map(item => item.offsetTop + item.offsetHeight)) - top;
-    if (selected && (width > view.clientWidth || height > view.clientHeight)) {
-      view.scrollLeft = selected.offsetLeft + (selected.offsetWidth - view.clientWidth) / 2;
-      view.scrollTop = selected.offsetTop + (selected.offsetHeight - view.clientHeight) / 2;
-      return;
-    }
-    view.scrollLeft = left + (Math.min(width, view.clientWidth) - view.clientWidth) / 2;
-    view.scrollTop = top + (Math.min(height, view.clientHeight) - view.clientHeight) / 2;
-  }, [drawing]);
-  if (!drawing || failed) return <small>Diagram unavailable. See the verified text and citations.</small>;
-  const {width, height, spots, src} = drawing;
-  return <div className="diagram" ref={area} tabIndex={0} aria-label="Verified topology">
-    <div style={{width, height}}>
-      <img alt={edition.summary.title} src={src} onError={() => setFailed(true)} />
-      {spots.map(({label, selection, x, y, width, height}, i) =>
-        <button key={i} title={label} aria-label={label}
-          aria-pressed={selection.selectedNodeId === snapshot.selectedNodeId &&
-            selection.selectedEdgeIndex === snapshot.selectedEdgeIndex}
-          style={{left:x, top:y, width, height}} onClick={() => inspect(selection)} />)}
-    </div>
-  </div>;
-}
 
 function OriginalPage({id, page}: {id: string; page: number}) {
   const [url, setUrl] = useState("");
@@ -124,59 +30,176 @@ function OriginalPage({id, page}: {id: string; page: number}) {
     onLoad={e => { if (e.currentTarget.naturalWidth < 240) setFailed(true); }} /> : <small>Opening page…</small>;
 }
 
-export function VisualStage({edition, source, snapshot, cite, inspect}: {
-  edition: Edition; source: Source; snapshot: Snapshot; cite: Cite; inspect: Inspect;
-}) {
+type Spot = {
+  label: string; selection: Selection; ghost: boolean; path?: string;
+  x: number; y: number; width: number; height: number;
+};
+type Hover = (selection?: Selection) => void;
+
+// The publication stays in image mode. Only bounded geometry for native
+// controls and path coordinates for pointer hit testing leave the detached SVG.
+function diagram(edition: Edition, snapshot: Snapshot, highlight: Selection) {
+  const root = staticDrawing(edition.topologySvg);
+  if (!root) return;
+  const [left, top, width, height] = (root.getAttribute("viewBox") ?? "").split(/\s+/).map(Number);
+  if (left !== 0 || top !== 0 || !(width > 0 && width <= 4096 && height > 0 && height <= 8192)) return;
+  if (Array.from(root.querySelectorAll("text")).some(text => Number(text.getAttribute("font-size") ?? 12) < 10))
+    return;
+  const {nodes, edges} = snapshot;
+  const {selectedNodeId: id, selectedEdgeIndex: index} = highlight;
+  const selected = edges.find(edge => edge.index === index);
+  const spots: Spot[] = [];
+  const groups = root.querySelectorAll('.gr-node[data-node-id], g[data-kind="node"]');
+  const links = root.querySelectorAll('.gr-edge[data-edge-index], g[data-kind="edge"]');
+  if (groups.length !== edition.blueprint.nodes.length || links.length !== edition.blueprint.edges.length) return;
+  const styles = getComputedStyle(document.documentElement);
+  const accent = styles.getPropertyValue("--ink-accent").trim();
+  const paper = styles.getPropertyValue("--paper-sheet").trim();
+  const seen = new Set<string>();
+  function paint(group: Element, ghost: boolean) {
+    if (ghost) group.setAttribute("opacity", "0.25");
+    else if (id !== null || selected) {
+      group.querySelectorAll("rect:not(.gr-edge-label-bg),path,line,circle,ellipse,polyline,polygon").forEach(shape => {
+        shape.setAttribute("stroke", accent);
+      });
+      group.querySelectorAll("text,tspan").forEach(text => text.setAttribute("fill", accent));
+    }
+  }
+  for (const group of groups) {
+    const node = edition.blueprint.nodes.find(n => n.id === group.getAttribute("data-node-id"));
+    const shape = group.querySelector("rect,circle,ellipse");
+    if (!node || !shape || seen.has(node.id) || !group.querySelector("text") ||
+        group.getAttribute("data-label") !== node.label) return;
+    seen.add(node.id);
+    const eligible = nodes.includes(node);
+    const ghost = !eligible || (id !== null && id !== node.id) ||
+      (!!selected && selected.from !== node.id && selected.to !== node.id);
+    paint(group, ghost);
+    if (!eligible) continue;
+    const n = (key: string) => Number(shape.getAttribute(key));
+    const rx = n("rx") || n("r"), ry = n("ry") || n("r");
+    const box = shape.tagName === "rect"
+      ? {x:n("x"), y:n("y"), width:n("width"), height:n("height")}
+      : {x:n("cx") - rx, y:n("cy") - ry, width:2*rx, height:2*ry};
+    spots.push({...box, label: node.label, selection: {...reset, selectedNodeId: node.id}, ghost});
+  }
+  const seenEdges = new Set<number>();
+  for (const [order, group] of Array.from(links).entries()) {
+    const i = Number(group.getAttribute("data-edge-index") ?? order);
+    const edge = edition.blueprint.edges[i];
+    const text = group.querySelector("text.gr-edge-label, .gr-edge-label text, text");
+    const path = group.querySelector("path")?.getAttribute("d");
+    if (!edge || seenEdges.has(i) || !text || !path || !/^[MmZzLlHhVvCcSsQqTtAaEe0-9.,+\s-]+$/.test(path) ||
+        group.getAttribute("data-edge-from") !== edge.from || group.getAttribute("data-edge-to") !== edge.to ||
+        group.getAttribute("data-claim-id") !== edge.claimId ||
+        text.textContent !== edge.label ||
+        (group.hasAttribute("data-edge-label") && group.getAttribute("data-edge-label") !== edge.label)) return;
+    seenEdges.add(i);
+    const eligible = edges.find(item => item.index === i);
+    const ghost = !eligible || (index !== null && index !== i) ||
+      (id !== null && id !== edge.from && id !== edge.to);
+    paint(group, ghost);
+    text.setAttribute("paint-order", "stroke fill");
+    text.setAttribute("stroke", paper);
+    text.setAttribute("stroke-width", "3");
+    if (eligible) spots.push({label: eligible.description, selection: {...reset, selectedEdgeIndex: i}, ghost, path,
+      x: Math.max(0, Math.min(width - 68, Number(text.getAttribute("x")) - 34)),
+      y: Math.max(0, Math.min(height - 28, Number(text.getAttribute("y")) - 14)), width: 68, height: 28});
+  }
+  if (spots.some(s => !(s.width > 0 && s.height > 0 && s.x >= 0 && s.y >= 0 &&
+      s.x + s.width <= width && s.y + s.height <= height))) return;
+  root.removeAttribute("width");
+  root.removeAttribute("height");
+  root.classList.add("gr-svg-stage");
+  const src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(root));
+  return {width, height, spots, src};
+}
+
+type DrawingProps = {
+  edition: Edition; snapshot: Snapshot; inspect: Inspect; hover: Hover; highlight: Selection;
+};
+
+function Drawing({edition, snapshot, inspect, hover, highlight}: DrawingProps) {
+  // Membership is immutable for the lifetime of an edition and beat.
+  const drawing = useMemo(() => diagram(edition, snapshot, highlight),
+    [edition, snapshot.beat, highlight.selectedNodeId, highlight.selectedEdgeIndex]);
+  const [failed, setFailed] = useState(false);
+  if (!drawing || failed) return <small>Diagram unavailable. See the verified text and citations.</small>;
+  const {width, height, spots, src} = drawing;
+  return <div className="diagram" aria-label="Verified topology"
+    style={{width: `min(100cqw, ${100 * width / height}cqh)`, aspectRatio: width / height}}>
+    <img alt={edition.summary.title} src={src} onError={() => setFailed(true)} />
+    <svg aria-hidden="true" viewBox={`0 0 ${width} ${height}`}>
+      {spots.map(({selection, path}, i) => path && <path key={i} d={path} fill="none" stroke="transparent"
+        strokeWidth="14" vectorEffect="non-scaling-stroke" onPointerEnter={() => hover(selection)}
+        onPointerLeave={() => hover()} onClick={() => inspect(selection)} />)}
+    </svg>
+    {spots.map(({label, selection, ghost, ...spot}, i) =>
+      <button key={i} title={label} aria-label={label} data-ghost={ghost}
+        data-node={selection.selectedNodeId} data-edge={selection.selectedEdgeIndex}
+        aria-pressed={selection.selectedNodeId === snapshot.selectedNodeId &&
+          selection.selectedEdgeIndex === snapshot.selectedEdgeIndex}
+        onPointerEnter={() => hover(selection)} onPointerLeave={() => hover()}
+        style={{left:spot.x * 100 / width + "%", top:spot.y * 100 / height + "%",
+          width:spot.width * 100 / width + "%", height:spot.height * 100 / height + "%"}}
+        onClick={() => inspect(selection)} />)}
+  </div>;
+}
+
+export function VisualStage(props: DrawingProps & {source: Source; cite: Cite; inline: boolean; active: boolean}) {
+  const {edition, source, snapshot, inspect, cite} = props;
   const {nodes, edges, visual, selectedNodeId, selectedEdgeIndex} = snapshot;
   const node = nodes.find(item => item.id === selectedNodeId);
   const edge = edges.find(item => item.index === selectedEdgeIndex);
   const original = visual?.kind === "sourceFigure" || visual?.kind === "table";
   const page = visual?.evidence[0]?.page;
-  const body = useRef<HTMLDivElement>(null);
-  const [resetCount, setResetCount] = useState(0);
-  useLayoutEffect(() => { body.current?.scrollTo(0, 0); }, [snapshot]);
-
+  // Reserve every inline figure, but decode only nearby images. In particular
+  // a long reduced-motion edition must not request every PDF page on open.
+  const area = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (!props.inline) return;
+    const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting),
+      {root: area.current!.closest(".narrative"), rootMargin: "100% 0px"});
+    observer.observe(area.current!);
+    return () => observer.disconnect();
+  }, [props.inline]);
+  const load = !props.inline || props.active || near;
   return <figure className="visual-stage" aria-label="Beat visual">
     <div className="figure-head">
       <small>{original ? visual.kind === "table" ? "Source table" : "Original figure" :
         "Conceptual reconstruction"}</small>
-      <button onClick={() => {
-        setResetCount(count => count + 1);
-        inspect(reset);
-        body.current?.scrollTo(0, 0);
-      }}>Reset view</button>
+      <button onClick={() => inspect(reset)}>Reset view</button>
     </div>
-    <div className="artwork">
-      {original ? source.format === "pdf" && page && inScope(edition.summary.scope, source, page)
+    <div className="artwork" ref={area}>
+      {load && (original ? source.format === "pdf" && page && inScope(edition.summary.scope, source, page)
         ? <OriginalPage key={page} id={source.id} page={page} />
         : <small>Original image unavailable. See the caption and citations.</small>
-        : <Drawing key={resetCount} edition={edition} snapshot={snapshot} inspect={inspect} />}
+        : <Drawing {...props} />)}
     </div>
-    <div className="inspection" ref={body} tabIndex={0}>
-      {(node || edge) && <div className="selected-item" aria-live="polite">
-        {node && <><strong>{node.label}</strong>{cite(node.evidence, 0)}</>}
+    <div className="inspection">
+      {(node || edge) ? <div className="selected-item" aria-live="polite" data-status={edge?.claim.status}>
+        {node && <><strong className="caption-text">{node.label}</strong>{cite(node.evidence, 0)}</>}
         {edge && <>
-          <strong>{edge.description}</strong>
           <small>{edge.claim.origin} · {edge.claim.status}</small>
-          <p>{edge.claim.text}</p>{edge.claim.evidence.map(cite)}
+          <p><span className="caption-text">{edge.claim.text}</span> {edge.claim.evidence.slice(0, 4).map(cite)}</p>
         </>}
-      </div>}
-      {visual && <figcaption>
-        {original && page && <small>Full page {page}</small>}
-        {visual.caption}
-        <div>{visual.evidence.map(cite)}</div>
+      </div> : visual && <figcaption>
+        {original && page && <small>Full page {page} · </small>}
+        <span className="caption-text">{visual.caption}</span> {visual.evidence.slice(0, 4).map(cite)}
       </figcaption>}
-      <div className="concepts">
-        {nodes.map(item => <button key={item.id} aria-pressed={node === item}
-          data-node={item.id} data-ghost={!!(node && item !== node || edge && edge.from !== item.id && edge.to !== item.id)}
-          onClick={() => inspect({...reset, selectedNodeId: item.id})}>{item.label}</button>)}
-      </div>
-      {edges.map(item => <button key={item.index} className="link-row" data-edge={item.index}
-        data-status={item.claim.status} aria-pressed={edge === item}
-        data-ghost={!!(edge && item !== edge || node && item.from !== node.id && item.to !== node.id)}
-        onClick={() => inspect({...reset, selectedEdgeIndex: item.index})}>
-        {item.description}<small>{item.claim.status}</small>
-      </button>)}
+      {!!(nodes.length || edges.length) && <span className="select-field"><select aria-label="Inspect diagram"
+        value={node ? "n" + nodes.indexOf(node) : edge ? "e" + edge.index : ""}
+        onChange={e => {
+          const value = e.target.value;
+          const i = Number(value.slice(1));
+          inspect(!value ? reset : value[0] === "n" ? {...reset, selectedNodeId:nodes[i].id} :
+            {...reset, selectedEdgeIndex:i});
+        }}>
+        <option value="">Inspect diagram</option>
+        {nodes.map((item, i) => <option key={item.id} value={"n" + i}>{item.label}</option>)}
+        {edges.map(item => <option key={item.index} value={"e" + item.index}>{item.description}</option>)}
+      </select></span>}
     </div>
   </figure>;
 }

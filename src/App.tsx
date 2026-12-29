@@ -1,3 +1,4 @@
+import "./index.css";
 import { ActivityProvider } from "./direct/Activity";
 import { useCallback, useEffect, useState } from "react";
 import { Publication } from "./direct/Publication";
@@ -14,7 +15,7 @@ export default function App() {
   const [busy, setBusy] = useState("Opening your library…");
   const [reduce, setReduce] = useState(false);
   const [opaque, setOpaque] = useState(false);
-  const [incoming, setIncoming] = useState<File | string>();
+  const [incoming, setIncoming] = useState<File[] | string>();
   const [resumeId, setResumeId] = useState("");
 
   const refresh = useCallback(async () => {
@@ -31,20 +32,12 @@ export default function App() {
   useEffect(() => { void refresh(); }, [refresh]);
 
   async function open(file: File) {
-    setBusy("Opening locally…");
-    setMessage("");
-    try {
-      const doc = await importDocument(file);
-      setDocuments(previous => [doc, ...previous.filter(item => item.id !== doc.id)]);
-      return doc;
-    } catch (error) {
-      setMessage(localError(error));
-    } finally {
-      setBusy("");
-    }
+    const doc = await importDocument(file);
+    setDocuments(previous => [doc, ...previous.filter(item => item.id !== doc.id)]);
+    return doc;
   }
 
-  function closeReader(input?: File | string) {
+  function closeReader(input?: File[] | string) {
     if (!current) return;
     setIncoming(input);
     setResumeId(current.id);
@@ -57,7 +50,7 @@ export default function App() {
     <div className={`${opaque ? "opaque" : ""} ${reduce ? "reduce" : ""}`}>
       <ActivityProvider documents={current ? [current, ...documents] : documents}>
         {current && edition ? (
-          <Publication source={current} opening={edition} close={closeReader} />
+          <Publication source={current} opening={edition} reduce={reduce} close={closeReader} />
         ) : current ? (
           <Reader source={current} close={closeReader} />
         ) : (

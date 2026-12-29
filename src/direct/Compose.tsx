@@ -72,11 +72,11 @@ export function Compose({doc, intention, setIntention, open, started}: {
       {uncertain && <p>An earlier request may already have incurred charges. This is a new request.</p>}
     </div> : reason ? <p>{reason}</p> : <>
       {chapter ? <label>Eligible chapter
-        <select autoFocus disabled={busy} value={index} onChange={e => setIndex(Number(e.target.value))}>
+        <span className="select-field"><select autoFocus disabled={busy} value={index} onChange={e => setIndex(Number(e.target.value))}>
           {chapters.map((item, i) => <option key={i} value={i}>
             {item.title} · {pages(item.first_page, item.page_count)}
           </option>)}
-        </select>
+        </select></span>
       </label> : <small>Full document · {doc.pageCount} pages</small>}
       <input autoFocus={!chapter} disabled={busy} value={intention} onChange={e => setIntention(e.target.value)}
         aria-label="Reading intention" placeholder="What would you like to understand? (optional)" />

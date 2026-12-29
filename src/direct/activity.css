@@ -27,3 +27,17 @@ aside .activity ul { max-height: none; }
 .activity li { padding: 12px 3px; border-top: var(--gr-rule); margin-top: 8px; }
 .job-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .job-line strong { flex: 1 1 130px; }
+.activity.micro { position: relative; background: transparent; z-index: var(--gr-z-controls); }
+.activity.micro summary { display: flex; padding: 7px 12px; white-space: nowrap; }
+.activity.micro summary::-webkit-details-marker { display: none; }
+.activity.micro summary span { margin: 0; }
+.micro > .activity {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(380px, 90vw);
+  border: var(--gr-rule);
+  background: var(--paper-sheet);
+  padding: 12px 18px;
+  box-shadow: var(--gr-elevation);
+}

@@ -21,7 +21,7 @@ export function Reader({
   close,
 }: {
   source: Source;
-  close: (input?: File | string) => void;
+  close: (input?: File[] | string) => void;
 }) {
   const { id, pageCount, title } = source;
   const chapters = source.eligibility?.chapters.filter(item =>
@@ -47,7 +47,7 @@ export function Reader({
   const [error, setError] = useState("");
   const {jobs, warning} = useActivity();
   const running = jobs.filter(active).length;
-  const [exit, setExit] = useState<{ input?: File | string; failed: boolean }>();
+  const [exit, setExit] = useState<{ input?: File[] | string; failed: boolean }>();
   const leaving = !!exit;
   const [saveFailed, setSaveFailed] = useState(false);
   const chooser = useRef<HTMLInputElement>(null);
@@ -108,7 +108,7 @@ export function Reader({
     [leaving, draft, pageCount],
   );
 
-  async function flushAndClose(input?: File | string) {
+  async function flushAndClose(input?: File[] | string) {
     // A final scroll or page load may enqueue a newer point during the write.
     while (true) {
       const write = pending.current;
@@ -120,7 +120,7 @@ export function Reader({
     }
   }
 
-  async function leave(input?: File | string) {
+  async function leave(input?: File[] | string) {
     if (draft || leaving) return;
     setExit({ input, failed: false });
     await flushAndClose(input);
@@ -207,8 +207,7 @@ export function Reader({
         setDragging(false);
         if (draft) return;
         const files = event.dataTransfer.files;
-        if (files.length === 1) void leave(files[0]);
-        else setError("Drop one document at a time.");
+        if (files.length) void leave(Array.from(files));
       }}
       onPaste={event => {
         if (draft || event.target instanceof HTMLInputElement) return;
@@ -220,10 +219,10 @@ export function Reader({
       }}
     >
       {dragging && <div className="drop"><span>Drop to open or compose</span></div>}
-      <input hidden type="file" ref={chooser} accept={extensions} disabled={!!draft || leaving}
+      <input hidden multiple type="file" ref={chooser} accept={extensions} disabled={!!draft || leaving}
         onChange={event => {
-          const file = event.currentTarget.files?.[0];
-          if (file) void leave(file);
+          const files = event.currentTarget.files;
+          if (files?.length) void leave(Array.from(files));
           event.currentTarget.value = "";
         }} />
       <header className="reader-head" inert={leaving}>
@@ -234,7 +233,7 @@ export function Reader({
           ← Desk
         </button>
         <h1 title={title}>{title}</h1>
-        <nav aria-label="Reading tools">
+        <nav className="glass" aria-label="Reading tools">
           {chapters.length > 0 && <button aria-pressed={panel === "Outline"}
             onClick={() => setPanel(panel === "Outline" ? null : "Outline")}>Outline</button>}
           <button
