@@ -4,6 +4,8 @@ import App from "./App";
 import "./styles/tokens.css";
 import "./direct/reading.css";
 
+window.EXCALIDRAW_ASSET_PATH = "/excalidraw-assets/";
+
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
     <App />

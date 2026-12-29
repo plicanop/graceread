@@ -40,7 +40,7 @@ impl From<rusqlite::Error> for Error {
     }
 }
 
-fn root(app: &AppHandle) -> Result<PathBuf> {
+pub(crate) fn root(app: &AppHandle) -> Result<PathBuf> {
     Ok(app
         .path()
         .app_local_data_dir()

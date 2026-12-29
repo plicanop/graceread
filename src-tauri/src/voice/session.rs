@@ -179,7 +179,7 @@ impl fmt::Display for VoiceError {
 
 impl std::error::Error for VoiceError {}
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct VoiceTelemetry {
     pub state: VoiceState,
     pub cursor: Option<BeatCursor>,
