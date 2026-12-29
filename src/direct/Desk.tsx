@@ -12,7 +12,7 @@ import { isWebDemoMode } from "./webDemo";
 import { DemoEntry, loadBitcoin } from "./demo/DemoEntry";
 import { DemoGuide } from "./demo/DemoGuide";
 import { DemoBoundary, DemoMenu, DemoSavedNotice } from "./demo/DemoMenu";
-import { advance, completeStep, DEMO_DOCUMENT, demoStatus, dismissEntry, endGuide, focusStep,
+import { advance, carouselCaption, completeStep, DEMO_DOCUMENT, demoStatus, dismissEntry, endGuide, focusStep,
   isDocumentPaste, nextDeskView, setNextDeskView, showEntryOnVisit, startGuide, type Navigate } from "./demo/demoState";
 import "./desk.css";
 
@@ -129,6 +129,7 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
   const deck = documents.filter(doc => !categories.members || categories.members.has(doc.id)).sort((a, b) => Number(composing.has(b.id)) - Number(composing.has(a.id)));
   const index = Math.max(0, deck.findIndex(doc => doc.id === chosen));
   const focal = deck[index];
+  const caption = demo && focal && carouselCaption(focal);
   const neighbours = deck.length < 2 ? [] : [deck[(index + 1) % deck.length]];
   if (deck.length > 2) neighbours.push(deck[(index + deck.length - 1) % deck.length]);
   const archive = deck.filter(doc => doc !== focal && !neighbours.includes(doc));
@@ -447,6 +448,12 @@ export function Desk({ incoming, documents, open, upload, busy, message, retry, 
                   <Plate doc={doc} open={open} compose={compose} peek={() => move(side ? -1 : 1)} />
                 </div>)}
             </div> : <p className="glass-frame empty-category">Choose works for this category in Customize.</p>}
+            {caption && <div className="demo-caption" role="status" aria-atomic="true">
+              <div key={focal.id}>
+                <strong>{caption.badge}</strong>
+                <p>{caption.text}</p>
+              </div>
+            </div>}
             <nav className="turns" aria-label="Desk navigation">
               <div className="row category-turn">
                 <button className="glass" disabled={!categories.categories.length} aria-label="Previous category" onClick={() => categories.step(-1)}>↑</button>

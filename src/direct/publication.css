@@ -29,7 +29,6 @@ main.publication {
   --rule-hairline: var(--line);
   --gr-radius-small: 10px;
   --gr-glass-fallback: var(--paper);
-  --panel-width: clamp(420px, 44vw, 680px);
   --instrument-space: 76px;
   position: fixed;
   inset: 0;
@@ -126,15 +125,23 @@ main.publication :is(.figure-plate, .depth) {
   transform: translateY(-14px);
 }
 .publication .edition-head[data-tucked=true]:not(:focus-within, :hover) > * { pointer-events: none; }
-.publication .edition-head > .glass, .publication .voice-status.glass {
+.publication .edition-head > .glass, .publication .edition-access button.glass, .publication .voice-status.glass {
   border-radius: var(--gr-radius-pill);
 }
-.publication .edition-head > button.glass {
+.publication .edition-access {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   position: absolute;
   left: clamp(12px, 2vw, 36px);
-  padding: 8px 15px;
-  font: var(--gr-type-control);
+  z-index: 1;
 }
+.publication .edition-access button.glass {
+  padding: 7px 13px;
+  font: var(--gr-type-control);
+  white-space: nowrap;
+}
+.publication .outline-toggle[aria-expanded=true] { color: var(--accent); }
 .publication .edition-tools {
   position: relative;
   padding: 4px 6px;
@@ -154,7 +161,6 @@ main.publication :is(.figure-plate, .depth) {
   background: var(--ink);
   color: var(--paper);
 }
-.publication .outline-toggle { display: none; }
 .publication .edition-preferences { position: relative; }
 .publication .edition-preferences > button { letter-spacing: .12em; }
 .publication .edition-preferences .glass-frame {
@@ -229,8 +235,82 @@ main.publication :is(.figure-plate, .depth) {
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
+.publication .publication-pane {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
 .publication[data-split=true] .spread {
-  grid-template-columns: minmax(0, 1fr) var(--panel-width);
+  width: 100%;
+  height: 100dvh;
+  padding: 10px;
+  grid-template-columns: var(--pub-split-left, calc(50% - 5px)) 10px minmax(0, 1fr);
+  gap: 0;
+}
+.publication[data-split=true] :is(.publication-pane, .context-panel) {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  margin: 0;
+  border-radius: 18px;
+  container-type: inline-size;
+}
+.publication[data-split=true] .publication-pane {
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--edition-vellum);
+  border: var(--gr-glass-border);
+  box-shadow: var(--gr-elevation);
+}
+.publication[data-split=true] .edition-head {
+  position: relative;
+  inset: auto;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  padding: 10px;
+  gap: 8px;
+  border-bottom: var(--gr-rule);
+}
+.publication[data-split=true] .edition-access { position: relative; inset: auto; }
+.publication[data-split=true] .edition-tools {
+  flex-wrap: wrap;
+  max-width: 100%;
+  min-width: 0;
+  margin-inline: auto;
+  gap: 1px;
+}
+.publication[data-split=true] .edition-tools button { padding-inline: 8px; }
+.publication[data-split=true] .edition-preferences { position: static; }
+.publication[data-split=true] .voice-status { max-width: 100%; }
+.publication[data-split=true] .edition-activity { position: relative; inset: auto; margin-left: auto; }
+.publication .edition-activity:empty { display: none; }
+.publication .split-handle {
+  width: 10px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  cursor: col-resize;
+  touch-action: none;
+  outline-offset: -2px;
+}
+.publication .split-handle::before {
+  content: "";
+  width: 3px;
+  height: 40px;
+  border-radius: var(--gr-radius-pill);
+  background: var(--muted);
+  opacity: .32;
+  transition: opacity var(--gr-motion-reveal);
+}
+.publication .split-handle:is(:hover, :focus-visible, :active)::before { background: var(--accent); opacity: .9; }
+.publication .spread:has(.split-handle:active), .publication .split-handle {
+  -webkit-user-select: none;
+  user-select: none;
 }
 main.publication .narrative, .publication .evidence .linear {
   background: transparent;
@@ -258,11 +338,16 @@ main.publication .narrative, .publication .evidence .linear {
   gap: clamp(20px, 2.5vw, 40px);
   padding: var(--instrument-space) clamp(24px, 3vw, 60px) 0;
 }
-.publication[data-split=true] .reading-grid {
-  grid-template-columns: 188px minmax(0, 1fr);
-  padding-inline: clamp(16px, 1.6vw, 36px);
-  gap: clamp(18px, 1.8vw, 32px);
+.publication[data-rail=false] .reading-grid {
+  grid-template-columns: minmax(0, var(--sheet-width));
+  gap: 0;
 }
+.publication[data-split=true] .narrative { scroll-padding-block: 16px; }
+.publication[data-split=true] .reading-grid {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+}
+.publication[data-split=true] .reading-grid::before { content: none; }
 .publication .contents {
   position: sticky;
   grid-area: 1 / 1;
@@ -322,7 +407,11 @@ main.publication .narrative, .publication .evidence .linear {
   z-index: var(--gr-z-paper);
   padding: clamp(20px, 2.5vw, 36px);
 }
-.publication[data-split=true] .edition-article { padding: clamp(16px, 1.6vw, 26px); }
+.publication[data-split=true] .edition-article {
+  max-width: 72ch;
+  margin: 0 auto;
+  padding: clamp(14px, 4cqw, 30px) clamp(12px, 4cqw, 28px) 40px;
+}
 .publication .paper-hero { border-bottom: var(--gr-rule); padding-bottom: 20px; }
 .publication .paper-hero h1 {
   font: 500 clamp(1.85rem, 2.6vw, 2.35rem)/1.18 var(--font-display);
@@ -465,12 +554,8 @@ main.publication .narrative, .publication .evidence .linear {
 .publication .figure-actions button { font-size: 12.5px; padding: 5px 8px; }
 .publication .figure-actions button:hover:not(:disabled) { color: var(--accent); }
 
-/* The drawer scrolls independently. Its header clears the floating capsule. */
+/* The inspector has its own scrollport and sticky controls. */
 .publication .context-panel {
-  position: sticky;
-  top: var(--drawer-top);
-  margin: var(--drawer-top) 18px 18px 0;
-  height: calc(100dvh - var(--drawer-top) - 18px);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -633,50 +718,51 @@ main.publication .narrative, .publication .evidence .linear {
 .publication .finding[data-kind=missingCoreConcept] .badge { color: var(--muted); background: var(--tint); }
 .publication .finding p { margin: 8px 0; color: var(--ink); }
 
-@media (max-width: 1219px) {
-  .publication[data-split=true] .reading-grid { grid-template-columns: minmax(420px, 1fr); }
-  .publication[data-split=true] .outline-toggle { display: inline-block; }
-  .publication[data-split=true] .contents:not([data-open=true]) { display: none; }
-}
-@media (max-width: 1023px) {
-  .publication .reading-grid { grid-template-columns: minmax(0, var(--sheet-width)); }
-  .publication .outline-toggle { display: inline-block; }
-  .publication .contents:not([data-open=true]) { display: none; }
-  .publication .edition-tools button { padding-inline: 7px; }
-  .publication .voice { width: 115px; }
-  .publication .voice[data-expanded=true] { width: 194px; }
-}
 .publication .contents[data-open=true] {
-  position: fixed;
-  z-index: var(--gr-z-controls);
-  inset: var(--instrument-space) auto auto 14px;
-  max-height: calc(100vh - var(--instrument-space) - 20px);
-  width: min(310px, 90vw);
-  padding: 16px;
+  position: absolute;
+  inset: calc(100% + 8px) auto auto 0;
+  max-height: calc(100dvh - 88px);
+  width: min(310px, calc(100vw - 40px));
+  padding: 12px;
   margin: 0;
+  background: linear-gradient(var(--gr-inset), var(--gr-inset)), var(--edition-frost);
+}
+.publication[data-split=true] .contents[data-open=true] {
+  max-width: calc(100cqw - 20px);
+  max-height: calc(100dvh - 88px);
+}
+@container (max-width: 620px) {
+  .publication .edition-head > .edition-tools { border-radius: 18px; }
+  .publication .edition-tools button { font-size: 12px; }
+  .publication .edition-beat { padding-left: 10px; }
+  .publication .figure-plate { padding: 10px; }
+  .publication .panel-head { padding: 8px; }
+  .publication :is(.panel-head nav, .zoom-controls, .source-aperture > .row) { max-width: 100%; flex-wrap: wrap; }
+  .publication .context-panel .panel-head button:not(.citation, .solid) { padding: 6px; font-size: 12px; }
+  .publication .context-panel > :is(.explorer, div, .source-aperture) { padding-inline: 10px; }
+}
+@media (max-width: 1150px) {
+  main.publication { --instrument-space: 108px; }
+  .publication[data-split=false] .edition-head { top: 8px; padding-top: 42px; }
+  .publication[data-split=false] .edition-access { top: 0; }
+  .publication[data-split=false] .edition-activity { top: 9px; }
+  .publication .edition-tools { max-width: calc(100vw - 12px); flex-wrap: wrap; }
+  .publication .edition-preferences { position: static; }
 }
 @media (max-width: 899px) {
-  main.publication { --instrument-space: 110px; }
-  .publication .edition-head { top: 8px; padding-top: 42px; }
-  .publication .edition-head > button.glass { top: 0; padding: 6px 12px; }
-  .publication .edition-activity { top: 9px; }
-  .publication .edition-tools { max-width: calc(100vw - 12px); flex-wrap: wrap; }
-  .publication[data-split=true] .spread { grid-template-columns: minmax(0, 1fr); }
-  .publication[data-split=true] .reading-grid { grid-template-columns: minmax(0, var(--sheet-width)); }
-  .publication .context-panel {
-    position: fixed;
-    margin: 0;
-    right: 10px;
-    width: min(calc(100vw - 20px), max(420px, 70vw));
-    z-index: var(--gr-z-metadata);
-    box-shadow: var(--gr-sheet-shadow);
+  .publication[data-split=true] .spread {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+    row-gap: 10px;
   }
+  .publication .split-handle { display: none; }
+  .publication[data-split=true] .contents[data-open=true] { max-height: calc(50dvh - 88px); }
 }
 @media (max-width: 660px) {
   main.publication { --instrument-space: 148px; }
-  .publication .edition-tools { gap: 0; }
-  .publication .edition-tools button { font-size: 12px; }
-  .publication .reading-grid, .publication[data-split=true] .reading-grid { padding-inline: 10px; }
+  .publication .edition-head > .edition-tools { gap: 0; border-radius: 18px; }
+  .publication .edition-tools button { font-size: 12px; padding-inline: 7px; }
+  .publication[data-split=false] .reading-grid { padding-inline: 10px; }
   .publication .edition-article { padding: 18px 14px; }
   .publication .edition-beat { padding-left: 12px; }
   .publication .figure-plate { padding: 12px; }

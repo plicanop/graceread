@@ -1,6 +1,23 @@
+import type { Source } from "../library";
+
 export const DEMO_DOCUMENT = "doc-bitcoin";
 export const DEMO_EXAMPLE = "kept-bitcoin-pow-1";
 export const DEMO_ENTRY_KEY = "graceread.webdemo.entry.v1";
+
+export function carouselCaption(source: Source) {
+  if (source.id === DEMO_DOCUMENT) return {
+    badge: "Interactive Edition · Composed Paper",
+    text: "Beat-by-beat visual edition with concept diagrams, clickable [p. N] Source Aperture citations, Narration & Sketch Critique.",
+  };
+  if (source.format === "pdf" && source.pageCount > 1) return {
+    badge: "Multi-Page Research Paper · PDF",
+    text: source.pageCount + "-page technical PDF built to test 3-column Overview, side-by-side Page Pinning & full-screen Instant Draw.",
+  };
+  if (source.id === "doc-backprop") return {
+    badge: "Reflowable Technical Essay",
+    text: "Single-flow long-form technical article showing GraceRead handles web essays alongside multi-page PDFs.",
+  };
+}
 
 let dismissed = false;
 

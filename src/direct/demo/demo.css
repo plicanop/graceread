@@ -1,5 +1,5 @@
 /* All overrides are limited to the browser demo. Keep paper out of floating tools. */
-.demo-entry, .demo-guide, .demo-reader-hint, .desk[data-web-demo] .instrument .drawer,
+.demo-entry, .demo-caption, .demo-guide, .demo-reader-hint, .desk[data-web-demo] .instrument .drawer,
 .demo-import, .demo-provenance, .demo-receipt {
   --ink: var(--gr-carbon);
   --muted: #5C584F;
@@ -11,7 +11,7 @@
 }
 
 /* One backdrop per instrument, including the shared Add, Demo and Settings drawer. */
-.demo-entry, .demo-guide, .reader .demo-reader-hint, .desk[data-web-demo] .instrument .drawer,
+.demo-entry, .demo-caption, .demo-guide, .reader .demo-reader-hint, .desk[data-web-demo] .instrument .drawer,
 .notice.demo-import, .demo-receipt.glass, .kept-stage .provenance.demo-provenance, .demo-provenance nav {
   background: rgb(250 248 243 / var(--demo-opacity, 86%));
   border: var(--gr-glass-border);
@@ -36,12 +36,12 @@
   position: fixed;
   inset: 0;
   margin: auto;
-  width: min(780px, calc(100vw - 28px));
-  max-width: 780px;
+  width: calc(100vw - 28px);
+  max-width: 480px;
   max-height: calc(100dvh - 32px);
   overflow: auto;
   overscroll-behavior: contain;
-  padding: clamp(20px, 3.2vw, 34px);
+  padding: clamp(20px, 4vw, 30px) clamp(18px, 4vw, 30px) 20px;
   background: rgb(250 248 243 / var(--demo-opacity, 81%));
   border-radius: 26px;
   transition: opacity var(--gr-motion-crossfade);
@@ -108,40 +108,32 @@
 }
 .demo-entry .demo-chip { max-width: calc(100% - 32px); }
 .demo-entry h2 {
-  max-width: 28ch;
+  max-width: 23ch;
   margin: 16px 0 12px;
-  font: 500 clamp(30px, 4.2vw, 44px)/1.06 var(--font-display);
+  font: 500 clamp(30px, 5vw, 38px)/1.06 var(--font-display);
   letter-spacing: -.028em;
   text-wrap: balance;
   outline: none;
 }
 .demo-entry > p { font-size: 15px; overflow-wrap: anywhere; }
-.demo-pillars {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin: 22px 0;
+.demo-features {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  margin: 18px 0 22px;
+  list-style: none;
 }
-.demo-pillars > div, .guide-try {
+.demo-features li, .demo-caption strong, .guide-try {
   background: var(--gr-inset);
   border: var(--gr-glass-border);
-  border-radius: var(--gr-radius-small);
   box-shadow: inset 0 1px 0 var(--gr-glass-light);
-  padding: 13px 16px;
+  border-radius: var(--gr-radius-pill);
+  padding: 5px 10px;
+  font-size: 12px;
 }
-.demo-pillars dt svg { color: var(--gr-vermilion); flex: none; }
-.demo-pillars dt { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; letter-spacing: -.015em; }
-.demo-pillars dd { color: var(--muted); font-size: 13px; margin: 5px 0 0; line-height: 1.48; }
-@media (max-width: 620px) {
-  .demo-pillars { grid-template-columns: minmax(0, 1fr); margin: 14px 0; }
-  .demo-entry-actions > * { width: 100%; text-align: center; }
-}
-@media (max-height: 715px) {
-  .desk dialog.demo-entry { padding-block: 18px; }
-  .demo-entry h2 { font-size: 32px; margin-block: 10px; }
-  .demo-pillars { margin-block: 14px; }
-  .demo-pillars > div { padding-block: 9px; }
-}
+.demo-features li { white-space: nowrap; }
+.guide-try { border-radius: var(--gr-radius-small); }
 .demo-entry p, .demo-boundary p, .demo-reset p, .demo-guide p { color: var(--muted); line-height: 1.45; }
 .demo-storage { display: block; margin-top: 8px; color: var(--ink); }
 .demo-entry .demo-dismiss {
@@ -159,8 +151,10 @@
   gap: 6px;
   flex-wrap: wrap;
 }
-.demo-entry-actions { margin-top: 11px; }
-.demo-entry-actions button { padding: 10px 17px; font-size: 14px; }
+.demo-entry-actions button { flex: 1 0 auto; padding: 10px 14px; font-size: 14px; }
+@media (max-width: 430px) {
+  .demo-entry-actions button { flex-basis: 100%; }
+}
 .demo-entry-actions .solid { background: var(--ink); color: var(--paper); }
 .demo-download {
   display: inline-block;
@@ -168,13 +162,20 @@
   color: var(--gr-vermilion);
   text-underline-offset: .2em;
 }
-:is(.demo-menu, .demo-entry-actions, .guide-finish, .demo-boundary) .demo-download {
+:is(.demo-menu, .guide-finish, .demo-boundary) .demo-download {
   color: var(--ink);
   text-decoration: none;
   border-radius: var(--gr-radius-pill);
   padding: 7px 12px;
 }
-.demo-entry-actions .demo-download { margin-left: auto; font-size: 13px; }
+.demo-entry > .demo-download {
+  display: block;
+  width: fit-content;
+  margin: 16px auto 0;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 13px;
+}
 .demo-download:hover { text-decoration: underline; }
 .desk[data-web-demo] .instrument .drawer {
   width: min(400px, 94vw);
@@ -253,11 +254,7 @@
   border-radius: 0;
   padding: 10px;
 }
-@media (min-width: 900px) and (max-width: 1070px) {
-  .publication[data-web-demo] .edition-head { padding-left: 100px; }
-}
 @media (max-width: 840px) {
-  .demo-entry-actions .demo-download { margin-left: 0; }
   .demo-entry-actions { gap: 10px; }
 }
 @media (max-width: 500px) {
@@ -379,7 +376,7 @@
   .publication[data-web-demo][data-split=false]:has(.demo-guide[data-mini=false]) .spread {
     grid-template-columns: minmax(0, 1fr) 396px;
   }
-  .publication[data-web-demo][data-split=false]:has(.demo-guide[data-mini=false]) .reading-grid {
+  .publication[data-web-demo][data-split=false][data-rail=true]:has(.demo-guide[data-mini=false]) .reading-grid {
     grid-template-columns: 188px minmax(0, var(--sheet-width));
     gap: 20px;
     padding-inline: 20px;
@@ -387,7 +384,15 @@
 }
 /* Let inspectors and menus own their controls. The dock follows the readable pane. */
 @media (min-width: 900px) {
-  .publication[data-split=true] .demo-guide { right: calc(var(--panel-width) + 20px); }
+  .publication[data-split=true] .demo-guide {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    max-width: calc(100% - 24px);
+    max-height: calc(100% - 24px);
+    grid-row: 2;
+    z-index: var(--gr-z-controls);
+  }
 }
 @media (max-width: 899px) {
   .publication[data-split=true] .demo-guide { visibility: hidden; }
@@ -431,4 +436,36 @@
 @container (max-width: 740px) {
   .demo-overview-label { display: none; }
   .demo-reader-hint strong { display: block; margin: 0; }
+}
+
+/* Keep the caption and both navigation rows in view as the focal work changes. */
+.desk[data-web-demo] .desk-stage:has(.demo-caption) {
+  padding-block: 10px 20px;
+  gap: clamp(10px, 1.65dvh, 18px);
+}
+.desk[data-web-demo] .desk-stage:has(.demo-caption) .focal .work {
+  height: clamp(240px, min(45dvh, 100dvh - 410px), 540px);
+}
+.desk .demo-caption {
+  width: min(680px, 92vw);
+  padding: 9px 14px 11px;
+  border-radius: var(--gr-radius-frame);
+  text-align: center;
+  background-color: rgb(250 248 243 / var(--demo-opacity, 68%));
+}
+.demo-caption > div { animation: caption-in var(--gr-motion-reveal) var(--gr-motion-ease); }
+.demo-caption strong { display: inline-block; padding: 3px 11px; font-weight: 600; }
+.demo-caption p {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+  text-wrap: balance;
+  min-height: 2.8em;
+  display: grid;
+  align-items: center;
+}
+@keyframes caption-in { from { opacity: 0; } }
+@media (min-width: 1180px) {
+  .desk:has(.demo-guide[data-mini=false]) .demo-caption { max-width: calc(100vw - 812px); }
 }
