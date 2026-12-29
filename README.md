@@ -1,121 +1,151 @@
-\# GraceRead
+ <div align="center">
 
-**Local-first desktop research reader and AI-assisted study instrument for technical papers and non-literary books.**
+# GraceRead
 
-\[\*\*Live Interactive Web Demo\*\*\]([https://graceread.netlify.app/](https://graceread.netlify.app/)) · \[\*\*Download Linux AppImage (v1.0.0)\*\*\]([https://github.com/plicanop/graceread/releases/tag/v1.0.0](https://github.com/plicanop/graceread/releases/tag/v1.0.0))
+**A research reader for understanding what you read, not just reading more of it.**
 
-\---
+A local-first desktop application for technical papers and non-literary books.
 
-\## What It Does
+<br/>
 
-\- **Technical Document Reader** — Local PDF, EPUB, Markdown, and HTML library with continuous scroll, double-page spread, Okular-style 3-column Overview (`Ctrl + ScrollWheel` zoom), custom zoom presets, freely movable/resizable multi-page pinning, full-screen Instant Draw annotations, bookmarks, jump history, reading ruler, and customizable Desk categories.
+[![Live Demo](https://img.shields.io/badge/OPEN_LIVE_DEMO-graceread.netlify.app-C77B61?style=for-the-badge)](https://graceread.netlify.app/)
+[![Download](https://img.shields.io/badge/DOWNLOAD-Linux_AppImage-526B57?style=for-the-badge)](https://github.com/plicanop/graceread/releases/tag/v1.0.0)
+[![Releases](https://img.shields.io/badge/RELEASES-v1.0.0-343434?style=for-the-badge)](https://github.com/plicanop/graceread/releases)
 
-\- **Interactive Editions (Sarvam AI)** — Transforms dense technical PDFs into structured, beat-by-beat editorial publications with synchronized interactive SVG concept diagrams, progressive evidence depth, and clickable **Source Aperture** verification pinned to exact source pages and word ranges.
+<br/>
 
-\- **Multilingual Beat Narration** — Streams beat-by-beat spoken audio inside publications across 11 Indian languages with instant barge-in.
+<img src="assets/graceread-desk.png" alt="GraceRead desktop application — Desk" width="100%"/>
 
-\- **Sketch Critique** — 3-step active recall (`Your Sketch → Critique Overlay → Clean Reconstruction`) comparing user-drawn mental models against verified edition blueprints without mutating published editions.
+<sub>The Desk · Your research, gathered in one place.</sub>
 
-\- **Kept Workspace (Excalidraw)** — Full offline `@excalidraw/excalidraw` spatial canvas with local persistence and provenance-linked Keep Cards (`Open source beat ↗`) that jump directly back to the exact edition beat or source passage.
+</div>
 
-\- **Local-First Architecture** — Zero unsolicited background network requests; documents, reading state, annotations, and canvases stay on disk in SQLite + local JSON, and API keys are stored strictly in the OS keyring.
+---
 
-\---
+## Beyond the PDF reader
 
-\## Sarvam AI Stack
+Technical material is often difficult to follow not because the reader lacks information, but because the relationships between ideas, evidence, and concepts are difficult to hold together.
 
-| Capability | Sarvam Product / Model | Endpoint |
+GraceRead brings reading, interactive explanations, source inspection, narration, and visual note-taking into one local-first workspace.
 
-|---|---|---|
+## Inside GraceRead
 
-| Interactive Edition Composition & Concept Topology | **Sarvam Token Factory** (`deepseekv4.1-flash-1214`, fallback `sarvam-105b`) | ``POST ``[`https://api.sarvam.ai/v2/chat/completions`](https://api.sarvam.ai/v2/chat/completions`) |
+| | |
+|---|---|
+| **Read** | A dedicated document environment for PDF, EPUB, Markdown, and HTML, with continuous scrolling, double-page reading, annotations, bookmarks, and navigation tools. |
+| **Compose** | Turn technical PDFs into structured, beat-by-beat Interactive Editions with AI-generated explanations and synchronized concept diagrams. |
+| **Verify** | Inspect the original source behind an explanation through Source Aperture, with references anchored to source pages and word ranges. |
+| **Listen** | Narrate publications beat by beat using Sarvam Bulbul TTS, with support for 11 Indian languages and instant barge-in. |
+| **Critique** | Draw your understanding of a concept and compare it against a verified reconstruction through a three-step active-recall workflow. |
+| **Keep** | Collect ideas in an offline Excalidraw workspace, with provenance-linked cards that return to their original source beats. |
 
-| Multilingual Beat Narration (11 languages: `en-IN`, `hi-IN`, `gu-IN`, `ta-IN`, `te-IN`, `bn-IN`, `mr-IN`, `kn-IN`, `ml-IN`, `pa-IN`, `od-IN`) | **Sarvam Bulbul TTS** (`bulbul:v3` / `bulbul:v2`) | ``POST ``[`https://api.sarvam.ai/text-to-speech`](https://api.sarvam.ai/text-to-speech`) |
+## Interactive Editions
 
-No API keys are bundled in this repository. To run live AI composition or narration in the desktop app, open **Settings** (`⚙`) inside GraceRead and save your Sarvam API key to the local system keyring.
+One of GraceRead's central ideas is that a technical paper should be more than a sequence of pages.
 
-\---
+Interactive Editions transform dense source material into a structured reading experience:
 
-\## Tech Stack
+- Explanations organized into individual beats.
+- Interactive SVG concept diagrams.
+- Progressive evidence depth.
+- Clickable source references.
+- Source Aperture for inspecting the original material.
+- Beat-by-beat multilingual narration.
+- Sketch Critique for testing conceptual understanding.
 
-\- **Desktop & Core Engine:** Tauri 2, Rust, SQLite, Poppler (`pdftoppm`)
+AI composition and narration use Sarvam AI. The original documents remain locally stored.
 
-\- **Frontend & Canvas:** React 19, TypeScript, Vite, `@excalidraw/excalidraw` (100% offline bundled assets)
+## Technology
 
-\### Repository Layout
+| Component | Stack |
+|---|---|
+| Desktop | Tauri 2 |
+| Core | Rust |
+| Frontend | React 19, TypeScript, Vite |
+| Local storage | SQLite and local JSON |
+| Document rendering | Poppler |
+| Spatial canvas | Excalidraw |
+| AI composition | Sarvam Token Factory |
+| Speech | Sarvam Bulbul TTS |
 
-\`\`\`text
+### Sarvam integration
 
-src/direct/              # Desk, Library, Research Reader, Editorial Publication, Voice, Critique, Excalidraw Kept, Browser Demo shim
+| Capability | Model |
+|---|---|
+| Interactive Edition Composition | `deepseekv4.1-flash-1214`, fallback `sarvam-105b` |
+| Multilingual Narration | `bulbul:v3` / `bulbul:v2` |
 
-src-tauri/src/
+Supported narration languages: `en-IN`, `hi-IN`, `gu-IN`, `ta-IN`, `te-IN`, `bn-IN`, `mr-IN`, `kn-IN`, `ml-IN`, `pa-IN`, `od-IN`.
 
-  ├── library/           # Local SQLite store, PDF/EPUB/Markdown/HTML ingestion, page & thumbnail rendering
+No API keys are bundled with the repository. Configure your Sarvam API key through GraceRead Settings. Keys are stored in the operating system keyring.
 
-  ├── composition/       # Multi-pass edition pipeline, evidence/anchor verification, SVG topology renderer
+## Local-first by design
 
-  ├── sarvam/            # Strict HTTPS-allowlisted Sarvam Token Factory & Bulbul TTS clients
+GraceRead is designed around local ownership of your research workspace.
 
-  ├── voice/             # Narration state machine & barge-in telemetry
+- Documents and reading state stay on disk.
+- Annotations and canvases persist locally.
+- SQLite and local JSON handle application data.
+- API credentials are stored in the OS keyring.
+- No unsolicited background network requests.
 
-  ├── critique/          # Deterministic sketch-vs-blueprint diff engine
+Live AI composition and narration require an internet connection and a configured Sarvam API key. Core document reading does not.
 
-  └── kept/              # Keep Card staging, Known Ground diffs, Excalidraw scene bridge
+---
 
-\`\`\`
+## Run locally
 
-\---
+### Requirements
 
-\## Running Locally
+Linux development environment:
 
-\### Prerequisites (Linux)
+- Node.js 20+
+- npm
+- Rust toolchain (`cargo`)
+- Poppler (`pdftoppm`)
+- Tauri 2 WebKitGTK system libraries
 
-\- **Node.js 20+** and **npm**
+### Development
 
-\- **Rust** toolchain (`cargo`)
-
-\- **Poppler** (`pdftoppm`) and Tauri 2 WebKitGTK system libraries
-
-\### Desktop App (Development)
-
-\`\`\`bash
-
-git clone \[[https://github.com/plicanop/graceread.git\](https://github.com/plicanop/graceread.git)](https://github.com/plicanop/graceread.git](https://github.com/plicanop/graceread.git))
-
+```bash
+git clone https://github.com/plicanop/graceread.git
 cd graceread
-
 npm install
-
 npm run tauri dev
+```
 
-\`\`\`
+### Browser demo
 
-\### Interactive Web Demo (Browser-Only Preview)
-
-\`\`\`bash
-
+```bash
 npm run build
-
 npx vite preview
+```
 
-\`\`\`
+Outside the Tauri runtime, GraceRead activates a client-side demo bridge with preloaded technical papers, an interactive Bitcoin edition, Sketch Critique, and the Kept canvas.
 
-When opened outside the Tauri desktop runtime, GraceRead automatically activates a client-side demo bridge pre-loaded with technical papers, an interactive Bitcoin edition, Sketch Critique, and the full Excalidraw `Kept` canvas.
+### Tests
 
-\### Tests & Production Linux Build
-
-\`\`\`bash
-
-\# Rust test suite
-
+```bash
 (cd src-tauri && cargo test --locked)
-
-\# TypeScript strict check
-
 npx tsc --strict --noEmit
+```
 
-\# Build standalone Linux AppImage (NO_STRIP=1 recommended on Arch Linux)
+### Linux AppImage
 
+```bash
 NO_STRIP=1 npm run tauri build
+```
 
-\`\`\`
+`NO_STRIP=1` is recommended on Arch Linux.
+
+---
+
+<div align="center">
+
+**GraceRead**
+
+*Read. Understand. Connect.*
+
+[Live Demo](https://graceread.netlify.app/) · [Download](https://github.com/plicanop/graceread/releases) · [Report an Issue](https://github.com/plicanop/graceread/issues)
+
+</div>
