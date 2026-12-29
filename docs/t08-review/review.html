@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GraceRead · T08 annotated captures</title>
+<link rel="stylesheet" href="../../src/styles/tokens.css">
+<style>
+body { background: var(--gr-paper); color: var(--gr-ink); font: var(--gr-type-body); max-width: 1360px; margin: 3rem auto; padding: 0 3vw }
+h1 { font: var(--gr-type-title); margin: 0 }
+h2 { margin: 0 0 .5rem }
+header { position: sticky; top: 0; z-index: 1; background: var(--gr-paper); padding: .75rem 0; border-bottom: var(--gr-rule) }
+a { color: var(--gr-ink-accent); margin-right: 1em }
+figure { margin: 3rem 0; scroll-margin-top: 6rem; break-inside: avoid }
+div { position: relative }
+img { display: block; width: 100%; height: auto }
+b { display: inline-grid; place-items: center; width: 1.65em; height: 1.65em; border-radius: var(--gr-radius-pill); color: var(--gr-paper-raised); background: var(--gr-ink-accent); outline: 2px solid var(--gr-paper-raised) }
+div b { position: absolute; transform: translate(-50%,-50%); font-size: clamp(9px, 1.3vw, 18px) }
+body:has(#clean:checked) div b { display: none }
+figcaption { padding: .75rem 0 }
+figcaption b { margin: 0 .35em }
+@media print { header { display: none } figure { break-before: page } }
+</style>
+<h1>GraceRead · T08</h1>
+<p>Offline chapter fixture · Arch Linux · KWin Wayland · 1360 × 940</p>
+<header>
+<a href="#desk">Desk</a><a href="#direct">Direct</a><a href="#edition">Edition</a><a href="#source">Source</a><a href="#returned">Return</a>
+<label><input id="clean" type="checkbox"> Hide markers</label>
+</header>
+
+<figure id="desk">
+<h2>01 · Desk at rest</h2>
+<div><img src="desk.png" alt="River systems plate with a three-node drawing">
+<b style="left:36%;top:13%">1</b><b style="left:61%;top:50%">2</b></div>
+<figcaption><b>1</b> The capsule keeps import and settings together.
+<b>2</b> The verified topology is a preview. Focusing the <a href="plate.png">plate</a> reveals edition actions.</figcaption>
+</figure>
+
+<figure id="direct">
+<h2>02 · Read Directly</h2>
+<div><img src="direct.png" alt="Outline open on Catchments with page and zoom controls below">
+<b style="left:71.5%;top:35%">1</b><b style="left:52%;top:91%">2</b></div>
+<figcaption><b>1</b> Current and the outline rule identify page 2.
+<b>2</b> The divider separates navigation from zoom. The percentage resets the scale.</figcaption>
+</figure>
+
+<figure id="edition">
+<h2>03 · Follow a relationship</h2>
+<div><img src="edition.png" alt="The word feeds and the Rain to Streams link are selected together">
+<b style="left:13%;top:43%">1</b><b style="left:74%;top:29%">2</b><b style="left:6.5%;top:54%">3</b></div>
+<figcaption><b>1</b> The active verb has a solid underline.
+<b>2</b> The same link is framed in the reconstruction. The evidence below identifies the source assertion.
+<b>3</b> Show detail opens prepared claims and references.</figcaption>
+</figure>
+
+<figure id="source">
+<h2>04 · Check the original</h2>
+<div><img src="source.png" alt="Read-only page 2 highlights seven words after the heading">
+<b style="left:31%;top:20.5%">1</b><b style="left:70%;top:40%">2</b></div>
+<figcaption><b>1</b> Back to edition and Escape close this read-only view.
+<b>2</b> Highlighting starts after Catchments and ends at reservoirs, including the period.</figcaption>
+</figure>
+
+<figure id="returned">
+<h2>05 · Return to beat 1</h2>
+<div><img src="returned.png" alt="Expanded detail with the citation focused and feeds still selected">
+<b style="left:29.5%;top:60%">1</b><b style="left:74%;top:29%">2</b><b style="left:80%;top:12%">3</b></div>
+<figcaption><b>1</b> Focus returns to the citation in the open claim.
+<b>2</b> The selected link survives the jump.
+<b>3</b> Restore guidance shows that guidance is still snoozed.</figcaption>
+</figure>
+</html>
