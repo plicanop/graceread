@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { bargeInVoice, getVoiceState, stopVoice, SUPPORTED_VOICE_LANGUAGES,
-  synthesizeVoiceAudio, type VoiceTelemetry } from "./voice";
+import { isWebDemoMode } from "./webDemo";
+import { bargeInVoice, BROWSER_VOICE_FALLBACK_NOTE, cancelBrowserNarration, getVoiceState,
+  pauseBrowserNarration, resumeBrowserNarration, speakBrowserNarration, stopVoice,
+  SUPPORTED_VOICE_LANGUAGES, synthesizeVoiceAudio, type VoiceTelemetry } from "./voice";
 
 function message(error: unknown) {
   const detail = typeof error === "object" && error && "message" in error ? error.message : error;
@@ -26,9 +28,16 @@ export function VoiceCapsule({edition, beat, prose, paused, track, onActive, tri
   const hold = useRef(false);
   const group = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
+  const browserNote = useRef("");
+  const browserPaused = useRef(false);
 
   const stop = useCallback(() => {
     ++sequence.current;
+    if (isWebDemoMode()) {
+      cancelBrowserNarration();
+      browserNote.current = "";
+      browserPaused.current = false;
+    }
     cancelAnimationFrame(frame.current);
     const audio = player.current;
     if (audio) {
@@ -68,7 +77,48 @@ export function VoiceCapsule({edition, beat, prose, paused, track, onActive, tri
     if (meter.current) meter.current.style.transform = "scaleX(" + Math.min(1, Math.max(0, value)) + ")";
   }
 
+  function narrateBrowser(code: string) {
+    stop();
+    const token = sequence.current;
+    onActive(true);
+    setMode("loading");
+    setStatus("Starting browser voice…");
+    let started = false;
+    const outcome = speakBrowserNarration(prose, code, {
+      onStart: (fallback) => {
+        started = true;
+        if (sequence.current !== token) return;
+        const note = fallback ? BROWSER_VOICE_FALLBACK_NOTE : "";
+        browserNote.current = note;
+        setMode(browserPaused.current ? "paused" : "playing");
+        setStatus(note);
+        track(browserPaused.current ? null : beat);
+      },
+      onEnd: () => {
+        if (sequence.current !== token) return;
+        stop();
+      },
+      onError: (errorMessage) => {
+        if (sequence.current !== token) return;
+        stop();
+        setMode("error");
+        setStatus(errorMessage);
+        onActive(true);
+      },
+    });
+    if (!outcome.ok) {
+      fail(token, outcome.message);
+      return;
+    }
+    browserNote.current = outcome.fallback ? BROWSER_VOICE_FALLBACK_NOTE : "";
+    if (!started && outcome.fallback) setStatus(BROWSER_VOICE_FALLBACK_NOTE);
+  }
+
   async function narrate(code: string) {
+    if (isWebDemoMode()) {
+      narrateBrowser(code);
+      return;
+    }
     stop();
     const token = sequence.current;
     setMode("loading");
@@ -115,6 +165,22 @@ export function VoiceCapsule({edition, beat, prose, paused, track, onActive, tri
   }
 
   function pauseOrResume() {
+    if (isWebDemoMode()) {
+      const pausing = mode !== "paused";
+      browserPaused.current = pausing;
+      if (pausing) {
+        pauseBrowserNarration();
+        setMode("paused");
+        setStatus(browserNote.current);
+        track(null);
+      } else {
+        resumeBrowserNarration();
+        setMode("playing");
+        setStatus(browserNote.current);
+        track(beat);
+      }
+      return;
+    }
     const audio = player.current;
     hold.current = mode !== "paused";
     if (!audio) {
@@ -164,6 +230,15 @@ export function VoiceCapsule({edition, beat, prose, paused, track, onActive, tri
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
   }, [speak, paused]);
+
+  useEffect(() => {
+    if (!isWebDemoMode()) return;
+    return () => {
+      cancelBrowserNarration();
+      browserNote.current = "";
+      browserPaused.current = false;
+    };
+  }, []);
 
   const expanded = mode !== "idle" && mode !== "error";
   return <div className="voice" role="group" aria-label="Voice and thinking" ref={group} data-expanded={expanded}>

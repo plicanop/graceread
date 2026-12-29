@@ -1,5 +1,103 @@
+import { cancelBrowserNarration, preloadBrowserSpeechVoices } from "./voice";
+
+let webDemoActive = false;
+let resetDemoStores: (() => void) | null = null;
+
+export function isWebDemoMode(): boolean {
+  return webDemoActive;
+}
+
+export const LATEST_RELEASE_FALLBACK_URL = "https://github.com/plicanop/graceread/releases/latest";
+
+const LATEST_RELEASE_API_URL = "https://api.github.com/repos/plicanop/graceread/releases/latest";
+let latestAppImageUrlPromise: Promise<string> | null = null;
+
+async function fetchLatestAppImageUrl(): Promise<string> {
+  if (typeof fetch !== "function") return LATEST_RELEASE_FALLBACK_URL;
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<string>((resolve) => {
+    timeoutId = setTimeout(() => {
+      try {
+        controller?.abort();
+      } catch {
+        // Ignore abort failures from non-standard fetch implementations.
+      }
+      resolve(LATEST_RELEASE_FALLBACK_URL);
+    }, 5000);
+  });
+  const request = (async () => {
+    try {
+      const response = await fetch(LATEST_RELEASE_API_URL, {
+        headers: { Accept: "application/vnd.github+json" },
+        signal: controller?.signal,
+      });
+      if (!response.ok) return LATEST_RELEASE_FALLBACK_URL;
+      const payload: unknown = await response.json();
+      const assets = payload && typeof payload === "object" && "assets" in payload &&
+        Array.isArray((payload as { assets?: unknown }).assets)
+        ? (payload as { assets: unknown[] }).assets
+        : [];
+      for (const asset of assets) {
+        if (!asset || typeof asset !== "object") continue;
+        const record = asset as Record<string, unknown>;
+        if (typeof record.name === "string" && record.name.endsWith(".AppImage") &&
+            typeof record.browser_download_url === "string" && record.browser_download_url) {
+          return record.browser_download_url;
+        }
+      }
+      return LATEST_RELEASE_FALLBACK_URL;
+    } catch {
+      return LATEST_RELEASE_FALLBACK_URL;
+    }
+  })();
+  try {
+    return await Promise.race([request, timeout]);
+  } finally {
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
+  }
+}
+
+export function resolveLatestAppImageUrl(): Promise<string> {
+  if (!latestAppImageUrlPromise) {
+    latestAppImageUrlPromise = fetchLatestAppImageUrl().catch(() => LATEST_RELEASE_FALLBACK_URL);
+  }
+  return latestAppImageUrlPromise;
+}
+
+export function resetWebDemoState(): void {
+  if (typeof window === "undefined") return;
+  if (!webDemoActive && "__TAURI_INTERNALS__" in window) return;
+  try {
+    cancelBrowserNarration();
+  } catch {
+    // Speech cancellation is best effort during reset.
+  }
+  try {
+    resetDemoStores?.();
+  } catch {
+    // The reload below still restores a clean demo session.
+  }
+  try {
+    const keys: string[] = [];
+    for (let index = 0; index < window.localStorage.length; index++) {
+      const key = window.localStorage.key(index);
+      if (key && key.startsWith("graceread.")) keys.push(key);
+    }
+    for (const key of keys) window.localStorage.removeItem(key);
+  } catch {
+    // Private browsing may reject storage access.
+  }
+  try {
+    window.location.reload();
+  } catch {
+    // Ignore hosts that disallow reload during teardown.
+  }
+}
+
 export function installWebDemoIfBrowser() {
   if (typeof window === "undefined" || "__TAURI_INTERNALS__" in window) return;
+  preloadBrowserSpeechVoices();
 
   type AnyRecord = Record<string, any>;
   type DemoDoc = {
@@ -939,6 +1037,41 @@ export function installWebDemoIfBrowser() {
   }
   const state: SavedState = loadState();
 
+  resetDemoStores = () => {
+    extraDocs.length = 0;
+    extraContent.clear();
+    layouts.clear();
+    pageBuffers.clear();
+    thumbnailCache.clear();
+    progressMap.clear();
+    grants.clear();
+    bitcoinEditionCache = undefined;
+    const fresh = defaultState();
+    state.positions = fresh.positions;
+    state.notes = fresh.notes;
+    state.noteSeq = fresh.noteSeq;
+    state.editionStates = fresh.editionStates;
+    state.keptItems = fresh.keptItems;
+    state.scene = fresh.scene;
+    state.jobs = fresh.jobs;
+    state.keyConnected = fresh.keyConnected;
+    state.composed = fresh.composed;
+    voiceState = {
+      state: "idle",
+      cursor: null,
+      mic_amplitude: 0,
+      capture_active: false,
+      active_spoken_beat_id: null,
+      playback_position: null,
+      interrupted: null,
+      partial_transcript: null,
+      turns: [],
+    };
+    silentWav = "";
+    nextGrant = 1;
+    nextJob = 1;
+  };
+
   function scopeFor(request: AnyRecord): AnyRecord {
     if (request.kind === "composeChapter") {
       const doc = getDoc(request.documentId);
@@ -965,14 +1098,25 @@ export function installWebDemoIfBrowser() {
   }
   function startJobSimulation(job: AnyRecord) {
     const scope = job.scope;
+    const active = () => {
+      const current = state.jobs.find((item) => item.id === job.id);
+      return !!current && current.state !== "cancelled" && current.state !== "completed";
+    };
     if (scope.kind === "composeFull" || scope.kind === "composeChapter") {
       const blueprint = bitcoinEdition().blueprint;
       const passes = ["structure", "dependencies", "evidence", "visuals", "narrative", "verification"];
-      window.setTimeout(() => updateJob(job.id, { state: "sending", externalActive: true }), 180);
-      window.setTimeout(() => updateJob(job.id, { state: "submitted", externalActive: true }), 380);
-      window.setTimeout(() => updateJob(job.id, { state: "fetching", externalActive: true }), 560);
+      window.setTimeout(() => {
+        if (active()) updateJob(job.id, { state: "sending", externalActive: true });
+      }, 180);
+      window.setTimeout(() => {
+        if (active()) updateJob(job.id, { state: "submitted", externalActive: true });
+      }, 380);
+      window.setTimeout(() => {
+        if (active()) updateJob(job.id, { state: "fetching", externalActive: true });
+      }, 560);
       passes.forEach((pass, index) => {
         window.setTimeout(() => {
+          if (!active()) return;
           const progress = {
             jobId: job.id,
             version: index + 1,
@@ -986,6 +1130,7 @@ export function installWebDemoIfBrowser() {
         }, 700 + index * 190);
       });
       window.setTimeout(() => {
+        if (!active()) return;
         progressMap.set(job.id, {
           jobId: job.id,
           version: passes.length,
@@ -1007,7 +1152,9 @@ export function installWebDemoIfBrowser() {
       }, 1900);
       return;
     }
-    window.setTimeout(() => updateJob(job.id, { state: "completed", externalActive: false }), 700);
+    window.setTimeout(() => {
+      if (active()) updateJob(job.id, { state: "completed", externalActive: false });
+    }, 700);
   }
 
   function makeSilentWavBase64(): string {
@@ -1297,12 +1444,12 @@ export function installWebDemoIfBrowser() {
         listeners.get(args.event)?.delete(args.eventId);
         return null;
       }
-      if (cmd === "plugin:event|emit") {
+      if (cmd === "plugin:event|emit" || cmd === "plugin:event|emit_to") {
         emitEvent(args.event, args.payload);
         return null;
       }
     }
-    if (cmd === "plugin:window|destroy" || cmd === "plugin:resources|close") return null;
+    if (cmd === "plugin:window|close" || cmd === "plugin:window|destroy" || cmd === "plugin:resources|close") return null;
     if (cmd === "plugin:opener|open_url") {
       window.open(args.url, "_blank", "noopener,noreferrer");
       return null;
@@ -1502,17 +1649,6 @@ export function installWebDemoIfBrowser() {
       case "critique_compare_sketch":
         return critiqueSketch(args.editionId, args.beatId, args.sketchModel ?? { schemaVersion: 1, nodes: [], edges: [] });
       case "voice_synthesize_beat": {
-        const text = String(args.text ?? "").slice(0, 1200);
-        try {
-          if ("speechSynthesis" in window && "SpeechSynthesisUtterance" in window && text.trim()) {
-            window.speechSynthesis.cancel();
-            const utterance = new SpeechSynthesisUtterance(text);
-            utterance.lang = String(args.languageCode ?? "en-IN");
-            window.speechSynthesis.speak(utterance);
-          }
-        } catch {
-          // Speech synthesis is optional in the judge demo.
-        }
         return { audioBase64: makeSilentWavBase64(), mimeType: "audio/wav", languageCode: String(args.languageCode ?? "en-IN") };
       }
       case "voice_get_state":
@@ -1581,6 +1717,7 @@ export function installWebDemoIfBrowser() {
   w.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
     unregisterListener: (_event: string, id: number) => callbacks.delete(id),
   };
+  webDemoActive = true;
 
   function injectPill() {
     const mount = () => {
@@ -1596,12 +1733,15 @@ export function installWebDemoIfBrowser() {
         font: "500 12px/1.3 system-ui, sans-serif", color: "#14151A",
       });
       const link = document.createElement("a");
-      link.href = "https://github.com/plicanop/graceread/releases/latest";
+      link.href = LATEST_RELEASE_FALLBACK_URL;
       link.target = "_blank";
       link.rel = "noreferrer";
       link.textContent = "Interactive Web Demo · Download Linux v1.0.0 AppImage ↗";
       link.style.color = "inherit";
       link.style.textDecoration = "none";
+      void resolveLatestAppImageUrl().then((url) => {
+        link.href = url;
+      });
       const close = document.createElement("button");
       close.type = "button";
       close.textContent = "×";
