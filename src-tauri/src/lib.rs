@@ -37,6 +37,8 @@ pub fn run() {
             library::list_documents,
             library::editions::list_editions,
             library::editions::get_edition,
+            library::editions::get_edition_state,
+            library::editions::save_edition_state,
             library::editions::get_composition_progress,
             library::import_pdf,
             library::read_page,

@@ -218,10 +218,10 @@ fn versioned_store_refuses_downgrade() {
         db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .unwrap()
     };
-    assert_eq!(version(), 4);
-    db.pragma_update(None, "user_version", 5).unwrap();
-    assert!(Store::open(temp.path()).is_err());
     assert_eq!(version(), 5);
+    db.pragma_update(None, "user_version", 6).unwrap();
+    assert!(Store::open(temp.path()).is_err());
+    assert_eq!(version(), 6);
 }
 
 #[test]
@@ -293,15 +293,16 @@ fn schema_1_library_migrates_forward_without_losing_sources_or_anchors() {
         )
         .unwrap();
     }
-    // Opening the v1 library migrates it in place through schemas 2 and 3 to schema 4.
+    // Opening the v1 library migrates it in place through schemas 2 and 3 to schema 5.
     let db = Store::open(temp.path()).unwrap();
     drop(db);
     let raw = Connection::open(temp.path().join("library.sqlite3")).unwrap();
     assert_eq!(
         raw.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .unwrap(),
-        4
+        5
     );
+    assert_state_schema(&raw);
     let jobs_table: String = raw
         .query_row(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='jobs'",
@@ -331,7 +332,7 @@ fn schema_1_library_migrates_forward_without_losing_sources_or_anchors() {
 }
 
 #[test]
-fn schema_2_library_migrates_to_4_with_strict_jobs_table() {
+fn schema_2_library_migrates_to_5_with_strict_jobs_table() {
     let schema_2 = "CREATE TABLE documents (
             id TEXT PRIMARY KEY CHECK(length(id) = 64),
             title TEXT NOT NULL,
@@ -409,8 +410,9 @@ fn schema_2_library_migrates_to_4_with_strict_jobs_table() {
     assert_eq!(
         raw.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .unwrap(),
-        4
+        5
     );
+    assert_state_schema(&raw);
     let jobs_sql: String = raw
         .query_row(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='jobs'",
@@ -664,15 +666,16 @@ fn insert_synthetic_document(path: &std::path::Path, id: &str, pages: &[&str]) {
 }
 
 #[test]
-fn fresh_schema_4_creates_strict_jobs_table_with_constraints() {
+fn fresh_schema_5_creates_strict_jobs_table_with_constraints() {
     let temp = tempfile::tempdir().unwrap();
     drop(Store::open(temp.path()).unwrap());
     let raw = Connection::open(temp.path().join("library.sqlite3")).unwrap();
     assert_eq!(
         raw.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .unwrap(),
-        4
+        5
     );
+    assert_state_schema(&raw);
     let jobs_sql: String = raw
         .query_row(
             "SELECT sql FROM sqlite_master WHERE type='table' AND name='jobs'",
@@ -840,8 +843,9 @@ fn interrupted_migration_rolls_back_without_losing_existing_data() {
     assert_eq!(
         raw.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .unwrap(),
-        4
+        5
     );
+    assert_state_schema(&raw);
 }
 
 #[test]
@@ -1607,13 +1611,13 @@ fn job_store_reopens_persisted_jobs_and_refuses_newer_schema() {
     assert_eq!(recovered[0].state, JobState::Uncertain);
     drop(reopened);
     let raw = Connection::open(temp.path().join("library.sqlite3")).unwrap();
-    raw.pragma_update(None, "user_version", 5).unwrap();
+    raw.pragma_update(None, "user_version", 6).unwrap();
     drop(raw);
     assert_error(SqliteJobStore::open(temp.path()), JobErrorCode::Storage);
 }
 
 #[test]
-fn schema_3_migrates_to_4_preserving_journal_on_restart() {
+fn schema_3_migrates_to_5_preserving_journal_on_restart() {
     let temp = tempfile::tempdir().unwrap();
     let db = Connection::open(temp.path().join("library.sqlite3")).unwrap();
     db.execute_batch(include_str!("schema_v3_fixture.sql"))
@@ -1624,8 +1628,9 @@ fn schema_3_migrates_to_4_preserving_journal_on_restart() {
         assert_eq!(
             db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
                 .unwrap(),
-            4
+            5
         );
+        assert_state_schema(&db);
         let job = store.get("existing").unwrap().unwrap();
         assert_eq!((job.state, job.version), (JobState::Completed, 3));
     }
@@ -1732,4 +1737,88 @@ fn direct_reading_and_reopening_enqueue_no_ai_jobs() {
     assert_eq!(db.list().unwrap()[0].page, 2);
     assert_eq!(db.notes(&doc.id).unwrap().len(), 1);
     assert!(job_store(path).list().unwrap().is_empty());
+}
+
+fn assert_state_schema(db: &Connection) {
+    let actual: String = db
+        .query_row(
+            "SELECT sql FROM sqlite_schema WHERE name='edition_reading_state'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let expected = include_str!("edition_reading_state.sql")
+        .split_once("CREATE TABLE ")
+        .unwrap()
+        .1;
+    assert_eq!(
+        actual,
+        format!("CREATE TABLE {}", expected.trim().trim_end_matches(';'))
+    );
+}
+
+fn populated_v4(root: &std::path::Path) -> Connection {
+    let db = Connection::open(root.join("library.sqlite3")).unwrap();
+    db.execute_batch(include_str!("schema_v4_fixture.sql"))
+        .unwrap();
+    db.execute_batch(
+        "INSERT INTO documents(id,title,ir_version,page_count,page,offset,opened)
+        VALUES(hex(zeroblob(32)),'source',1,2,2,0.625,1);
+        INSERT INTO jobs(id,kind,document,state,version,created_at,updated_at)
+        SELECT 'j','composeFull',id,'completed',3,1,2 FROM documents;
+        INSERT INTO editions SELECT 'e',id,1,'{}','saved','{}','<svg/>','j',2 FROM documents;
+        INSERT INTO primary_editions SELECT id,'e',2 FROM documents;
+        INSERT INTO edition_beats VALUES('e','b',0,'saved prose','[]',NULL,'[]');",
+    )
+    .unwrap();
+    db
+}
+
+fn assert_v4_content(db: &Connection) {
+    let count: i64 = db
+        .query_row(
+            "SELECT count(*) FROM documents d JOIN primary_editions p ON p.document=d.id
+        JOIN editions e ON p.edition=e.id JOIN edition_beats b ON b.edition=e.id
+        WHERE d.page=2 AND d.offset=0.625 AND e.title='saved' AND b.prose='saved prose'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(count, 1);
+}
+
+#[test]
+fn schema_4_to_5_preserves_edition_and_direct_position() {
+    let temp = tempfile::tempdir().unwrap();
+    let db = populated_v4(temp.path());
+    for _ in 0..2 {
+        drop(Store::open(temp.path()).unwrap());
+        assert_v4_content(&db);
+        assert_eq!(
+            db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
+                .unwrap(),
+            5
+        );
+        assert_state_schema(&db);
+    }
+}
+
+#[test]
+fn schema_4_to_5_rolls_back_on_ddl_collision() {
+    let temp = tempfile::tempdir().unwrap();
+    let db = populated_v4(temp.path());
+    db.execute_batch("CREATE TABLE edition_reading_state(marker TEXT); INSERT INTO edition_reading_state VALUES('keep');").unwrap();
+    assert!(Store::open(temp.path()).is_err());
+    assert_eq!(
+        db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
+            .unwrap(),
+        4
+    );
+    assert_eq!(
+        db.query_row("SELECT marker FROM edition_reading_state", [], |r| r
+            .get::<_, String>(0))
+            .unwrap(),
+        "keep"
+    );
+    assert_v4_content(&db);
 }
