@@ -63,7 +63,11 @@ export function Compose({doc, intention, setIntention, open, started}: {
   }
 
   return <>
-    <strong>{doc.title}</strong>
+    <div className="compose-steps" aria-label="Composition progress">
+      <span aria-current={!preview ? "step" : undefined}>1 · Scope &amp; question</span>
+      <span aria-current={preview ? "step" : undefined}>2 · Review &amp; start</span>
+    </div>
+    <strong className="compose-title">{doc.title}</strong>
     {preview ? <div className="disclosure" role="status" tabIndex={-1} ref={disclosure}>
       <strong>{scopeLabel(preview.scope, doc)}</strong>
       <p>{preview.scope.intention || "No reading intention"}</p>
@@ -72,20 +76,22 @@ export function Compose({doc, intention, setIntention, open, started}: {
       {uncertain && <p>An earlier request may already have incurred charges. This is a new request.</p>}
     </div> : reason ? <p>{reason}</p> : <>
       {chapter ? <label>Eligible chapter
-        <select autoFocus disabled={busy} value={index} onChange={e => setIndex(Number(e.target.value))}>
+        <span className="select-field"><select autoFocus disabled={busy} value={index} onChange={e => setIndex(Number(e.target.value))}>
           {chapters.map((item, i) => <option key={i} value={i}>
             {item.title} · {pages(item.first_page, item.page_count)}
           </option>)}
-        </select>
+        </select></span>
       </label> : <small>Full document · {doc.pageCount} pages</small>}
-      <input autoFocus={!chapter} disabled={busy} value={intention} onChange={e => setIntention(e.target.value)}
-        aria-label="Reading intention" placeholder="What would you like to understand? (optional)" />
+      <label className="compose-question">What would you like to understand?
+        <textarea rows={3} autoFocus={!chapter} disabled={busy} value={intention} onChange={e => setIntention(e.target.value)}
+        aria-label="Reading intention" placeholder="Optional reading question" />
+      </label>
     </>}
     <div className="row">
       <button onClick={open}>Read Directly</button>
       {preview && <button onClick={() => setPreview(undefined)}>Back</button>}
-      <button className="solid" disabled={busy || !!reason} onClick={submit}>
-        {preview ? "Start composition" : "Compose Edition"}
+      <button className="compose-cta" disabled={busy || !!reason} onClick={submit}>
+        {busy ? "Working…" : preview ? "Start composition" : "Review scope"}
       </button>
     </div>
     {error && <p role="alert">{error}</p>}

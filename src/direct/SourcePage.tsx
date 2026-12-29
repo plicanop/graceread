@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { localError, readPage, render, type Anchor, type Note, type Page, type Source } from "./library";
+import type { Evidence } from "./editions";
 import { Scan } from "./Scan";
 
 type Props = {
@@ -9,12 +10,57 @@ type Props = {
   zoom: number;
   notes: Note[];
   target?: Anchor;
+  overlay?: React.ReactNode;
+  onReady?: (page: number, ratio?: number) => void;
+} & ({
+  peek?: never;
+  evidence?: never;
   select: (anchor: Anchor | null) => void;
-  remember: (offset: number) => void;
-};
+
+} | {
+  peek?: never;
+  evidence: Evidence;
+  select?: never;
+} | {
+  peek: true;
+  evidence?: never;
+  select?: never;
+});
+
+function resolution(data: Page, evidence: Evidence, pdf: boolean) {
+  const [start, end] = evidence.range;
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start ||
+      end > data.words.length) return "The word range is unavailable.";
+  const words = data.words.slice(start, end);
+  if (words.map(word => word.text).join(" ") !== evidence.quote)
+    return "The saved quote does not match this passage.";
+  if (pdf && words.some(({rect}) => {
+    if (!rect || rect.length !== 4 || !rect.every(Number.isFinite)) return true;
+    const [x, y, w, h] = rect;
+    return x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 1.00001 || y + h > 1.00001;
+  })) return "The page has no usable coordinates for this quote.";
+  return "";
+}
 
 function includes(range: Anchor["range"], index: number) {
   return range && index >= range[0] && index < range[1];
+}
+
+// Merge only neighbouring boxes on the same line. A column gap or a line
+// break starts another wash, leaving the selectable word geometry intact.
+function evidenceLines(data: Page, [start, end]: Evidence["range"]) {
+  const lines: {left: number; top: number; right: number; bottom: number}[] = [];
+  for (const {rect: [x, y, w, h]} of data.words.slice(start, end)) {
+    const last = lines[lines.length - 1];
+    if (last && y + h / 2 >= last.top && y + h / 2 <= last.bottom &&
+        x <= last.right + h && x + w >= last.left - h) {
+      last.left = Math.min(last.left, x);
+      last.top = Math.min(last.top, y);
+      last.right = Math.max(last.right, x + w);
+      last.bottom = Math.max(last.bottom, y + h);
+    } else lines.push({left: x, top: y, right: x + w, bottom: y + h});
+  }
+  return lines;
 }
 
 export function SourcePage({
@@ -23,9 +69,12 @@ export function SourcePage({
   offset,
   zoom,
   notes,
-  target,
+  target: requested,
+  evidence,
+  overlay,
+  peek,
+  onReady,
   select,
-  remember,
 }: Props) {
   const { id, format, eligibility } = source;
   const pdf = format === "pdf";
@@ -36,6 +85,14 @@ export function SourcePage({
   const pane = useRef<HTMLDivElement>(null);
   const initial = useRef(offset);
   const restored = useRef(false);
+
+  const issue = data && evidence ? resolution(data, evidence, pdf) : "";
+  const target = issue ? undefined : evidence ?? requested;
+  useLayoutEffect(() => {
+    if (!onReady || (!loaded && !error)) return;
+    const img = pane.current?.querySelector("img");
+    onReady(page, img?.naturalWidth ? img.naturalHeight / img.naturalWidth : undefined);
+  }, [loaded, error, page, onReady]);
 
   useEffect(() => {
     let active = true;
@@ -59,23 +116,27 @@ export function SourcePage({
 
   useLayoutEffect(() => {
     const view = pane.current;
-    if (!loaded || !view) return;
+    if (onReady || !loaded || !view) return;
     if (!restored.current) {
       view.scrollTop =
         initial.current * (view.scrollHeight - view.clientHeight);
       restored.current = true;
-      remember(initial.current);
     }
     if (target) {
       const match = view.querySelector(
         target.range ? ".match" : ".transcription",
       );
-      if (match) match.scrollIntoView({ block: "center", inline: "nearest" });
+      if (match && evidence) {
+        // Centre only the aperture. Never scroll an enclosing edition beat.
+        const rect = match.getBoundingClientRect();
+        view.scrollTop += rect.top - view.getBoundingClientRect().top + (rect.height - view.clientHeight) / 2;
+      } else if (match) match.scrollIntoView({ block: "center", inline: "nearest" });
       else view.scrollTop = 0;
     }
-  }, [loaded, target, remember]);
+  }, [loaded, target, onReady]);
 
   function selection() {
+    if (!select) return;
     const selected = window.getSelection();
     if (!selected || selected.isCollapsed) return select(null);
     const range = selected.getRangeAt(0);
@@ -101,7 +162,7 @@ export function SourcePage({
   if (error)
     return (
       <div className="waiting" role="alert">
-        {error}
+        {evidence ? "Unresolved evidence. Could not open the local page." : error}
       </div>
     );
   const ranges = notes
@@ -114,18 +175,12 @@ export function SourcePage({
   const missing = observations.some(item => item.includes("Remote images"));
   return (
     <div
-      className="viewport"
-      tabIndex={0}
+      className={onReady ? "page-content" : "viewport"}
+      tabIndex={onReady || peek ? -1 : 0}
       aria-label={"Page " + page}
       ref={pane}
-      onScroll={(event) => {
-        if (!restored.current) return;
-        const view = event.currentTarget;
-        const height = view.scrollHeight - view.clientHeight;
-        if (height > 0)
-          remember(Math.max(0, Math.min(1, view.scrollTop / height)));
-      }}
     >
+      {issue && <p role="alert" className="limitation">Unresolved evidence. {issue}</p>}
       {!loaded && (
         <div className="waiting" role="status">
           Opening page {page}…
@@ -144,17 +199,22 @@ export function SourcePage({
           </header>
           {missing && <p className="limitation">Remote images are unavailable offline, including any equations stored as MathJax images.</p>}
           {data.sparse && <p className="limitation">Little or no text was found in this section.</p>}
-          <p className="flow" style={{ fontSize: 19 * zoom / 760 }}
+          <p className="flow" style={{ fontSize: `calc(var(--gr-prose-size) * ${zoom / 760})` }}
             onMouseUp={selection} onKeyUp={selection}>
             {data.words.map(({ text }, i) => (
-              <Fragment key={i}>{i > 0 && " "}<span data-word={i} className={mark(i)}>{text}</span></Fragment>
+              <Fragment key={i}>
+                {i > 0 && (evidence && !issue && i > evidence.range[0] && i < evidence.range[1]
+                  ? <span className="wash"> </span> : " ")}
+                <span data-word={i} className={mark(i)}>{text}</span>
+              </Fragment>
             ))}
           </p>
+          {overlay}
         </article>
       )}
       {pdf && data && (
         <>
-          {data.sparse && (
+          {data.sparse && !evidence && !peek && (
             <Scan
               id={id}
               page={page}
@@ -164,7 +224,7 @@ export function SourcePage({
           <div
             className="sheet"
             style={{
-              width: zoom + "px",
+              width: evidence || peek || onReady ? "100%" : zoom + "px",
               visibility: loaded ? "visible" : "hidden",
             }}
           >
@@ -176,8 +236,15 @@ export function SourcePage({
               onError={() => setError("Could not display this page.")}
             />
             <div className="words" onMouseUp={selection} onKeyUp={selection}>
-              {data.words.map(({ text, rect: [x, y, w, h] }, i) => (
-                <span
+              {evidence && !issue && evidenceLines(data, evidence.range).map(({left, top, right, bottom}, i) =>
+                <div key={i} className="wash" aria-hidden="true" style={{
+                  left: left * 100 + "%", top: top * 100 + "%",
+                  width: (right - left) * 100 + "%", height: (bottom - top) * 100 + "%",
+                }} />)}
+              {data.words.map(({ text, rect }, i) => {
+                if (!rect || rect.length !== 4) return null;
+                const [x, y, w, h] = rect;
+                return <span
                   key={i}
                   data-word={i}
                   className={mark(i)}
@@ -190,9 +257,10 @@ export function SourcePage({
                   }}
                 >
                   {text}{" "}
-                </span>
-              ))}
+                </span>;
+              })}
             </div>
+            {overlay}
           </div>
         </>
       )}

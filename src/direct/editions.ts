@@ -138,3 +138,22 @@ export const onCompositionProgress = (
   handler: (progress: CompositionProgress) => void,
 ): Promise<UnlistenFn> =>
   listen<CompositionProgress>("composition_progress", event => handler(event.payload));
+
+// revision is the expected revision on save. Zero denotes an unsaved position.
+export type EditionState = {
+  beatId: string;
+  offset: number;
+  selectedNodeId: string | null;
+  selectedEdgeIndex: number | null;
+  expandedBeatIds: string[];
+  guidanceSnoozed: boolean;
+  revision: number;
+};
+
+export type EditionStateError = "invalid" | "missing" | "conflict" | "storage";
+
+export const getEditionState = (editionId: string) =>
+  invoke<EditionState>("get_edition_state", { editionId });
+
+export const saveEditionState = (editionId: string, state: EditionState) =>
+  invoke<EditionState>("save_edition_state", { editionId, state });

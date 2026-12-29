@@ -16,6 +16,76 @@ use crate::jobs::{Job, JobError, JobState, Scope};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::collections::HashSet;
 use tauri::AppHandle;
+mod state;
+mod validation;
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EditionState {
+    pub beat_id: String,
+    pub offset: f64,
+    pub selected_node_id: Option<String>,
+    pub selected_edge_index: Option<u32>,
+    pub expanded_beat_ids: Vec<String>,
+    pub guidance_snoozed: bool,
+    /// Expected on save, committed on return. Zero means no stored row.
+    pub revision: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StateError {
+    Invalid,
+    Missing,
+    Conflict,
+    Storage,
+}
+
+async fn access_state(
+    app: AppHandle,
+    id: String,
+    update: Option<EditionState>,
+) -> Result<EditionState, StateError> {
+    if !valid_id(&id) {
+        return Err(StateError::Invalid);
+    }
+    let root = super::root(&app).map_err(|_| StateError::Storage)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = SqliteJobStore::open(&root).map_err(|_| StateError::Storage)?;
+        let edition = store
+            .get_edition(&id)
+            .map_err(|_| StateError::Storage)?
+            .ok_or(StateError::Missing)?;
+        match update {
+            Some(value) => state::save(&store, &edition, value),
+            None => {
+                let value = state::load(&store, &edition)?;
+                validation::validate(&edition.blueprint, &value)
+                    .map_err(|_| StateError::Storage)?;
+                Ok(value)
+            }
+        }
+    })
+    .await
+    .map_err(|_| StateError::Storage)?
+}
+
+#[tauri::command]
+pub async fn get_edition_state(
+    app: AppHandle,
+    edition_id: String,
+) -> Result<EditionState, StateError> {
+    access_state(app, edition_id, None).await
+}
+
+#[tauri::command]
+pub async fn save_edition_state(
+    app: AppHandle,
+    edition_id: String,
+    state: EditionState,
+) -> Result<EditionState, StateError> {
+    access_state(app, edition_id, Some(state)).await
+}
 
 const MAX_PROGRESS_BYTES: usize = 1_048_576;
 const MAX_DRAFT_BYTES: usize = 4_194_304;
@@ -518,6 +588,7 @@ pub async fn get_composition_progress(
 
 #[cfg(test)]
 mod tests {
+    mod contracts;
     use super::*;
     use crate::composition::test_support::sample;
     use crate::jobs::{JobErrorCode, JobStore, JobTransition, NewJob};
@@ -956,7 +1027,7 @@ mod tests {
         assert_eq!(
             raw.query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0))
                 .unwrap(),
-            4
+            5
         );
     }
 }

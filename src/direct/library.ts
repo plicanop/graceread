@@ -25,7 +25,7 @@ export type Page = {
   transcription: string | null;
 };
 export type Anchor = { page: number; range: [number, number] | null };
-export type Note = { id: number; anchor: Anchor; quote: string; body: string };
+export type Note = { id: number; anchor: Anchor; quote: string; body: string; updatedAt?: string };
 export type Matches = {
   hits: { anchor: Anchor; snippet: string }[];
   truncated: boolean;
@@ -46,15 +46,27 @@ export async function importDocument(file: File) {
 }
 export const readPage = (id: string, page: number) =>
   invoke<Page>("read_page", { id, page });
-export async function render(id: string, page: number) {
-  const data = await invoke<ArrayBuffer>("render_page", { id, page });
+export async function render(id: string, page: number, scale?: number) {
+  const data = await invoke<ArrayBuffer>("render_page", { id, page, scale });
   return new Blob([data], { type: "image/png" });
 }
 export const position = (id: string, page: number, offset: number) =>
   invoke<void>("save_position", { id, page, offset });
 export const search = (id: string, query: string) =>
   invoke<Matches>("search_document", { id, query });
-export const notes = (id: string) => invoke<Note[]>("list_notes", { id });
+// When list_notes omits edit times, retain only IDs and observed save times
+// for this session. Never attribute a timestamp to an ambiguous new note.
+const saveTimes = new Map<string, string>();
+export async function notes(id: string, change?: {before: Note[]; edited?: number}) {
+  const rows = await invoke<Note[]>("list_notes", { id });
+  if (change) {
+    const previous = new Set(change.before.map(note => note.id));
+    const added = rows.filter(row => !previous.has(row.id));
+    const saved = change.edited ?? (added.length === 1 ? added[0].id : undefined);
+    if (saved !== undefined) saveTimes.set(id + ":" + saved, new Date().toISOString());
+  }
+  return rows.map(row => ({...row, updatedAt: row.updatedAt ?? saveTimes.get(id + ":" + row.id)}));
+}
 export const save = (
   id: string,
   noteId: number | null,

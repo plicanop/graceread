@@ -107,10 +107,11 @@ function JobLine({job}: {job: Job}) {
   return <li data-state={state}>
     <div className="job-line">
       <strong>{title}</strong>
-      <span>{state}{job.externalActive && " · Sarvam active"}{resume && " · paused"}</span>
+      <span role="status">{state}{job.externalActive && " · Sarvam active"}{resume && " · paused"}</span>
       {resume && <button disabled={busy} onClick={() => change(resumeJob)}>Resume</button>}
       {(active(job) || resume) && <button disabled={busy} onClick={() => change(cancelJob)}>Cancel</button>}
     </div>
+    {active(job) && <progress aria-label={title} />}
     {active(job) && <p>Cancel stops local work. Sent requests may still incur charges.</p>}
     {pausedComposition && <p>Resume continues from the saved pass. Sarvam may use credits.
       {scope.intention && " Reading intention · " + scope.intention}</p>}
@@ -122,10 +123,40 @@ function JobLine({job}: {job: Job}) {
   </li>;
 }
 
+export function ActivityPill({externalOnly = false, onlyActive = false}: {
+  externalOnly?: boolean; onlyActive?: boolean;
+} = {}) {
+  const {jobs} = useActivity();
+  const running = jobs.filter(job => externalOnly || onlyActive ? job.externalActive : active(job)).length;
+  const recovery = jobs.some(job => job.state === "uncertain" || job.state === "failed");
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function outside(event: PointerEvent) {
+      if (ref.current && !ref.current.contains(event.target as Node)) ref.current.open = false;
+    }
+    window.addEventListener("pointerdown", outside);
+    return () => window.removeEventListener("pointerdown", outside);
+  }, []);
+  const paused = !externalOnly && jobs.some(job => !job.externalActive && job.state === "fetching");
+  if (!running && (onlyActive || (!recovery && !paused))) return null;
+  return <details className="activity micro" ref={ref} onKeyDown={e => {
+    if (e.key === "Escape") {
+      e.currentTarget.open = false;
+      e.currentTarget.querySelector("summary")?.focus();
+      e.stopPropagation();
+    }
+  }}>
+    <summary className="glass" aria-label="External activity">
+      <span role="status">{running ? running + " active" : "Review activity"}</span>
+    </summary>
+    <Activity expanded />
+  </details>;
+}
+
 export function Activity({expanded = false}: {expanded?: boolean}) {
   const {jobs, warning, refresh} = useActivity();
   const running = jobs.filter(active).length;
-  if (!jobs.length && !warning) return null;
+  if (!jobs.length && !warning) return expanded ? <p role="status">No external activity yet.</p> : null;
   const paused = jobs.some(job => !job.externalActive && job.state === "fetching" && composition(job.scope));
   const status = running ? running + " active" : paused ? "Composition paused" : jobs[0]?.state;
   const content = <>

@@ -1,25 +1,58 @@
 /* DESIGN.md · Shared values only. Each surface owns its selectors. */
 :root {
-  --gr-paper: #f7f5ef;
-  --gr-paper-raised: #fdfbf6;
-  --gr-paper-tint: #eae8df;
-  --gr-ink: #232820;
-  --gr-ink-muted: #62685e;
-  --gr-ink-rule: #c9c9bf;
-  --gr-ink-accent: #a14a29;
-  --gr-ink-focus: var(--gr-ink-accent);
-  --gr-glass: rgb(250 249 244 / 85%);
-  --gr-glass-edge: rgb(43 45 34 / 18%);
-  --gr-glass-blur: 16px;
-  --gr-glass-fallback: var(--gr-paper-raised);
+  --paper-canvas: #E7EDF7;
+  --paper-sheet: #FFFEFC;
+  --paper-recess: #DFE8F6;
+  --ink-primary: #14151A;
+  --ink-muted: #475166;
+  --rule-hairline: #233F6B26;
+  --ink-accent: #A43724;
 
-  --gr-font-sans: "Futura", "Avenir Next", "Inter", "Adwaita Sans", system-ui, sans-serif;
-  --gr-font-math: "STIX Two Math", "Latin Modern Math", "Cambria Math", math, serif;
-  --gr-font-mono: "Adwaita Mono", "Noto Sans Mono", ui-monospace, monospace;
+  --gr-archival-paper: #FAF8F3;
+  --gr-carbon: #161513;
+  --gr-drafting-rule: #E2DDD2;
+  --gr-vermilion: #B83B24;
+
+  --gr-paper: var(--paper-canvas);
+  --gr-paper-raised: var(--paper-sheet);
+  --gr-paper-tint: var(--paper-recess);
+  --gr-ink: var(--ink-primary);
+  --gr-ink-muted: var(--ink-muted);
+  --gr-ink-rule: var(--rule-hairline);
+  --gr-ink-accent: var(--ink-accent);
+  --gr-ink-focus: var(--ink-accent);
+  --gr-daylight:
+    radial-gradient(ellipse 42% 54% at 44% 38%, #fffefaec, transparent 96%),
+    radial-gradient(ellipse 60% 72% at 2% 16%, #bdd8fa, transparent 82%),
+    radial-gradient(ellipse 55% 70% at 95% 9%, #ffdfbe, transparent 80%),
+    radial-gradient(ellipse 60% 56% at 80% 98%, #c9c3f2, transparent 88%),
+    radial-gradient(ellipse 48% 50% at 10% 90%, #c6e6ee, transparent 88%),
+    linear-gradient(135deg, #E7EDF7, #F3ECE4 38%, #E4ECF2 68%, #ECE9F4);
+  --gr-glass: linear-gradient(135deg, #ffffff8f, #ffffff57);
+  --gr-glass-fallback: #f5f7fd;
+  --gr-glass-edge: rgb(255 255 255 / 68%);
+  --gr-glass-light: rgb(255 255 255 / 92%);
+  --gr-inset: rgb(255 255 255 / 44%);
+  --gr-wash: rgba(184, 59, 36, 0.14);
+  --gr-glass-filter: blur(28px) saturate(190%) brightness(1.04);
+  --gr-elevation: inset 0 1.5px 1px var(--gr-glass-light),
+    inset 0 -1px 1px #ffffff40, 0 18px 44px -16px #0f172a29, 0 2px 8px #0f172a0d;
+  --gr-sheet-border: 1px solid rgba(22, 21, 19, 0.08);
+  --gr-sheet-shadow: 0 16px 40px -20px rgba(18, 24, 42, 0.16);
+  --gr-cobalt: #2659BC;
+  --gr-yellow: #F1BB28;
+
+  --font-display: "Instrument Serif", "Newsreader", "Source Serif 4", "Noto Serif", "Liberation Serif", Georgia, serif;
+  --gr-font-sans: "Instrument Sans", "IBM Plex Sans", Inter, "Adwaita Sans", system-ui, sans-serif;
+  --gr-prose-size: 17.5px;
+  --gr-type-prose: 400 var(--gr-prose-size) / 1.66 var(--gr-font-sans);
+  --gr-measure: 60ch;
+  --gr-font-math: "KaTeX_Main", "STIX Two Math", "Latin Modern Math", math, serif;
+  --gr-font-mono: "IBM Plex Mono", "Adwaita Mono", "Noto Sans Mono", ui-monospace, monospace;
   --gr-type-title: 500 clamp(2rem, 3.4vw, 3.5rem) / 1.18 var(--gr-font-sans);
   --gr-type-body: 400 1rem / 1.55 var(--gr-font-sans);
   --gr-type-control: 500 0.875rem / 1.4 var(--gr-font-sans);
-  --gr-type-math: 400 1em / 1.5 var(--gr-font-math);
+  --gr-type-math: 400 1.08em / 1.5 var(--gr-font-math);
   --gr-type-meta: 400 0.75rem / 1.5 var(--gr-font-mono);
 
   --gr-hairline: 1px;
@@ -27,7 +60,9 @@
   --gr-glass-border: var(--gr-hairline) solid var(--gr-glass-edge);
   --gr-focus-ring: 2px solid var(--gr-ink-focus);
   --gr-focus-offset: 2px;
-  --gr-radius-frame: 0px;
+  --gr-radius-frame: 20px;
+  --gr-radius-small: 14px;
+  --gr-radius-panel: 24px;
   --gr-radius-pill: 9999px;
 
   /* Stacking within each webview. Native window order is separate. */
@@ -53,6 +88,14 @@
     0, 0.062 5%, 0.192 10%, 0.338 15%, 0.476 20%, 0.596 25%,
     0.694 30%, 0.831 40%, 0.911 50%, 0.955 60%, 0.978 70%, 0.991 80%, 1
   );
+}
+
+.reduce {
+  --gr-motion-reveal: var(--gr-motion-crossfade);
+  --gr-motion-dismiss: var(--gr-motion-crossfade);
+  --gr-motion-edition: var(--gr-motion-crossfade);
+  --gr-motion-capsule: var(--gr-motion-crossfade);
+  --gr-motion-ease: linear;
 }
 
 @media (prefers-reduced-motion: reduce) {

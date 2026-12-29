@@ -82,9 +82,7 @@ export function Search({
             setQuery(event.target.value);
           }}
         />
-        <button type="submit" disabled={pending || !query.trim()}>
-          {current ? "Next" : "Find"}
-        </button>
+        {!current && <button type="submit" className="solid" disabled={pending || !query.trim()}>Find</button>}
       </form>
       {error && <p role="alert">{error}</p>}
       {pending && <p role="status">Searching locally…</p>}
@@ -100,7 +98,8 @@ export function Search({
               : "No results in searchable text"}
             {current && (
               <>
-                <button onClick={() => visit(selected - 1)}>Previous</button>
+                <button aria-label="Previous match" onClick={() => visit(selected - 1)}>Prev</button>
+                <button aria-label="Next match" onClick={() => visit(selected + 1)}>Next</button>
                 <button onClick={() => annotate(current.anchor)}>
                   Annotate
                 </button>
@@ -149,7 +148,11 @@ export function Notes({
         {notes.map((note) => (
           <div key={note.id} className="note">
             <button onClick={() => jump(note.anchor)}>
-              <small>Page {note.anchor.page}</small>
+              <small>Page {note.anchor.page}
+                {note.updatedAt && Number.isFinite(Date.parse(note.updatedAt)) && <time dateTime={note.updatedAt}>
+                  {" · "}{new Date(note.updatedAt).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}
+                </time>}
+              </small>
               {note.quote && <q>{note.quote}</q>}
               {note.body}
             </button>
@@ -197,7 +200,7 @@ export function Editor({
   return (
     <dialog
       ref={dialog}
-      aria-label="Annotation"
+      className="note-editor" aria-label="Annotation"
       onCancel={(event) => {
         event.preventDefault();
         if (!busy) cancel();
@@ -210,7 +213,8 @@ export function Editor({
         }}
       >
         <label>
-          Note · Page {draft.anchor.page}
+          <span>{draft.note ? "Edit note" : "Add note"}</span>
+          <small>Page {draft.anchor.page}{draft.anchor.range ? " · Selected passage" : ""}</small>
           <textarea
             maxLength={8000}
             value={body}
@@ -245,7 +249,7 @@ export function Editor({
             type="submit"
             disabled={busy || (!draft.anchor.range && !body.trim())}
           >
-            Save
+            {busy ? "Saving…" : "Save note"}
           </button>
         </div>
       </form>

@@ -17,6 +17,8 @@ const BAD_NOTE: Error = Error("Select a passage or enter a note of up to 8,000 c
 const NEWER: Error = Error("This library needs a newer GraceRead. Update the app to open it.");
 
 const SCHEMA: &str = include_str!("schema.sql");
+const EDITION_READING_STATE: &str = include_str!("edition_reading_state.sql");
+const SCHEMA_VERSION: u32 = 5;
 const JOBS_BEGIN: &str = "-- BEGIN jobs schema";
 const JOBS_END: &str = "-- END jobs schema";
 const COMPOSITION_BEGIN: &str = "-- BEGIN composition schema";
@@ -93,9 +95,12 @@ pub struct Store {
 }
 
 fn document(row: &Row<'_>) -> rusqlite::Result<Document> {
+    let title: String = row.get(1)?;
     Ok(Document {
         id: row.get(0)?,
-        title: row.get(1)?,
+        // Legacy rows can still carry raw Info-dictionary junk; sanitize on
+        // read as well as on import without touching the stored source or id.
+        title: super::title::sanitize(Some(&title), None),
         page_count: row.get(2)?,
         page: row.get(3)?,
         offset: row.get(4)?,
@@ -127,14 +132,14 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let version =
             |db: &Connection| db.query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0));
-        if version(&db)? < 4 {
+        if version(&db)? < SCHEMA_VERSION {
             let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let mut current = version(&tx)?;
             if current == 0 {
                 tx.execute_batch(SCHEMA)?;
-                current = 4;
+                current = SCHEMA_VERSION;
             } else {
-                if current > 4 {
+                if current > SCHEMA_VERSION {
                     return Err(NEWER);
                 }
                 // Forward migration 1→2 adds the per-format source columns.
@@ -163,13 +168,20 @@ impl Store {
                     tx.pragma_update(None, "user_version", 4)?;
                     current = 4;
                 }
+                // Forward migration 4→5 adds mutable per-edition reading state
+                // using the shared frozen DDL verbatim.
+                if current == 4 {
+                    tx.execute_batch(EDITION_READING_STATE)?;
+                    tx.pragma_update(None, "user_version", 5)?;
+                    current = 5;
+                }
             }
-            if current != 4 {
+            if current != SCHEMA_VERSION {
                 return Err(NEWER);
             }
             tx.commit()?;
         }
-        if version(&db)? != 4 {
+        if version(&db)? != SCHEMA_VERSION {
             return Err(NEWER);
         }
         Ok(Self { db, sources })
@@ -250,12 +262,13 @@ impl Store {
     pub fn insert(
         &mut self,
         id: &str,
-        fallback: &str,
+        filename: &str,
         temp: NamedTempFile,
         format: Format,
         parsed: Parsed,
     ) -> Result<Document> {
         let target = self.path(id, format)?;
+        let title = super::title::sanitize(parsed.title.as_deref(), Some(filename));
         let eligibility = serde_json::to_string(&parsed.eligibility).map_err(|_| BAD_INDEX)?;
         let tx = self
             .db
@@ -266,7 +279,7 @@ impl Store {
              ON CONFLICT(id) DO NOTHING",
             params![
                 id,
-                parsed.title.as_deref().unwrap_or(fallback),
+                title,
                 IR_VERSION,
                 parsed.pages.len() as u32,
                 format.as_str(),

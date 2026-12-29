@@ -1,0 +1,34 @@
+.kept-stage .excalidraw {
+  --color-primary: var(--accent);
+  --color-primary-darker: var(--accent);
+  --color-primary-light: var(--gr-wash);
+  --color-primary-lightest: var(--gr-wash);
+  --island-bg-color: var(--gr-glass-fallback);
+  --border-radius-lg: var(--gr-radius-frame);
+  --border-radius-md: var(--gr-radius-frame);
+  --border-radius-sm: var(--gr-radius-small);
+  --shadow-island: var(--gr-elevation);
+}
+.kept-stage .excalidraw .Island {
+  border: var(--gr-glass-border);
+  background: var(--gr-glass-fallback);
+  box-shadow: var(--gr-elevation);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .kept-stage .excalidraw .Island {
+    background: var(--gr-glass);
+    -webkit-backdrop-filter: var(--gr-glass-filter);
+    backdrop-filter: var(--gr-glass-filter);
+  }
+}
+.kept-stage .excalidraw .App-toolbar { border-radius: var(--gr-radius-pill); }
+.kept-stage .provenance {
+  position: absolute;
+  z-index: var(--gr-z-capsule);
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding-left: 10px;
+  gap: 6px;
+  white-space: nowrap;
+}

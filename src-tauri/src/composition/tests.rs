@@ -48,3 +48,32 @@ fn rejects_executable_prose() {
     b.beats[0].prose = "<script>alert(1)</script>".into();
     assert_eq!(verify(&b), Err(VerificationError::Executable));
 }
+
+#[test]
+fn normalizes_deepseek_think_blocks_and_markdown_fences() {
+    let plain = r#"{"title":"Thermal expansion","nodes":[]}"#;
+    assert_eq!(normalize_json_output(plain), plain);
+    assert_eq!(
+        normalize_json_output("<think>plan first</think>\n```json\n{\"verified\":true}\n```"),
+        r#"{"verified":true}"#
+    );
+    assert_eq!(
+        normalize_json_output("```JSON\n<THINK>plan</THINK>\n{\"verified\":true}\n```\n"),
+        r#"{"verified":true}"#
+    );
+    assert_eq!(
+        normalize_json_output(
+            "Here is the requested object:\n```json\n{\"verified\":true}\n```\nDone."
+        ),
+        r#"{"verified":true}"#
+    );
+    assert_eq!(
+        normalize_json_output("Thinking...\n{\"text\":\"a } brace in a string\"}\nThanks"),
+        r#"{"text":"a } brace in a string"}"#
+    );
+    assert_eq!(normalize_json_output("<think>unclosed {"), "");
+    assert_eq!(
+        normalize_json_output("{\"text\":\"<think>inside</think>\"}"),
+        "{\"text\":\"<think>inside</think>\"}"
+    );
+}
