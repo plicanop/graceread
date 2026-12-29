@@ -26,7 +26,7 @@
   display: grid;
   position: relative;
   min-height: 0;
-  grid-template-columns: minmax(0, min(calc(60ch + 2 * var(--gutter)), 56%)) minmax(0, 1fr);
+  grid-template-columns: minmax(0, min(calc(60ch + 2 * var(--gutter)), 50%)) minmax(0, 1fr);
   font: var(--gr-type-prose);
   animation: appear var(--gr-motion-edition) var(--gr-motion-ease);
 }
@@ -156,7 +156,7 @@
 .inspection select {
   justify-self: start;
   max-width: 100%;
-  width: 16ch;
+  width: auto;
   background: transparent;
   border: none;
   border-radius: var(--gr-radius-frame);

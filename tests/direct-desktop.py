@@ -23,9 +23,9 @@ def check_radii(root):
     failures = []
     for path in sorted(Path(root).rglob("*.css")):
         css = re.sub(r"/\*.*?\*/", "", path.read_text(), flags=re.S)
-        for match in re.finditer(r"\bborder(?:-[\w-]+)?-radius\s*:\s*([^;}]+)", css, re.I):
+        for match in re.finditer(r"(?:\bborder(?:-[\w-]+)?-radius|--gr-radius-(?:frame|pill))\s*:\s*([^;}]+)", css, re.I):
             value = match[1].strip()
-            if not re.fullmatch(r"0(?:px)?|9999px|50%|var\(--[\w-]+\)", value):
+            if not re.fullmatch(r"0(?:px)?|9999px|var\(--gr-radius-(?:frame|pill)\)", value):
                 failures.append(f"{path} line {css.count(chr(10), 0, match.start()) + 1} — {value}")
     if failures:
         raise AssertionError("Intermediate radii found in " + ", ".join(failures))
@@ -67,6 +67,12 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self):
+        if self.path == "/motion" and hasattr(self.server, "motion"):
+            point = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            self.server.motion(*point)
+            self.send_response(200)
+            self.end_headers()
+            return
         if self.path in ("/block-write", "/allow-write") and self.server.chapter_db:
             with sqlite3.connect(self.server.chapter_db) as db:
                 if self.path == "/block-write":
@@ -77,7 +83,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.end_headers()
             return
-        if self.path in ("/desk", "/direct", "/edition", "/source", "/returned",
+        if self.path in ("/desk", "/library", "/gallery", "/staging", "/direct", "/edition", "/source", "/returned",
                          "/settings", "/preview", "/activity", "/compose", "/blueprint", "/plate") and self.server.capture:
             folder = self.server.capture
             env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=(folder / "bus").read_text().strip(),
@@ -117,7 +123,7 @@ def launch(server, folder, identifier, saved, restart, idle, build, headquarters
     params = dict(phase=phase, capture=bool(capture), headquarters=headquarters, saved=saved, restart=restart, idle=idle, identifier=identifier)
     settings = folder / "gtk-3.0"
     settings.mkdir(exist_ok=True)
-    (settings / "settings.ini").write_text("[Settings]\ngtk-enable-animations=false\n")
+    (settings / "settings.ini").write_text(f"[Settings]\ngtk-enable-animations={int(phase == 'resume')}\n")
     bootstrap = """
     <script>
     localStorage.setItem("graceread:reader-preferences",'{"adaptive":true}');
@@ -236,7 +242,7 @@ def chapter_case(folder, identifier, port, saved):
                         assert db.execute("SELECT selected_edge_index,selected_node_id,guidance_snoozed "
                                           "FROM edition_reading_state s JOIN editions e ON s.edition=e.id "
                                           "ORDER BY e.version").fetchall() == [(0, None, 1), (None, "Streams", 0)]
-                        assert db.execute("SELECT page,offset FROM documents").fetchall() == [(3, 0)]
+                        assert db.execute("SELECT page,offset FROM documents WHERE id IN (SELECT document FROM jobs)").fetchall() == [(3, 0)]
                         assert db.execute("SELECT body FROM notes").fetchall() == [("Direct only",)]
         finally:
             server.shutdown()
@@ -280,8 +286,9 @@ def composition_preview(port, reduced):
     """Exercise the built frontend in ephemeral WebKit with no native command bridge."""
     import gi
     gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
     gi.require_version("WebKit2", "4.1")
-    from gi.repository import Gtk, GLib, WebKit2
+    from gi.repository import Gdk, Gtk, GLib, WebKit2
 
     with ThreadingHTTPServer((HOST, port), Handler) as server:
         server.capture = None
@@ -304,6 +311,15 @@ def composition_preview(port, reduced):
         view.connect("scroll-event", lambda *_: True)
         window.add(view)
         window.show_all()
+        def motion(x, y):
+            event = Gdk.Event.new(Gdk.EventType.MOTION_NOTIFY)
+            event.motion.window = view.get_window()
+            event.motion.x, event.motion.y = x, y
+            event.set_device(view.get_display().get_default_seat().get_pointer())
+            view.event(event)
+            return False
+
+        server.motion = lambda x, y: GLib.idle_add(motion, x, y)
         view.load_uri(f"http://{HOST}:{server.server_port}/")
 
         def done():

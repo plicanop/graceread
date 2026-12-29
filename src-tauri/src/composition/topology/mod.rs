@@ -53,6 +53,7 @@ const MONO: &str = "Adwaita Mono, Noto Sans Mono, ui-monospace, monospace";
 
 const NODE_FONT_PX: f32 = 12.0;
 const EDGE_FONT_PX: f32 = 11.0;
+const GLYPH_GAP: f32 = 6.0;
 const SMALL_FONT_PX: f32 = 10.0;
 const LINE_HEIGHT: f32 = 16.0;
 const EDGE_LABEL_HEIGHT: f32 = 18.0;
@@ -574,7 +575,7 @@ impl Layout {
             let glyph = epistemic_style(plan.status).glyph;
             let glyph_width = text_width(glyph, EDGE_FONT_PX);
             let text_width_value = text_width(&plan.label, EDGE_FONT_PX);
-            let box_width = text_width_value + glyph_width + 11.0;
+            let box_width = text_width_value + glyph_width + 8.0 + GLYPH_GAP;
             let label_at = place_edge_label(
                 ideal_anchor,
                 (box_width, EDGE_LABEL_HEIGHT),
@@ -830,7 +831,7 @@ impl Layout {
                     left, top, edge.label_width, EDGE_LABEL_HEIGHT
                 ));
                 let text_center_x =
-                    left + 4.0 + edge.label_glyph_width + 3.0 + edge.label_text_width / 2.0;
+                    left + 4.0 + edge.label_glyph_width + GLYPH_GAP + edge.label_text_width / 2.0;
                 svg.push_str(&format!(
                     "<text class=\"gr-edge-label gr-stage-only\" x=\"{:.2}\" y=\"{:.2}\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-family=\"{SANS}\" font-size=\"11\" fill=\"{INK_PRIMARY}\">{}</text>",
                     text_center_x,
@@ -1156,7 +1157,10 @@ fn normalized(vector: (f32, f32)) -> (f32, f32) {
 }
 
 fn edge_label_box_width(label: &str, status: Status) -> f32 {
-    text_width(label, EDGE_FONT_PX) + text_width(epistemic_style(status).glyph, EDGE_FONT_PX) + 11.0
+    text_width(label, EDGE_FONT_PX)
+        + text_width(epistemic_style(status).glyph, EDGE_FONT_PX)
+        + 8.0
+        + GLYPH_GAP
 }
 
 fn text_width(text: &str, font_size: f32) -> f32 {
@@ -1170,7 +1174,8 @@ fn char_width_factor(character: char) -> f32 {
         'm' | 'M' | 'w' | 'W' => 0.88,
         'A'..='Z' => 0.68,
         '0'..='9' => 0.58,
-        '■' | '□' | '○' | '◇' | '╱' => 0.72,
+        // Fallback symbol fonts can occupy a full em in WebKit.
+        '■' | '□' | '○' | '◇' | '╱' => 1.0,
         _ => 0.54,
     }
 }

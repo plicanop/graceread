@@ -167,6 +167,7 @@ button.plate:hover:not(:disabled) { background: var(--paper-sheet); }
   overflow: hidden;
 }
 .plate:has(.drawing) .plate-title { font-size: clamp(17px, 7.2cqw, 38px); -webkit-line-clamp: 2; }
+.gr-plate .gr-stage-only, .gr-plate .gr-edge-label { display: none; }
 .plate .drawing { width: 100%; flex: 1; min-height: 0; object-fit: contain; }
 .focal .plate { padding: min(7cqw, 6vh); }
 .focal .plate-title { font-size: clamp(32px, min(8cqw, 8vh), 72px); }

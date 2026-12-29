@@ -717,12 +717,17 @@ async function compositionFlow(id) {
     check(states.get("local") === other, "stale write committed");
     await click("Leave without saving");
     await open();
-    edition.topologySvg = '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.invalid"/></svg>';
-    await returnDesk();
-    await until(() => plate().closest(".work").innerText.includes("Edition 2"), "local replay");
-    check(!plate().querySelector("img") && starts === 2 && !window.forbidden.length, "unsafe replay");
-    await open();
-    check(!$(".diagram") && $(".publication .citation") && window.directWrites === direct, "unsafe fallback");
+    const safe = edition.topologySvg;
+    for (const unsafe of ['<script/>', '<foreignObject/>', '<style/>', '<path style="fill:red"/>',
+      '<path onclick="alert(1)"/>', '<path fill="var(--ink-primary, url(https://example.invalid))"/>',
+      '<path marker-end="url(https://example.invalid)"/>', '<image href="https://example.invalid"/>']) {
+      edition.topologySvg = safe.replace("</svg>", unsafe + "</svg>");
+      await returnDesk();
+      await until(() => plate().closest(".work").innerText.includes("Edition 2"), "local replay");
+      check(!plate().querySelector("img") && starts === 2 && !window.forbidden.length, "unsafe replay " + unsafe);
+      await open();
+      check(!$(".diagram") && $(".publication .citation") && window.directWrites === direct, "unsafe fallback");
+    }
     await figureChecks(edition, states, direct);
     check(!window.forbidden.length && starts === 2, "unexpected external command");
   } finally {
@@ -733,6 +738,18 @@ async function compositionFlow(id) {
 async function nativeChapter(phase) {
   if (phase === "start") {
     await until(() => $(".canvas > .empty"), "isolated desk");
+    const batch = new DataTransfer();
+    for (const [path, name] of [["markdown","Gradient accumulation.md"], ["html","Sparse attention.html"],
+      ["epub","Technical sample.epub"], ["markdown","Copy.md"], ["broken","Incomplete.pdf"]])
+      batch.items.add(new File([await (await fetch("/" + path)).blob()], name));
+    $(".desk").dispatchEvent(new DragEvent("drop", {dataTransfer:batch, bubbles:true, cancelable:true}));
+    await until(() => document.querySelectorAll(".queue li").length === 5, "native staging");
+    await capture("staging");
+    await click("Read Directly (Local)");
+    await until(() => $(".queue [role=alert]") && button("Retry"), "native partial import");
+    check($(".queue").innerText.includes("Duplicate") && (await invoke("list_documents")).length === 3,
+      "native duplicate handling");
+    await click("Close");
     await click("+ Add");
     const source = "# River systems\n" + "UPSTREAM ".repeat(15000) +
       "\n# Catchments\nRain feeds streams and streams supply reservoirs.\n# Appendix\n" +
@@ -787,7 +804,10 @@ async function nativeChapter(phase) {
     await until(() => $(".blueprint")?.innerText.includes("evidence"), "next pass");
   }
   await until(() => $(".plate img.drawing")?.naturalWidth, "Rust topology plate");
-  if (phase === "resume") await capture("desk");
+  if (phase === "resume") {
+    check($(".turns .index").innerText === "01 / 04", "desk index");
+    await nativeGallery();
+  }
   $(".plate").focus();
   if (phase === "resume") {
     await capture("plate");
@@ -817,6 +837,7 @@ async function nativeChapter(phase) {
     await click("Close");
     $(".plate").click();
     await until(() => $('.publication[aria-busy=false]'), "primary edition restart");
+    check(activeStage().querySelector(".diagram") && document.querySelectorAll(".inline .visual-stage").length === 3, "inline restart");
     check(getComputedStyle($(".spread")).animationDuration === "0.12s", "reduced edition motion");
     check($('[data-node=Streams][aria-pressed=true]') && !button("Hide detail"), "primary history");
     await returnDesk();
@@ -841,8 +862,13 @@ async function nativeChapter(phase) {
   const y = $(".narrative").scrollTop;
   for (const escape of [true, false]) {
     citation.focus({preventScroll:true});
+    const before = activeStage().getBoundingClientRect();
     citation.click();
     await until(() => $(".aperture .match"), "chapter evidence");
+    const after = $(".aperture").getBoundingClientRect();
+    check(before.width === after.width && before.height === after.height &&
+      (phase !== "resume" || (before.left === after.left && before.top === after.top)), "native aperture slot");
+    check($(".aperture button").innerText === "← Return to Beat 1" && !$(".publication dialog"), "native return");
     check(Array.from(document.querySelectorAll(".aperture .match"), word => word.dataset.word).join() ===
       "1,2,3,4,5,6,7", "native half-open range");
     if (escape) {
@@ -1274,6 +1300,12 @@ async function nativeBeats() {
   const state = await invoke("get_edition_state", {editionId});
   check(state.beatId === "outflow" && state.selectedEdgeIndex === 1 && state.selectedNodeId === null,
     "visual-only endpoint persistence");
+  for (const patch of [{offset:-0.01}, {offset:1.01}, {selectedNodeId:"Streams"},
+    {beatId:"inflow"}, {expandedBeatIds:["x".repeat(16384)]}]) {
+    const result = await invoke("save_edition_state", {editionId, state:{...state, ...patch}}).catch(e => e);
+    check(result === "invalid", "invalid IPC state accepted");
+  }
+  check((await invoke("get_edition_state", {editionId})).revision === state.revision, "invalid write advanced");
   await click("Previous beat");
   check(snapshot() === expected, "reverse drift");
   const jump = i => $(".elevation").children[i].click();
@@ -1294,8 +1326,11 @@ async function nativeBeats() {
   await until(() => at("route"), "reset beat");
   $(".mention").click();
   await until(() => $('[data-node=Rain][aria-pressed=true]'), "linked node");
+  await nativeInk(".gr-node[data-node-id=Rain] .gr-node-box");
   $('[data-edge="0"]').click();
   await until(() => $(".mention[aria-pressed=true]")?.innerText === "feeds", "linked edge");
+  await nativeInk('.gr-edge[data-edge-index="0"] .gr-edge-path');
+  visualChecks();
   await capture("edition");
   await click("Reset view");
   check(!$(".publication [aria-pressed=true]") && !$(".selected-item"), "reset selection");
@@ -1377,6 +1412,15 @@ async function galleryChecks() {
     await sleep(240);
     const work = Array.from(document.querySelectorAll(".work:not(:hover)")).find(el => el.querySelector(".plate-meta"));
     check(work && getComputedStyle(work.querySelector(".plate-meta")).opacity === "0", tab + " metadata visible");
+    const move = (x, y) => fetch("/motion", {method:"POST", body:JSON.stringify([x,y])});
+    const rect = work.getBoundingClientRect();
+    await move(rect.left + rect.width/2, rect.top + rect.height/2);
+    await until(() => work.matches(":hover") && getComputedStyle(work.querySelector(".plate-meta")).opacity === "1",
+      tab + " pointer reveal");
+    if (tab === "Library" && !window.directTest.reduced)
+      check(Math.abs(work.getBoundingClientRect().width / work.offsetWidth - 1.03) < .005, "pointer lift");
+    await move(1, 1);
+    await until(() => getComputedStyle(work.querySelector(".plate-meta")).opacity === "0", tab + " pointer leave");
     const height = work.offsetHeight;
     work.querySelector(".plate").focus();
     await sleep(260);
@@ -1423,4 +1467,63 @@ async function galleryChecks() {
   await until(() => !$(".queue [role=alert]") && count === 4, "retry only failed row");
   window.testInvoke = original;
   await click("Close");
+}
+
+function imageSvg(img) {
+  return new DOMParser().parseFromString(decodeURIComponent(img.src.split(",")[1]), "image/svg+xml");
+}
+
+async function nativeGallery() {
+  for (const tab of ["Desk", "Library"]) {
+    await click(tab);
+    await until(() => $(".plate img.drawing")?.naturalWidth, tab + " artwork");
+    const img = $(".plate img.drawing");
+    const svg = imageSvg(img);
+    check(img.closest(".gr-plate") && svg.querySelector('.gr-mode-plate[data-render-mode=plate] .gr-port') &&
+      !svg.querySelector(".gr-stage-only,.gr-edge-label"), tab + " plate mode");
+    const work = img.closest(".work");
+    const meta = work.querySelector(".plate-meta");
+    await sleep(350);
+    check(getComputedStyle(meta).opacity === "0", tab + " rest");
+    await capture(tab.toLowerCase());
+    img.closest(".plate").focus();
+    await sleep(320);
+    check(getComputedStyle(meta).opacity === "1", tab + " focus");
+    if (tab === "Library") {
+      check(Math.abs(work.getBoundingClientRect().width / work.offsetWidth - 1.03) < .005, "native lift");
+      await capture("gallery");
+      type(".filters input[type=range]", "390");
+      await until(() => $(".archive").style.gridTemplateColumns.includes("390px"), "native density");
+    }
+  }
+  await click("Desk");
+  await until(() => $(".focal .drawing")?.naturalWidth, "back to focal plate");
+}
+
+async function nativeInk(selector) {
+  const img = activeStage().querySelector(".diagram img");
+  await img.decode();
+  const svg = imageSvg(img);
+  check(svg.querySelector(".gr-mode-stage[data-render-mode=stage]") &&
+    svg.querySelector(selector)?.getAttribute("stroke").toUpperCase() === "#B83B24" &&
+    svg.querySelector('[data-node-id=Reservoirs][opacity="0.25"]') &&
+    svg.querySelector('.gr-edge[data-edge-index="1"][opacity="0.25"]') &&
+    !svg.querySelector(".gr-edge-label-bg[stroke]"), "native selection " + selector);
+  // Measure the fixture labels with WebKit's shaping engine, without mounting SVG markup.
+  const context = document.createElement("canvas").getContext("2d");
+  const boxes = [];
+  check(svg.querySelectorAll(".gr-edge-label").length === 2 && svg.querySelectorAll(".gr-node-label").length === 3,
+    "missing stage labels");
+  for (const label of svg.querySelectorAll("text")) {
+    const x = Number(label.getAttribute("x")), y = Number(label.getAttribute("y"));
+    const size = Number(label.getAttribute("font-size"));
+    context.font = size + "px " + label.getAttribute("font-family");
+    const width = context.measureText(label.textContent).width;
+    const left = x - width * ({middle:.5,end:1}[label.getAttribute("text-anchor")] || 0);
+    const top = y - size * (label.hasAttribute("dominant-baseline") ? .5 : .8);
+    for (const b of boxes)
+      check(left >= b.right || left + width <= b.left || top >= b.bottom || top + size <= b.top,
+        "label overlap " + label.textContent + " / " + b.label + " " + [left, left+width, b.left, b.right]);
+    boxes.push({left, top, right:left+width, bottom:top+size, label:label.textContent});
+  }
 }

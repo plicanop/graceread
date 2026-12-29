@@ -10,6 +10,8 @@ const attributes = new Set(("xmlns viewBox width height role aria-label aria-lab
   "font-family font-size font-weight text-anchor dominant-baseline vector-effect color " +
   "markerWidth markerHeight markerUnits refX refY orient marker-end marker-start preserveAspectRatio").split(" "));
 
+const tokenPaint = /^var\(--(?:ink-primary|ink-muted|ink-accent|paper-sheet|paper-recess|rule-hairline), *#[a-fA-F0-9]{6}\)$/;
+
 export function staticDrawing(svg: string) {
   if (!svg || /<[!?]/.test(svg)) return;
   const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
@@ -18,7 +20,8 @@ export function staticDrawing(svg: string) {
     if (!primitives.has(node.tagName) || node.namespaceURI !== "http://www.w3.org/2000/svg") return;
     for (const {name, value} of node.attributes) {
       if (!attributes.has(name) && !/^data-[a-z-]+$/.test(name)) return;
-      if (/^(fill|stroke|color)$/.test(name) && !/^(#[a-f0-9]{3,8}|[a-z]+|rgba?\([\d.,% ]+\))$/i.test(value)) return;
+      if (/^(fill|stroke|color)$/.test(name) && !tokenPaint.test(value) &&
+          !/^(#[a-f0-9]{3,8}|[a-z]+|rgba?\([\d.,% ]+\))$/i.test(value)) return;
       if (/^marker-/.test(name) && !/^url\(#[\w-]+\)$/.test(value)) return;
     }
   }
@@ -28,6 +31,8 @@ export function staticDrawing(svg: string) {
 function imageSource(svg: string) {
   const root = staticDrawing(svg);
   if (!root) return;
+  if (root.classList.replace("gr-mode-stage", "gr-mode-plate"))
+    root.setAttribute("data-render-mode", "plate");
   root.classList.add("gr-svg-plate");
   // CSS outside the image cannot reach its children. Strip stage detail from
   // this detached copy, including labels from editions predating semantic hooks.

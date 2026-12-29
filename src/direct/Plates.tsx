@@ -102,7 +102,7 @@ export function Plate({ doc, open, compose, peek }: {
     : (doc.page - 1 + doc.offset) / doc.pageCount;
   return (
     <article className="work">
-      <button className="plate" ref={plate} data-id={doc.id} aria-busy={loading || opening}
+      <button className="plate gr-plate" ref={plate} data-id={doc.id} aria-busy={loading || opening}
         aria-disabled={opening} onClick={peek ?? (() => void enter())} tabIndex={peek ? -1 : 0} title={doc.title}>
         <span className="plate-title">{doc.title}</span>
         {!running.length && edition && <Topology key={edition.summary.id} edition={edition} />}
