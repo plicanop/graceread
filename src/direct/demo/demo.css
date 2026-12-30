@@ -1,6 +1,6 @@
 /* All overrides are limited to the browser demo. Keep paper out of floating tools. */
-.demo-entry, .demo-caption, .demo-guide, .demo-reader-hint, .desk[data-web-demo] .instrument .drawer,
-.demo-import, .demo-provenance, .demo-receipt {
+.demo-entry, .demo-caption, .demo-guide, .desk[data-web-demo] .instrument .drawer,
+.demo-import, .demo-receipt {
   --ink: var(--gr-carbon);
   --muted: #5C584F;
   --accent: var(--gr-vermilion);
@@ -11,8 +11,8 @@
 }
 
 /* One backdrop per instrument, including the shared Add, Demo and Settings drawer. */
-.demo-entry, .demo-caption, .demo-guide, .reader .demo-reader-hint, .desk[data-web-demo] .instrument .drawer,
-.notice.demo-import, .demo-receipt.glass, .kept-stage .provenance.demo-provenance, .demo-provenance nav {
+.demo-entry, .demo-caption, .demo-guide, .desk[data-web-demo] .instrument .drawer,
+.notice.demo-import, .demo-receipt.glass {
   background: rgb(250 248 243 / var(--demo-opacity, 86%));
   border: var(--gr-glass-border);
   box-shadow: var(--gr-elevation);
@@ -206,8 +206,6 @@
   max-width: 94vw;
 }
 .publication[data-web-demo] .eyebrow { color: var(--muted); }
-.publication[data-web-demo] .voice { width: auto; }
-.publication[data-web-demo] .voice-language select { max-width: 112px; }
 .publication[data-web-demo] .edition-preferences .demo-download {
   font-size: 13px;
   padding: 7px 11px;
@@ -224,36 +222,6 @@
 }
 .demo-start { margin-bottom: 12px; }
 .publication .demo-voice-note { display: block; font-size: 13px; margin-top: 9px; }
-.kept-stage .provenance.demo-provenance {
-  border-radius: var(--gr-radius-pill);
-  max-width: 95%;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-.demo-provenance details summary {
-  cursor: pointer;
-  padding: 6px 12px;
-  color: var(--accent);
-}
-.demo-provenance nav {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  right: 0;
-  width: min(350px, 100%);
-  max-height: 50vh;
-  overflow: auto;
-  padding: 6px;
-}
-.demo-provenance nav button {
-  width: 100%;
-  display: grid;
-  gap: 3px;
-  text-align: left;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  border-radius: 0;
-  padding: 10px;
-}
 @media (max-width: 840px) {
   .demo-entry-actions { gap: 10px; }
 }
@@ -262,7 +230,6 @@
   .desk[data-web-demo] .instrument nav { gap: 0; padding-inline: 4px; }
   .desk[data-web-demo] .instrument nav button { font-size: 12px; padding-inline: 5px; }
   .desk dialog.demo-entry { padding-inline: 16px; }
-  .demo-provenance > small { white-space: normal; }
 }
 
 .demo-guide {
@@ -397,46 +364,24 @@
 @media (max-width: 899px) {
   .publication[data-split=true] .demo-guide { visibility: hidden; }
 }
-.desk:has(.demo-provenance details[open]) .demo-guide,
+.desk:has(.provenance details[open]) .demo-guide,
 .reader:has(.zoom-menu) .demo-guide { visibility: hidden; }
 .demo-guide[data-surface=Reader] { --instrument-space: var(--tools-top, 98px); }
 @media (max-width: 1500px) {
   .demo-guide[data-surface=Reader] { --dock-bottom: 80px; }
-  .reader:has(.demo-reader-hint) .demo-guide { --dock-bottom: 122px; }
+  .reader:has(.reader-hint) .demo-guide { --dock-bottom: 122px; }
   .demo-guide[data-surface=Kept] { --dock-bottom: 90px; }
 }
 @media (max-width: 700px) {
   .demo-guide[data-surface=Reader], .demo-guide[data-surface=Kept] { --dock-bottom: 130px; }
-  .reader:has(.demo-reader-hint) .demo-guide { --dock-bottom: 200px; }
+  .reader:has(.reader-hint) .demo-guide { --dock-bottom: 200px; }
 }
 .reduce .demo-guide { transition-property: opacity; }
 @media (prefers-reduced-motion: reduce) {
   .demo-guide { transition-property: opacity; }
 }
 
-.reader .pager .view-modes button:has(.demo-overview-label) { display: flex; align-items: center; gap: 6px; }
-.demo-overview-label { font-size: 13px; }
-.reader .demo-reader-hint {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 7px 14px;
-  border-radius: var(--gr-radius-pill);
-  width: max-content;
-  max-width: calc(100vw - 32px);
-  color: var(--muted);
-  font-size: 13px;
-  text-align: center;
-  pointer-events: none;
-}
-.demo-reader-hint strong { color: var(--ink); margin-right: 10px; }
-.pager:has(.zoom-menu) .demo-reader-hint { visibility: hidden; }
 .reader[data-web-demo] .reference [tabindex]:focus-visible { outline-offset: -2px; }
-@container (max-width: 740px) {
-  .demo-overview-label { display: none; }
-  .demo-reader-hint strong { display: block; margin: 0; }
-}
 
 /* Keep the caption and both navigation rows in view as the focal work changes. */
 .desk[data-web-demo] .desk-stage:has(.demo-caption) {

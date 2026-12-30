@@ -614,8 +614,35 @@ button[aria-pressed=true], button[aria-current=true] { font-weight: 650; }
 .pager { width: max-content; max-width: 97%; flex-wrap: wrap; justify-content: center; gap: 3px; padding: 5px 10px; }
 .pager button { display: grid; place-items: center; padding-inline: 9px; }
 .pager .view-modes button[aria-pressed=true] { color: var(--gr-cobalt); box-shadow: inset 0 1px 2px #25385516; }
+.pager .view-modes button:has(.overview-label) { display: flex; align-items: center; gap: 6px; }
+.overview-label { font-size: 13px; }
 .pager .zoom-menu { position: absolute; bottom: calc(100% + 10px); right: 0; display: grid; padding: 7px; min-width: 145px; max-height: 65vh; overflow: auto; background-color: var(--gr-inset); }
 .pager .zoom-menu button { font: var(--gr-type-control); justify-items: start; }
+.reader .reader-hint {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 14px;
+  border-radius: var(--gr-radius-pill);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+  background-color: var(--gr-inset);
+  border: var(--gr-glass-border);
+  box-shadow: var(--gr-elevation);
+  -webkit-backdrop-filter: var(--gr-glass-filter);
+  backdrop-filter: var(--gr-glass-filter);
+}
+.reader-hint strong { color: var(--ink); margin-right: 10px; }
+.pager:has(.zoom-menu) .reader-hint { visibility: hidden; }
+@container (max-width: 740px) {
+  .overview-label { display: none; }
+  .reader-hint strong { display: block; margin: 0; }
+}
 @container (max-width: 680px) {
   .pager, .reader-head nav, .draw-dock { border-radius: var(--gr-radius-panel); }
   .pager .divider { display: none; }

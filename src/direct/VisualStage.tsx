@@ -273,9 +273,7 @@ export function VisualStage(props: FigureProps & {
       </div>
     </div> : <p>{nodes.length ? (demo ? "Drawing unavailable. Explore the concepts below." : "Drawing unavailable. Explore the verified concepts below.") :
       "This beat has no mapped diagram. Open the source to check its evidence."}</p>}
-    {guidance && !!nodes.length && <small>{demo ?
-      "Select a concept or arrow to inspect its evidence. You can also use Tab and Enter." :
-      "Tab to a concept or link, then press Enter to see its evidence."}</small>}
+    {guidance && !!nodes.length && <small>Select a concept or arrow to inspect its evidence. You can also use Tab and Enter.</small>}
     <div className="inspection" aria-live="polite">
       {node && <p><strong>{node.label}</strong> {cite(node.evidence)}</p>}
       {edge ? <>
@@ -312,7 +310,7 @@ export function Aperture({reference, source, edition, index, dismiss}: {
     view.scrollLeft += rect.left - bounds.left + (rect.width - bounds.width) / 2;
     view.scrollTop += rect.top - bounds.top + (rect.height - bounds.height) / 2;
   }, [zoom]);
-  return <section className="source-aperture" aria-label={isWebDemoMode() ? "Source Aperture" : "Source evidence"}>
+  return <section className="source-aperture" aria-label="Source Aperture">
     <div className="row">
       <button onClick={dismiss}>← Return to Beat {index + 1}</button>
       {evidence && <div className="zoom-controls" role="group" aria-label="Source zoom">
@@ -324,7 +322,9 @@ export function Aperture({reference, source, edition, index, dismiss}: {
     {!evidence ? <p>No source passage is linked to this beat.</p> :
       !inScope(edition.summary.scope, source, evidence.page) ?
         <p role="alert">Unresolved evidence. This page is outside the edition’s scope.</p> : <>
-        <small>{isWebDemoMode() && "Reconstructed sample · "}Page {evidence.page} · Words {evidence.range[0] + 1}–{evidence.range[1]}
+        <small>{isWebDemoMode() ? "Reconstructed sample · " :
+          (source.format === "pdf" ? "Original PDF" : source.format === "epub" ? "EPUB" :
+            source.format === "markdown" ? "Markdown" : "Web snapshot") + " · "}Page {evidence.page} · Words {evidence.range[0] + 1}–{evidence.range[1]}
           {status && " · " + status[0].toUpperCase() + status.slice(1)}</small>
         <blockquote tabIndex={0}><mark>{evidence.quote}</mark></blockquote>
         <div className="evidence" ref={area} style={{"--page-width": zoom + "%"} as CSSProperties}>

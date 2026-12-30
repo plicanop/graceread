@@ -92,6 +92,36 @@ export type KeptCommandError = {
   message: string;
 };
 
+let keptSaved = false;
+let keptSavedTimer: number | undefined;
+const keptSavedListeners = new Set<() => void>();
+
+function notifyKeptSaved() {
+  keptSavedListeners.forEach(listener => listener());
+}
+
+export function subscribeKeptSaved(listener: () => void) {
+  keptSavedListeners.add(listener);
+  return () => {
+    keptSavedListeners.delete(listener);
+  };
+}
+
+export function keptSavedNotice() {
+  return keptSaved;
+}
+
+export function reportKeptSaved() {
+  if (typeof window === "undefined") return;
+  window.clearTimeout(keptSavedTimer);
+  keptSaved = true;
+  notifyKeptSaved();
+  keptSavedTimer = window.setTimeout(() => {
+    keptSaved = false;
+    notifyKeptSaved();
+  }, 6500);
+}
+
 export const listKeptItems = () => invoke<KeptItem[]>("kept_list_items");
 
 export const previewKnownGroundDiff = (candidates: KeptCandidate[]) =>

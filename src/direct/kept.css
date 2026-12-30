@@ -31,4 +31,48 @@
   padding-left: 10px;
   gap: 6px;
   white-space: nowrap;
+  border-radius: var(--gr-radius-pill);
+  max-width: 95%;
+  flex-wrap: wrap;
+  justify-content: center;
+  background-color: var(--gr-glass-fallback);
+  border: var(--gr-glass-border);
+  box-shadow: var(--gr-elevation);
+}
+.kept-stage .provenance > small { white-space: normal; }
+.kept-stage .provenance details summary {
+  cursor: pointer;
+  padding: 6px 12px;
+  color: var(--accent);
+}
+.kept-stage .provenance nav {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: min(350px, 100%);
+  max-height: 50vh;
+  overflow: auto;
+  padding: 6px;
+  border-radius: var(--gr-radius-frame);
+  background-color: var(--gr-glass-fallback);
+  border: var(--gr-glass-border);
+  box-shadow: var(--gr-elevation);
+}
+.kept-stage .provenance nav button {
+  width: 100%;
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 0;
+  padding: 10px;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .kept-stage .provenance,
+  .kept-stage .provenance nav {
+    background-color: var(--gr-inset);
+    -webkit-backdrop-filter: var(--gr-glass-filter);
+    backdrop-filter: var(--gr-glass-filter);
+  }
 }

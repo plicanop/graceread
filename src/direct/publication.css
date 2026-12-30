@@ -94,6 +94,19 @@ main.publication {
   font: var(--gr-type-control);
   width: min(580px, 95vw);
 }
+.publication .kept-receipt {
+  position: fixed;
+  bottom: 12vh;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--gr-z-overlay);
+  border-radius: var(--gr-radius-pill);
+  padding: 8px 16px;
+  gap: 6px;
+  pointer-events: none;
+  width: max-content;
+  max-width: 94vw;
+}
 main.publication :is(.glass, .glass-frame, .contents, .context-panel, .figure-plate, .depth) {
   background: var(--edition-frost);
   border: var(--gr-glass-border);
@@ -183,10 +196,10 @@ main.publication :is(.figure-plate, .depth) {
 .publication .voice {
   gap: 2px;
   justify-content: center;
-  width: 126px;
+  width: auto;
   transition: width var(--gr-motion-capsule) var(--gr-motion-spring);
 }
-.publication .voice[data-expanded=true] { width: 220px; }
+.publication .voice[data-expanded=true] { width: auto; }
 .publication .voice-language { position: relative; }
 .publication .voice-language::after {
   content: "▾";
@@ -204,6 +217,7 @@ main.publication :is(.figure-plate, .depth) {
   border: 0;
   color: var(--muted);
   background: var(--tint);
+  max-width: 112px;
 }
 .publication .voice-status {
   position: absolute;

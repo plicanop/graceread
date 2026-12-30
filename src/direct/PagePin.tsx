@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { isWebDemoMode } from "./webDemo";
 import { SourcePage } from "./SourcePage";
 import type { Note, Source } from "./library";
 
@@ -17,7 +16,6 @@ export function PagePin({source, page, notes, index, jump, remove, raise}: {
   source: Source; page: number; notes: Note[]; index: number;
   jump: () => void; remove: () => void; raise: () => void;
 }) {
-  const demo = isWebDemoMode();
   const card = useRef<HTMLElement>(null);
   const [box, setBox] = useState<Bounds>(() => {
     const width = Math.min(360, window.innerWidth * .3);
@@ -27,14 +25,13 @@ export function PagePin({source, page, notes, index, jump, remove, raise}: {
   useLayoutEffect(() => {
     const area = card.current!.parentElement!;
     const observer = new ResizeObserver(() => {
-      if (demo && (!area.clientWidth || !area.clientHeight)) return;
+      if (!area.clientWidth || !area.clientHeight) return;
       setBox(current => fit(current, area));
     });
     observer.observe(area);
     return () => observer.disconnect();
-  }, [demo]);
+  }, []);
   function handle(resize: boolean) {
-    if (!demo) return;
     return {
       role: "group", tabIndex: 0,
       "aria-label": (resize ? "Resize" : "Move") + " pinned page " + page + " with arrow keys",
@@ -69,7 +66,7 @@ export function PagePin({source, page, notes, index, jump, remove, raise}: {
       setBox(adjust(drag.start, e.currentTarget.parentElement!, dx, dy, drag.resize));
     }}>
     <header onPointerDown={e => start(e, false)}>
-      <span aria-hidden={demo ? undefined : true} {...handle(false)}>⠿</span>
+      <span {...handle(false)}>⠿</span>
       <button onClick={jump}>Jump to p. {page}</button>
       <button aria-label={"Unpin page " + page} onClick={remove}>×</button>
     </header>

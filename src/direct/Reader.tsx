@@ -77,7 +77,7 @@ export function Reader({
   type Point = {page: number; offset: number};
   const [history, setHistory] = useState<{back: Point[]; forward: Point[]}>({back: [], forward: []});
   const [page, setPage] = useState(source.page);
-  const ink = useInk(id, page, demo ? setHint : undefined);
+  const ink = useInk(id, page, setHint);
   const view = usePageView(source, page);
   useEffect(() => {
     if (demo && (view.overview || pins.length || ink.drawing)) completeStep("reader");
@@ -88,7 +88,7 @@ export function Reader({
       return;
     }
     setPins([...pins, page]);
-    if (demo && !pinHintShown.current) {
+    if (!pinHintShown.current) {
       pinHintShown.current = true;
       setHint("Navigate to another page and pin it too to compare side-by-side.");
     }
@@ -374,7 +374,7 @@ export function Reader({
             onClick={() => toggleBookmark(page)}>Bookmark</button>
           <button aria-pressed={ink.drawing} onClick={() => { setPanel(null); setHint(""); ink.setDrawing(!ink.drawing); }}>Instant Draw</button>
           <button aria-pressed={pins.includes(page)} onClick={togglePin}>
-            Pin Page{demo && pins.length > 0 && " (" + pins.length + ")"}
+            Pin Page{pins.length > 0 && " (" + pins.length + ")"}
           </button>
           <button aria-pressed={ruler} title="Reading ruler · R" onClick={() => setRuler(!ruler)}>Ruler</button>
           {(["Find", "Notes"] as const).map(name => <button key={name} aria-expanded={panel === name}
@@ -416,7 +416,7 @@ export function Reader({
           {ink.error && <div role="alert" className="ink-error glass-frame">{ink.error}</div>}
           {ink.dock(delta => go(page + delta, undefined, undefined, false), pageCount)}
           <div className="glass pager" hidden={ink.drawing}>
-            {demo && (hint || view.overview) && <div className="demo-reader-hint" role="status">
+            {(hint || view.overview) && <div className="reader-hint" role="status">
               {view.overview && <strong>Overview · {Math.min(pageCount, view.columns)} {pageCount === 1 ? "column" : "columns"}</strong>}
               {hint || "Click to select · Double-click or Enter to read"}
             </div>}

@@ -9,7 +9,7 @@ import { ReadingContext, reset, useEditionPosition, usePublicationSnapshot, type
 import { scopeLabel } from "./scope";
 import { Reader } from "./Reader";
 import { Aperture, FigurePlate, VisualStage, firstReference, type DrawerMode, type Reference } from "./VisualStage";
-import { KeepCard } from "./KeepCard";
+import { KeepCard, KeptSavedNotice } from "./KeepCard";
 import type { KeptCandidate } from "./kept";
 import { VoiceCapsule } from "./VoiceCapsule";
 import { SketchCritique } from "./SketchCritique";
@@ -316,7 +316,7 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
   }
 
   function citation(at: number, item: Evidence, status?: Status, key?: number) {
-    const label = (demo ? "Open Source Aperture · sample" : "View source") +
+    const label = (demo ? "Open Source Aperture · sample" : "Open Source Aperture") +
       " · p. " + item.page + " · words " + (item.range[0] + 1) + "–" + item.range[1];
     return <button className="citation" key={key ?? label} title={label} aria-label={label}
       onMouseDown={event => event.preventDefault()}
@@ -429,7 +429,7 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
     return () => window.removeEventListener("keydown", key);
   }, [drawer, leaving, jump, latest, prepared, card, outline, preferences]);
 
-  const sourceLabel = demo ? "Source Aperture" : source.format === "pdf" ? "Source PDF" : "Source";
+  const sourceLabel = "Source Aperture";
   const reference = drawer && (drawer.reference ?? firstReference(prepared[drawer.at]));
   const sourceOpen = drawer?.mode === "source";
   function splitSource(button: HTMLButtonElement) {
@@ -448,6 +448,7 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
       if (!target.closest(".contents, .outline-toggle")) setOutline(false);
     }}>
     {demo && <><DemoImportNotice /><DemoSavedNotice /></>}
+    {!demo && <KeptSavedNotice />}
     {demo && !ready && <div className="waiting" role="status">Opening Interactive Edition…</div>}
     <div className="spread" inert={!ready || leaving}>
       <div className="publication-pane" id="publication-pane">
@@ -467,7 +468,7 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
           <div ref={instruments} className="edition-tools glass">
             <nav aria-label="Beat navigation">
               <button aria-label="Previous beat" disabled={!ready || !index} onClick={() => jump(index - 1)}>←</button>
-              <small>{demo && "Beat "}{padded(index + 1)} / {padded(prepared.length)}</small>
+              <small>Beat {padded(index + 1)} / {padded(prepared.length)}</small>
               <button aria-label="Next beat" disabled={!ready || index === prepared.length - 1}
                 onClick={() => jump(index + 1)}>→</button>
             </nav>
@@ -524,9 +525,9 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
                     else instruments.current?.querySelector<HTMLButtonElement>(".voice button")?.focus();
                   }}>{demo ? "Narrate this beat" : "Listen (" + language.slice(0,2).toUpperCase() + ")"}</button>
                   <button aria-pressed={sourceOpen} onClick={e => splitSource(e.currentTarget)}>{demo ? "Split Source" : "Split " + sourceLabel}</button>
-                  <button onClick={e => inspect("critique", index, e.currentTarget)}>{demo ? "Critique · Test your understanding" : "Test Understanding (Critique)"}</button>
+                  <button onClick={e => inspect("critique", index, e.currentTarget)}>Critique · Test your understanding</button>
                   <button onClick={() => stageItem(index)}>{demo ? "Keep this beat" : "Keep Takeaways"}</button>
-                  {demo && <button onClick={() => void requestLeave(readDirectly)}>Open in Direct Reader</button>}
+                  <button onClick={() => void requestLeave(readDirectly)}>Open in Direct Reader</button>
                 </div>
                 {demo && <small className="demo-voice-note">Browser voices read one beat in its original text. Voice availability varies. The Linux app offers 11 Sarvam language options.</small>}
               </header>

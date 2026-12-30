@@ -77,7 +77,7 @@ export function useInk(id: string, page: number, notify?: (message: string) => v
       <button disabled={!future.length} onClick={() =>
         save({past: [...past,strokes], strokes: future[0], future: future.slice(1)})}>Redo</button>
       <button disabled={page === 1} onClick={() => turn(-1)}>Prev</button>
-      <span>{notify && "Page "}{page} / {count}</span>
+      <span>Page {page} / {count}</span>
       <button disabled={page === count} onClick={() => turn(1)}>Next</button>
       <button disabled={!strokes.length} onClick={() => replace([])}>Clear</button>
       <button className="solid" onClick={() => {

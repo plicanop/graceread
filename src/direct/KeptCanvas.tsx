@@ -150,20 +150,36 @@ export default function KeptCanvas({documents, open, beforeLeave}: {
     finally { setOpening(false); }
   }
 
-  const linked = demo ? items.filter(item => item.provenance.beat_id || item.provenance.source_page) : [];
+  const linked = items.filter(item => item.provenance.beat_id || item.provenance.source_page);
   function destination(item: KeptItem) {
-    return item.provenance.beat_id ? "Open source beat ↗" : "Open source page ↗";
+    if (item.provenance.beat_id) return "Open source beat ↗";
+    if (item.provenance.source_page) return "Open source page ↗";
+    return "Source unavailable";
   }
+  function canFollow(item: KeptItem) {
+    return !!(item.provenance.beat_id || item.provenance.source_page);
+  }
+  function sourceHint(item: KeptItem) {
+    const doc = documents.find(entry => entry.id === item.provenance.document_id);
+    const parts: string[] = [];
+    if (doc?.title) parts.push(doc.title);
+    if (item.provenance.beat_id) parts.push(item.provenance.source_page ? "beat · p. " + item.provenance.source_page : "beat");
+    else if (item.provenance.source_page) parts.push("p. " + item.provenance.source_page);
+    else if (item.provenance.citation) parts.push(item.provenance.citation.url);
+    return parts.join(" · ") || "No linked source";
+  }
+  const isSeededExample = (item: KeptItem) => demo && item.id === DEMO_EXAMPLE;
 
   return <>
     {initial ? <Excalidraw initialData={initial} theme="light" onChange={change}
       validateEmbeddable={false} onLinkOpen={(_,event) => event.preventDefault()}
       UIOptions={{tools: {image: true}}} />
       : !error && <div className="waiting" role="status">Opening Kept…</div>}
-    {demo && initial ? <div className="glass provenance demo-provenance">
+    {initial && <div className="glass provenance">
       {selected ? <>
-        <small>{selected.id === DEMO_EXAMPLE ? "Example" : selected.epistemic_status}</small>
-        <button disabled={opening} onClick={() => void follow(selected)}>{destination(selected)}</button>
+        <span className="badge">{isSeededExample(selected) ? "Seeded example" : selected.epistemic_status}</span>
+        <small>{sourceHint(selected)}</small>
+        {canFollow(selected) && <button disabled={opening} onClick={() => void follow(selected)}>{destination(selected)}</button>}
       </> : <small>{linked.length ? "Select a card to return to its source" : "Keep a beat to link it here"}</small>}
       {!!linked.length && <details onKeyDown={event => {
         if (event.key !== "Escape") return;
@@ -175,14 +191,11 @@ export default function KeptCanvas({documents, open, beforeLeave}: {
         <summary>Linked items · {linked.length}</summary>
         <nav aria-label="Linked Kept items">
           {linked.map(item => <button key={item.id} disabled={opening} onClick={() => void follow(item)}>
-            <strong>{item.id === DEMO_EXAMPLE && !item.title.startsWith("Example") && "Example · "}{item.title}</strong>
-            <small>{destination(item)}</small>
+            <strong>{isSeededExample(item) && !item.title.startsWith("Example") && "Seeded example · "}{item.title}</strong>
+            <small>{sourceHint(item)} · {destination(item)}</small>
           </button>)}
         </nav>
       </details>}
-    </div> : selected && <div className="glass provenance">
-      <span className="badge">{selected.epistemic_status}</span>
-      <button disabled={opening} onClick={() => void follow(selected)}>Open source beat ↗</button>
     </div>}
     {blocked ? <div className="notice" role="alert">
       Canvas unsaved. Storage may be unavailable or another window saved a newer revision.

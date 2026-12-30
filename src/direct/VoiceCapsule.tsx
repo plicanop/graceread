@@ -256,8 +256,8 @@ export function VoiceCapsule({edition, beat, prose, paused, track, onActive, tri
           changeLanguage(code);
           if (expanded) void narrate(code);
         }}>
-        {SUPPORTED_VOICE_LANGUAGES.map(({code, shortLabel, label}) =>
-          <option value={code} key={code} aria-label={label} title={label}>{demo ? label : shortLabel}</option>)}
+        {SUPPORTED_VOICE_LANGUAGES.map(({code, label}) =>
+          <option value={code} key={code} aria-label={label} title={label}>{label}</option>)}
       </select>
     </label>}
     {expanded && <>

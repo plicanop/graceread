@@ -1,6 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isWebDemoMode } from "./webDemo";
-import { commitKeepCard, previewKnownGroundDiff, type KeptCandidate, type KnownGroundDiff } from "./kept";
+import { commitKeepCard, keptSavedNotice, previewKnownGroundDiff, reportKeptSaved,
+  subscribeKeptSaved, type KeptCandidate, type KnownGroundDiff } from "./kept";
+
+export function KeptSavedNotice() {
+  const saved = useSyncExternalStore(subscribeKeptSaved, keptSavedNotice);
+  return saved ? <div className="kept-receipt glass" role="status">
+    <strong>Saved to Kept</strong> · Desk → Kept
+  </div> : null;
+}
 
 export function KeepCard({items, exiting, cancel, finish}: {
   items: KeptCandidate[]; exiting: boolean; cancel: () => void; finish: (saved: boolean) => void;
@@ -34,6 +42,7 @@ export function KeepCard({items, exiting, cancel, finish}: {
     setError("");
     try {
       await commitKeepCard(items, selected);
+      if (!isWebDemoMode()) reportKeptSaved();
       finish(true);
     } catch {
       setError("Could not keep this selection. Review the changes and retry.");
@@ -48,9 +57,11 @@ export function KeepCard({items, exiting, cancel, finish}: {
         <h2>{exiting ? "Keep before leaving?" : "Keep Card"}</h2>
         <button disabled={busy} onClick={cancel} aria-label="Return to publication">×</button>
       </div>
-      {isWebDemoMode() && <p>Choose what to save to your Kept canvas in this browser. Closing keeps the list for review. Discard clears it.</p>}
-      <small>{isWebDemoMode() ? "Items for review" : "Known Ground"} · {items.length} / 3</small>
-      {isWebDemoMode() && items.length >= 3 && <p role="status">Card full. Save or discard these items before adding another.</p>}
+      <p>{isWebDemoMode()
+        ? "Selected items are saved to Kept (Desk → Kept) in this browser and recorded in Known Ground. Closing keeps the list for review. Discard clears it."
+        : "Selected items are saved to Kept (Desk → Kept) and recorded in Known Ground. Closing keeps the list for review. Discard leaves nothing behind."}</p>
+      <small>Known Ground · {items.length} / 3</small>
+      {items.length >= 3 && <p role="status">Card full. Save or discard these items before adding another.</p>}
       {!diff && !error && <p role="status">Checking changes…</p>}
       {diff?.entries.map(({proposed, classification}) => {
         const conflict = classification !== "Added" && "ContradictsExisting" in classification

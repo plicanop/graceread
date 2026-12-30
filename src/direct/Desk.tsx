@@ -1,5 +1,7 @@
 import { Activity, ActivityPill, Credentials, active, useActivity } from "./Activity";
-import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
+import { check, type Update } from "@tauri-apps/plugin-updater";
+import { relaunch } from "@tauri-apps/plugin-process";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { extensions, type Source } from "./library";
 import { composition } from "./scope";
@@ -33,47 +35,87 @@ type Props = {
   setOpaque: (value: boolean) => void;
 };
 
-type UpdateInfo = {
-  currentVersion: string;
-  latestVersion: string | null;
-  updateAvailable: boolean;
-  releaseUrl: string;
-  status: "up_to_date" | "update_available" | "unavailable";
-};
+type UpdateState =
+  | { status: "idle" }
+  | { status: "checking" }
+  | { status: "current"; version: string }
+  | { status: "available"; update: Update }
+  | { status: "downloading" }
+  | { status: "error"; message: string };
+
+function progressLabel(downloaded: number, total?: number) {
+  if (total && total > 0) return `Downloading… ${Math.min(100, Math.round((downloaded / total) * 100))}%`;
+  if (downloaded > 0) return `Downloading… ${(downloaded / (1024 * 1024)).toFixed(1)} MB`;
+  return "Downloading…";
+}
 
 function SoftwareUpdates() {
-  const [info, setInfo] = useState<UpdateInfo>();
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState("");
-  async function check() {
-    setBusy(true);
-    setNote("");
+  const [currentVersion, setCurrentVersion] = useState("");
+  const [state, setState] = useState<UpdateState>({ status: "idle" });
+  const [progress, setProgress] = useState<{ downloaded: number; total?: number }>();
+
+  useEffect(() => {
+    let active = true;
+    void getVersion().then(version => { if (active) setCurrentVersion(version); }, () => {});
+    return () => { active = false; };
+  }, []);
+
+  async function checkForUpdates() {
+    setState({ status: "checking" });
+    setProgress(undefined);
     try {
-      setInfo(await invoke<UpdateInfo>("check_for_updates"));
+      const update = await check();
+      if (update) {
+        setCurrentVersion(update.currentVersion);
+        setState({ status: "available", update });
+      } else {
+        const version = currentVersion || await getVersion();
+        setCurrentVersion(version);
+        setState({ status: "current", version });
+      }
     } catch {
-      setInfo({ currentVersion: "", latestVersion: null, updateAvailable: false,
-        releaseUrl: "https://github.com/plicanop/graceread/releases", status: "unavailable" });
-    } finally {
-      setBusy(false);
+      setState({ status: "error", message: "Could not check for updates. Check your connection and try again." });
     }
   }
-  async function copy(url: string) {
-    try { await navigator.clipboard.writeText(url); setNote("Release URL copied"); }
-    catch { setNote("Copy the release URL manually"); }
+
+  async function downloadAndRestart(update: Update) {
+    setState({ status: "downloading" });
+    let downloaded = 0;
+    let total: number | undefined;
+    setProgress({ downloaded: 0 });
+    try {
+      await update.downloadAndInstall(event => {
+        if (event.event === "Started") {
+          total = event.data.contentLength;
+          setProgress({ downloaded, total });
+        } else if (event.event === "Progress") {
+          downloaded += event.data.chunkLength;
+          setProgress({ downloaded, total });
+        } else {
+          setProgress({ downloaded: total ?? downloaded, total });
+        }
+      });
+      await relaunch();
+    } catch {
+      setProgress(undefined);
+      setState({ status: "error", message: "Could not download or install the update. Check your connection and try again." });
+    }
   }
+
   return <div className="software-updates" style={{ display: "grid", gap: 8 }}>
     <div className="row">
       <strong>Software Updates</strong>
-      {info?.currentVersion && <small>Version v{info.currentVersion}</small>}
+      {currentVersion && <small>Version v{currentVersion}</small>}
     </div>
-    {info && (info.status === "update_available" && info.latestVersion ? <>
-      <p>Update available: v{info.latestVersion}</p>
-      <p><a href={info.releaseUrl} target="_blank" rel="noreferrer">{info.releaseUrl}</a></p>
-      <button onClick={() => void copy(info.releaseUrl)}>Copy link</button>
-    </> : info.status === "up_to_date" ? <p>You are up to date</p>
-      : <p>Offline — check GitHub Releases later</p>)}
-    <button disabled={busy} onClick={() => void check()}>{busy ? "Checking…" : "Check for Updates"}</button>
-    {note && <small role="status">{note}</small>}
+    {state.status === "current" && <p role="status">Up to date (v{state.version})</p>}
+    {state.status === "available" && <p role="status">Update available (v{state.update.version})</p>}
+    {state.status === "downloading" && <p role="status">{progress ? progressLabel(progress.downloaded, progress.total) : "Starting download…"}</p>}
+    {state.status === "error" && <p role="alert">{state.message}</p>}
+    {state.status === "available" ? <button onClick={() => void downloadAndRestart(state.update)}>Download & Restart</button>
+      : state.status === "downloading" ? <button disabled>Downloading…</button>
+      : <button disabled={state.status === "checking"} onClick={() => void checkForUpdates()}>
+          {state.status === "checking" ? "Checking..." : "Check for Updates"}
+        </button>}
   </div>;
 }
 
