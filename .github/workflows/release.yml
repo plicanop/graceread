@@ -53,6 +53,17 @@ jobs:
             patchelf \
             xdg-utils
 
+      - name: Verify updater signing secret is configured
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY is empty or missing from Repository Actions Secrets."
+            exit 1
+          fi
+          echo "TAURI_SIGNING_PRIVATE_KEY is present (non-empty)."
+
       - name: Install frontend dependencies
         run: npm ci
 
@@ -60,6 +71,8 @@ jobs:
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: GraceRead ${{ github.ref_name }}
