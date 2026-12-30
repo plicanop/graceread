@@ -39,6 +39,7 @@ jobs:
             gstreamer1.0-plugins-good \
             gstreamer1.0-plugins-bad \
             gstreamer1.0-alsa \
+            libasound2-dev \
             gstreamer1.0-pulseaudio
 
       - uses: actions/setup-node@v4
