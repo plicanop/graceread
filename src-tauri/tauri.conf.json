@@ -42,11 +42,16 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "createUpdaterArtifacts": true
+    "createUpdaterArtifacts": true,
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": true
+      }
+    }
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNDRDE3OTA1OTJBODUxNEIKUldSTFVhaVNCWG5SUEJaQm1wc3NLTjdVRUgxNnloYnUvcDh3K0RBalVoZHRwWHd6czdaSW44ZjkK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEQ1QkVCNkM2MzBBMjVEODUKUldTRlhhSXd4cmErMVVJNUFMUHAxTlFYUDRiTjJqMWZVN2FRWkNCSHFkRWE1WnBCKzQzSEcwU0cK",
       "endpoints": [
         "https://github.com/plicanop/graceread/releases/latest/download/latest.json"
       ]
