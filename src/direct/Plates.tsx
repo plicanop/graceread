@@ -7,6 +7,7 @@ import { getEdition, getEditionState, listEditions, type Edition, type EditionSu
 import { composition, unavailable } from "./scope";
 import type { Opening } from "./readingState";
 import type { Source } from "./library";
+import { isWebDemoMode } from "./webDemo";
 
 const formats = { pdf: "PDF", markdown: "Markdown", epub: "EPUB", html: "Web snapshot" };
 const units = { pdf: "Page", markdown: "Section", epub: "Chapter", html: "Essay" };
@@ -18,6 +19,7 @@ export function Plate({ doc, open, compose, peek }: {
   open: (source: Source, edition?: Opening) => void;
   compose: (source: Source, button: HTMLButtonElement) => void;
 }) {
+  const demo = isWebDemoMode();
   const {jobs} = useActivity();
   const related = jobs.filter(({scope}) => composition(scope) && scope.documentId === doc.id);
   const running = related.filter(job => active(job) || job.state === "fetching");
@@ -122,7 +124,7 @@ export function Plate({ doc, open, compose, peek }: {
       </button>
       {running.map(job => <LiveBlueprint key={job.id} id={job.id} />)}
       {!peek && <div className="plate-meta">
-        <span>{formats[doc.format]} · {edition
+        <span>{demo && "Sample · "}{formats[doc.format]} · {edition
           ? "Edition " + edition.summary.version + (progress ? " · Beat " + (progress.index + 1) +
             "/" + edition.blueprint.beats.length : "")
           : units[doc.format] + " " + doc.page + " / " + doc.pageCount}</span>
@@ -132,11 +134,13 @@ export function Plate({ doc, open, compose, peek }: {
             Edition {item.version} · {item.scope.intention || item.title}
           </button>)}</div>
         </details>}
-        {edition && <button disabled={opening} onClick={() => void enter()}>Resume</button>}
+        {edition && <button disabled={opening} onClick={() => void enter()}>
+          {demo ? (fraction > 0 ? "Resume Interactive Edition" : "Open Interactive Edition") : "Resume"}
+        </button>}
         <button disabled={opening} onClick={() => open(doc)}>Read Directly</button>
-        <button className="compose-cta" disabled={opening || !!reason || !!running.length}
-          onClick={event => compose(doc, event.currentTarget)}>Compose Interactive Edition</button>
-        {reason && <span>{reason}</span>}
+        {!demo && <button className="compose-cta" disabled={opening || !!reason || !!running.length}
+          onClick={event => compose(doc, event.currentTarget)}>Compose Interactive Edition</button>}
+        {!demo && reason && <span>{reason}</span>}
         {error && <span role="alert">{error} <button onClick={() => setAttempt(n => n + 1)}>Retry</button></span>}
       </div>}
     </article>

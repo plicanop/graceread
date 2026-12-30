@@ -16,6 +16,10 @@ import { PageBrowser } from "./PageBrowser";
 import { useInk } from "./Ink";
 import { Compose } from "./Compose";
 import { Editor, Notes, Search, type Draft } from "./Tools";
+import { isWebDemoMode } from "./webDemo";
+import { DemoImportNotice, DemoSavedNotice } from "./demo/DemoMenu";
+import { DemoGuide } from "./demo/DemoGuide";
+import { completeStep, setNextDeskView } from "./demo/demoState";
 
 type Panel = "Navigate" | "Compose Edition" | "External activity" | "Find" | "Notes";
 
@@ -27,6 +31,7 @@ export function Reader({
   close: (input?: File[] | string) => void;
 }) {
   const { id, pageCount, title } = source;
+  const demo = isWebDemoMode();
   const bookmarkKey = "graceread.bookmarks.v1:" + id;
   const [bookmarks, setBookmarks] = useState<number[] | null>(() => {
     try {
@@ -44,7 +49,14 @@ export function Reader({
   }, [bookmarks, bookmarkKey]);
   const [intention, setIntention] = useState("");
   const [pins, setPins] = useState<number[]>([]);
-  const [pinBar, setPinBar] = useState(false);
+  const [pinBar, setPinBar] = useState(demo);
+  const [hint, setHint] = useState("");
+  const pinHintShown = useRef(false);
+  useEffect(() => {
+    if (!hint) return;
+    const timer = window.setTimeout(() => setHint(""), 4800);
+    return () => window.clearTimeout(timer);
+  }, [hint]);
   const [nearTop, setNearTop] = useState(false);
   const header = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -65,8 +77,22 @@ export function Reader({
   type Point = {page: number; offset: number};
   const [history, setHistory] = useState<{back: Point[]; forward: Point[]}>({back: [], forward: []});
   const [page, setPage] = useState(source.page);
-  const ink = useInk(id, page);
+  const ink = useInk(id, page, setHint);
   const view = usePageView(source, page);
+  useEffect(() => {
+    if (demo && (view.overview || pins.length || ink.drawing)) completeStep("reader");
+  }, [demo, view.overview, pins.length, ink.drawing]);
+  function togglePin() {
+    if (pins.includes(page)) {
+      unpin(page);
+      return;
+    }
+    setPins([...pins, page]);
+    if (!pinHintShown.current) {
+      pinHintShown.current = true;
+      setHint("Navigate to another page and pin it too to compare side-by-side.");
+    }
+  }
   const stage = useRef<HTMLDivElement>(null);
   const previousPage = view.double ? view.first - 2 : page - 1;
   const nextPage = view.double ? view.first + 2 : page + 1;
@@ -153,13 +179,19 @@ export function Reader({
     [leaving, draft, pageCount, page, history, enqueue, view.navigate],
   );
 
+  const afterLeave = useRef<(() => void) | undefined>(undefined);
+  function finishClose(input?: File[] | string) {
+    if (demo) afterLeave.current?.();
+    close(input);
+  }
+
   async function flushAndClose(input?: File[] | string) {
     // A final scroll or page load may enqueue a newer point during the write.
     while (true) {
       const write = pending.current;
       const saved = await write;
       if (write !== pending.current) continue;
-      if (saved) close(input);
+      if (saved) finishClose(input);
       else setExit({ input, failed: true });
       return;
     }
@@ -208,7 +240,7 @@ export function Reader({
     const keyboard = (event: KeyboardEvent) => {
       if (event.ctrlKey && event.key.toLowerCase() === "o") {
         event.preventDefault();
-        if (!draft && !leaving) chooser.current?.click();
+        if (!demo && !draft && !leaving) chooser.current?.click();
         return;
       }
       if (draft || leaving || event.defaultPrevented) return;
@@ -279,24 +311,24 @@ export function Reader({
 
   return (
     <main
-      className="reader" data-toolbar-pinned={pinBar}
+      className="reader" data-toolbar-pinned={pinBar} data-web-demo={demo || undefined}
       onPointerMove={e => {
         if (e.buttons === 0) setNearTop(e.clientY <= 56);
       }}
       onPointerLeave={() => setNearTop(false)}
-      onDragOver={event => {
+      onDragOver={demo ? undefined : event => {
         event.preventDefault();
         if (!draft && event.dataTransfer.types.includes("Files")) setDragging(true);
       }}
       onDragLeave={() => setDragging(false)}
-      onDrop={event => {
+      onDrop={demo ? undefined : event => {
         event.preventDefault();
         setDragging(false);
         if (draft) return;
         const files = event.dataTransfer.files;
         if (files.length) void leave(Array.from(files));
       }}
-      onPaste={event => {
+      onPaste={demo ? undefined : event => {
         if (draft || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
         const url = event.clipboardData.getData("text/plain").trim();
         if (/^https?:\/\//i.test(url)) {
@@ -305,13 +337,14 @@ export function Reader({
         }
       }}
     >
-      {dragging && <div className="drop"><span>Drop to open or compose</span></div>}
-      <input hidden multiple type="file" ref={chooser} accept={extensions} disabled={!!draft || leaving}
+      {demo && <><DemoImportNotice /><DemoSavedNotice /></>}
+      {!demo && dragging && <div className="drop"><span>Drop to open or compose</span></div>}
+      {!demo && <input hidden multiple type="file" ref={chooser} accept={extensions} disabled={!!draft || leaving}
         onChange={event => {
           const files = event.currentTarget.files;
           if (files?.length) void leave(Array.from(files));
           event.currentTarget.value = "";
-        }} />
+        }} />}
       <header ref={header} className="reader-head" inert={leaving} data-visible={nearTop || pinBar || !!panel || !!draft}
         onPointerLeave={event => {
           if (event.currentTarget.contains(document.activeElement)
@@ -326,7 +359,7 @@ export function Reader({
               <path d="M5 2h6l-1 5 3 3H3l3-3zM8 10v5"/>
             </svg>
           </button>
-          <h1 title={title}>{title}</h1>
+          <h1 title={title}>{demo && "Sample · "}{title}</h1>
           {(["back", "forward"] as const).map(dir =>
             <button key={dir} disabled={!history[dir].length} aria-label={"Jump " + dir}
               title={dir === "back" ? "Back · Alt+←" : "Forward · Alt+→"}
@@ -339,8 +372,10 @@ export function Reader({
           </button>
           <button title="Bookmark · Ctrl+B" aria-pressed={!!bookmarks?.includes(page)}
             onClick={() => toggleBookmark(page)}>Bookmark</button>
-          <button aria-pressed={ink.drawing} onClick={() => { setPanel(null); ink.setDrawing(!ink.drawing); }}>Instant Draw</button>
-          <button aria-pressed={pins.includes(page)} onClick={() => pins.includes(page) ? unpin(page) : setPins([...pins, page])}>Pin Page</button>
+          <button aria-pressed={ink.drawing} onClick={() => { setPanel(null); setHint(""); ink.setDrawing(!ink.drawing); }}>Instant Draw</button>
+          <button aria-pressed={pins.includes(page)} onClick={togglePin}>
+            Pin Page{pins.length > 0 && " (" + pins.length + ")"}
+          </button>
           <button aria-pressed={ruler} title="Reading ruler · R" onClick={() => setRuler(!ruler)}>Ruler</button>
           {(["Find", "Notes"] as const).map(name => <button key={name} aria-expanded={panel === name}
             aria-pressed={panel === name} onClick={() => {
@@ -353,12 +388,14 @@ export function Reader({
           >
             {selection ? "Annotate" : "Add note"}
           </button>
-          <button aria-expanded={panel === "External activity"} aria-pressed={panel === "External activity"}
-            onClick={() => setPanel(panel === "External activity" ? null : "External activity")}>
-            Activity {running > 0 || recovery ? <span role="status">{running ? running + " active" : "Review"}</span> : null}
-          </button>
-          <button className="compose-cta" aria-expanded={panel === "Compose Edition"}
-            onClick={() => setPanel(panel === "Compose Edition" ? null : "Compose Edition")}>Compose Interactive Edition</button>
+          {!demo && <>
+            <button aria-expanded={panel === "External activity"} aria-pressed={panel === "External activity"}
+              onClick={() => setPanel(panel === "External activity" ? null : "External activity")}>
+              Activity {running > 0 || recovery ? <span role="status">{running ? running + " active" : "Review"}</span> : null}
+            </button>
+            <button className="compose-cta" aria-expanded={panel === "Compose Edition"}
+              onClick={() => setPanel(panel === "Compose Edition" ? null : "Compose Edition")}>Compose Interactive Edition</button>
+          </>}
         </nav>
       </header>
       <div className="reading" inert={leaving}>
@@ -379,6 +416,10 @@ export function Reader({
           {ink.error && <div role="alert" className="ink-error glass-frame">{ink.error}</div>}
           {ink.dock(delta => go(page + delta, undefined, undefined, false), pageCount)}
           <div className="glass pager" hidden={ink.drawing}>
+            {(hint || view.overview) && <div className="reader-hint" role="status">
+              {view.overview && <strong>Overview · {Math.min(pageCount, view.columns)} {pageCount === 1 ? "column" : "columns"}</strong>}
+              {hint || "Click to select · Double-click or Enter to read"}
+            </div>}
             <div role="group" aria-label="Page navigation">
               <button
                 aria-label="Previous page"
@@ -453,7 +494,7 @@ export function Reader({
         <div className="notice" role="alert">
           Could not save your reading position. Check free space and folder permissions.
           <button onClick={retry}>Retry</button>
-          {exit && <button onClick={() => close(exit.input)}>Leave without saving</button>}
+          {exit && <button onClick={() => finishClose(exit.input)}>Leave without saving</button>}
         </div>
       ) : error && (
         <div className="notice" role="alert">
@@ -461,6 +502,15 @@ export function Reader({
           <button onClick={() => setError("")}>Dismiss</button>
         </div>
       )}
+      {demo && <DemoGuide surface="Reader" blocked={!!draft || ink.drawing || leaving || !!panel}
+        navigate={(target, arrived) => {
+          if (target === "Reader") return;
+          afterLeave.current = () => {
+            setNextDeskView(target);
+            arrived();
+          };
+          void leave();
+        }} />}
       {draft && (
         <Editor
           draft={draft}

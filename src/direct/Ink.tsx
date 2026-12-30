@@ -28,8 +28,10 @@ export function SavedInk({id, page}: {id: string; page: number}) {
   </svg>;
 }
 
-export function useInk(id: string, page: number) {
+export function useInk(id: string, page: number, notify?: (message: string) => void) {
   const [drawing, setDrawing] = useState(false);
+  const receipt = useRef("");
+  useLayoutEffect(() => { if (!drawing) receipt.current = ""; }, [drawing]);
   const [color, setColor] = useState<Color>("Charcoal");
   const [size, setSize] = useState(3);
   const [tool, setTool] = useState<Tool>("Pen");
@@ -49,6 +51,7 @@ export function useInk(id: string, page: number) {
     try {
       if (next.strokes.length) localStorage.setItem(key, JSON.stringify(next.strokes));
       else localStorage.removeItem(key);
+      if (notify) receipt.current = (next.strokes.length ? "Ink saved to page " : "Ink cleared from page ") + page;
       setStack(next);
       setError("");
     } catch {
@@ -74,10 +77,13 @@ export function useInk(id: string, page: number) {
       <button disabled={!future.length} onClick={() =>
         save({past: [...past,strokes], strokes: future[0], future: future.slice(1)})}>Redo</button>
       <button disabled={page === 1} onClick={() => turn(-1)}>Prev</button>
-      <span>{page} / {count}</span>
+      <span>Page {page} / {count}</span>
       <button disabled={page === count} onClick={() => turn(1)}>Next</button>
       <button disabled={!strokes.length} onClick={() => replace([])}>Clear</button>
-      <button className="solid" onClick={() => setDrawing(false)}>Done</button>
+      <button className="solid" onClick={() => {
+        if (!error && !loaded.error && receipt.current) notify?.(receipt.current);
+        setDrawing(false);
+      }}>Done</button>
     </div>;
   }
   return {drawing, setDrawing, overlay, dock, error: error || loaded.error};

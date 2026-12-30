@@ -1,6 +1,8 @@
 import type { PreparedBeat } from "./readingState";
 import type { Cite } from "./VisualStage";
 import { useState } from "react";
+import { isWebDemoMode } from "./webDemo";
+import { completeStep } from "./demo/demoState";
 import { compareSketch, type CritiqueComparison, type SketchEdge, type SketchNode,
   type CleanReconstruction, type EdgeClassification, type NodeClassification } from "./critique";
 
@@ -39,6 +41,7 @@ export function SketchCritique({edition, snapshot, send, full, cite}: {
           result.overlay.editionId !== edition || result.reconstruction.editionId !== edition) throw Error();
       setModel(result);
       setStep(1);
+      if (isWebDemoMode()) completeStep("understanding");
     } catch { setError("Could not compare this sketch. Check the concepts and links, then try again."); }
     finally { setBusy(false); }
   }
@@ -62,17 +65,23 @@ export function SketchCritique({edition, snapshot, send, full, cite}: {
   }
 
   return <section className="sketch" aria-label="Sketch critique">
+    <div className="eyebrow">Test your understanding</div>
     <nav aria-label="Critique steps">
-      {steps.map((name,i) => <button key={name} aria-current={step === i ? "step" : undefined}
-        disabled={busy || (i === 1 && !nodes.length) || (i === 2 && !model)}
-        onClick={() => i === 1 ? void compare() : setStep(i)}>{i + 1}. {name}</button>)}
+      {steps.map((name,i) => {
+        const prerequisite = i === 1 && !nodes.length ? "Add at least one concept in Your Sketch first."
+          : i === 2 && !model ? "Compare your sketch first." : "";
+        return <button key={name} aria-current={step === i ? "step" : undefined}
+          disabled={busy || !!prerequisite} title={prerequisite || undefined}
+          onClick={() => i === 1 ? void compare() : setStep(i)}>{i + 1}. {name}</button>;
+      })}
     </nav>
     {!concepts.length ? <p>This beat has no mapped concepts to compare. Choose a beat with a diagram.</p> :
       !links.length && <p className="sketch-hint">This beat maps concepts without verified arrows.
         Compare the concepts alone. An unsupported arrow may still be possible.</p>}
     {!!concepts.length && step === 0 && <fieldset disabled={busy}>
       <h3>Build your sketch</h3>
-      <p>Use your own words or start with a concept from this beat.</p>
+      {isWebDemoMode() ? <p>Choose two concepts, then name the arrow between them. This sample checks names and arrow direction against the diagram. Try its exact labels first.</p> :
+        <p>Test your understanding: add the concepts and links you recall in your own words, then compare them with the edition. Partial sketches are welcome.</p>}
       <div className="sketch-chips">
         {concepts.filter(n => !hasNode(n.label)).slice(0, 6).map(n =>
           <button key={n.id} onClick={() => addNode(n.label)}>+ {n.label}</button>)}
@@ -117,7 +126,12 @@ export function SketchCritique({edition, snapshot, send, full, cite}: {
       {edges.map(e => <button className="sketch-link" key={e.id} onClick={() => {
         setEdges(edges.filter(item => item !== e)); edited();
       }}>{label(e.from)} → {e.label} → {label(e.to)} ×</button>)}
-      <button className="solid" disabled={!nodes.length} onClick={compare}>{busy ? "Comparing…" : "Compare sketch"}</button>
+      <button className="solid" disabled={!nodes.length} onClick={compare}
+        title={!nodes.length ? "Add at least one concept to compare." : undefined}>
+        {busy ? "Comparing…" : "Compare sketch"}
+      </button>
+      <small>{nodes.length ? "Compare unlocks the Critique Overlay against the edition’s verified diagram." :
+        "Prerequisite: add at least one concept to unlock the Critique Overlay."}</small>
     </fieldset>}
     {step === 1 && findings && <>
       <h3>Compare with the edition</h3>
@@ -136,6 +150,7 @@ export function SketchCritique({edition, snapshot, send, full, cite}: {
     </>}
     {step === 2 && reconstruction && <>
       <h3>Clean reconstruction</h3>
+      {!!reconstruction.length && <p>Keep this text outline of the diagram and a link back to this beat.</p>}
       {!reconstruction.length && <p>This beat has too little linked evidence for a reconstruction.</p>}
       {reconstruction.map((line,i) => <p className="reconstructed" key={i}>{line}</p>)}
       <button className="solid" disabled={full || !reconstruction.length}

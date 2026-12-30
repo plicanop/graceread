@@ -9,10 +9,14 @@ import { ReadingContext, reset, useEditionPosition, usePublicationSnapshot, type
 import { scopeLabel } from "./scope";
 import { Reader } from "./Reader";
 import { Aperture, FigurePlate, VisualStage, firstReference, type DrawerMode, type Reference } from "./VisualStage";
-import { KeepCard } from "./KeepCard";
+import { KeepCard, KeptSavedNotice } from "./KeepCard";
 import type { KeptCandidate } from "./kept";
 import { VoiceCapsule } from "./VoiceCapsule";
 import { SketchCritique } from "./SketchCritique";
+import { isWebDemoMode } from "./webDemo";
+import { DemoDownload, DemoImportNotice, DemoSavedNotice } from "./demo/DemoMenu";
+import { DemoGuide } from "./demo/DemoGuide";
+import { completeStep, demoStatus, focusStep, reportKept, setNextDeskView } from "./demo/demoState";
 import "./publication.css";
 
 // Preserve the published string. Only exact, unambiguous mentions within the
@@ -84,6 +88,72 @@ function heading(beat: Beat) {
   }
 }
 
+const splitKey = "graceread.publication.split.v1";
+const clampSplit = (value: number) => Math.max(32, Math.min(68, value));
+
+function SplitHandle() {
+  const handle = useRef<HTMLDivElement>(null);
+  const drag = useRef<{id: number; x: number; start: number; width: number} | null>(null);
+  const [percent, setPercent] = useState(() => {
+    try {
+      const value = Number(sessionStorage.getItem(splitKey) ?? 50);
+      return Number.isFinite(value) ? clampSplit(value) : 50;
+    } catch { return 50; }
+  });
+
+  // Resize only the grid during a drag, without rendering the edition on every move.
+  useLayoutEffect(() => {
+    const grid = handle.current!.parentElement!;
+    grid.style.setProperty("--pub-split-left", "calc((100% - 10px) * " + percent / 100 + ")");
+  }, [percent]);
+
+  function commit(value: number) {
+    const next = clampSplit(value);
+    setPercent(next);
+    try { sessionStorage.setItem(splitKey, String(next)); }
+    catch { /* The separator still works when session storage is unavailable. */ }
+  }
+
+  return <div ref={handle} className="split-handle" role="separator" tabIndex={0}
+    aria-label="Resize split panes" aria-orientation="vertical" aria-controls="publication-pane inspection-pane"
+    aria-valuemin={32} aria-valuemax={68} aria-valuenow={Math.round(percent)}
+    aria-valuetext={Math.round(percent) + "% publication"}
+    title="Drag or use arrow keys to resize · Double-click or Enter to reset"
+    onKeyDown={event => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Enter") return;
+      event.preventDefault();
+      event.stopPropagation();
+      commit(event.key === "Enter" ? 50 : percent + (event.key === "ArrowLeft" ? -3 : 3));
+    }}
+    onDoubleClick={() => commit(50)}
+    onPointerDown={event => {
+      if (event.button !== 0 || drag.current) return;
+      const bar = event.currentTarget;
+      bar.setPointerCapture(event.pointerId);
+      const grid = bar.parentElement!;
+      const style = getComputedStyle(grid);
+      const width = grid.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - bar.offsetWidth;
+      drag.current = {id: event.pointerId, x: event.clientX, start: percent, width};
+    }}
+    onPointerMove={event => {
+      const active = drag.current;
+      if (active?.id === event.pointerId)
+        setPercent(clampSplit(active.start + (event.clientX - active.x) * 100 / active.width));
+    }}
+    onPointerUp={event => {
+      const active = drag.current;
+      if (active?.id !== event.pointerId) return;
+      drag.current = null;
+      commit(active.start + (event.clientX - active.x) * 100 / active.width);
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }}
+    onLostPointerCapture={event => {
+      if (drag.current?.id !== event.pointerId) return;
+      drag.current = null;
+      commit(percent);
+    }} />;
+}
+
 function Contents({prepared, index, jump, open}: {
   open: boolean;
   prepared: PreparedBeat[]; index: number; jump: (index: number) => void;
@@ -135,6 +205,7 @@ export function Publication(props: PublicationProps) {
 type Drawer = {mode: DrawerMode; at: number; reference?: Reference};
 
 function EditionReader({source, opening, reduce, close, openDirect}: PublicationProps & {openDirect: () => void}) {
+  const demo = isWebDemoMode();
   const {edition} = opening;
   const {summary, blueprint} = edition;
   const position = useEditionPosition(opening);
@@ -149,6 +220,17 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
   const narrate = useRef<HTMLButtonElement>(null);
   const instruments = useRef<HTMLDivElement>(null);
   const [outline, setOutline] = useState(false);
+  const [railVisible, setRailVisible] = useState(true);
+  const [compact, setCompact] = useState(() => matchMedia("(max-width: 1023px)").matches);
+  useEffect(() => {
+    const query = matchMedia("(max-width: 1023px)");
+    function resize() {
+      setCompact(query.matches);
+      setOutline(false);
+    }
+    query.addEventListener("change", resize);
+    return () => query.removeEventListener("change", resize);
+  }, []);
   const [drawer, setDrawer] = useState<Drawer>();
   const [sketch, setSketch] = useState<number>();
   const panel = useRef<HTMLElement>(null);
@@ -234,10 +316,14 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
   }
 
   function citation(at: number, item: Evidence, status?: Status, key?: number) {
-    const label = "View source · p. " + item.page + " · words " + (item.range[0] + 1) + "–" + item.range[1];
+    const label = (demo ? "Open Source Aperture · sample" : "Open Source Aperture") +
+      " · p. " + item.page + " · words " + (item.range[0] + 1) + "–" + item.range[1];
     return <button className="citation" key={key ?? label} title={label} aria-label={label}
       onMouseDown={event => event.preventDefault()}
-      onClick={event => inspect("source", at, event.currentTarget, {item, status})}>[p. {item.page}]</button>;
+      onClick={event => {
+        inspect("source", at, event.currentTarget, {item, status});
+        if (demo) completeStep("evidence");
+      }}>[p. {item.page}]</button>;
   }
   function toggle(id: string) {
     const ids = latest.current.expandedBeatIds;
@@ -274,6 +360,11 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
       return others.length < 3 ? [...others, candidate] : previous;
     });
     setCard(true);
+  }
+
+  function readDirectly() {
+    if (demo && demoStatus().guide?.focus) focusStep("reader");
+    openDirect();
   }
 
   function requestLeave(done: () => void) {
@@ -338,154 +429,182 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
     return () => window.removeEventListener("keydown", key);
   }, [drawer, leaving, jump, latest, prepared, card, outline, preferences]);
 
-  const sourceLabel = source.format === "pdf" ? "Source PDF" : "Source";
+  const sourceLabel = "Source Aperture";
   const reference = drawer && (drawer.reference ?? firstReference(prepared[drawer.at]));
   const sourceOpen = drawer?.mode === "source";
   function splitSource(button: HTMLButtonElement) {
     if (sourceOpen) dismiss();
     else inspect("source", index, button);
   }
+  const popover = !!drawer || compact;
+  const showRail = !popover && railVisible;
   return <ReadingContext.Provider value={current}>
-  <main className="publication" data-edition-id={current.edition_id} data-beat-id={current.beat_id}
-    aria-busy={!ready} data-reduce={reduce} data-split={!!drawer}
+  <main className="publication" data-web-demo={demo || undefined} data-edition-id={current.edition_id} data-beat-id={current.beat_id}
+    aria-busy={!ready} data-reduce={reduce} data-split={!!drawer} data-rail={showRail}
     onPointerMove={event => { if (event.clientY <= 52) setTucked(false); }}
     onPointerDownCapture={event => {
       const target = event.target as Element;
       if (!target.closest(".edition-preferences")) setPreferences(false);
       if (!target.closest(".contents, .outline-toggle")) setOutline(false);
     }}>
-    <header className="edition-head" inert={leaving}
-      data-tucked={tucked && !voiceActive && !preferences && !outline}>
-      <button className="glass" onClick={() => void requestLeave(close)}>← Desk</button>
-      <div ref={instruments} className="edition-tools glass">
-        <button className="outline-toggle" ref={outlineButton} aria-controls="edition-contents"
-          aria-expanded={outline} onClick={() => setOutline(!outline)}>Outline</button>
-        <nav aria-label="Beat navigation">
-          <button aria-label="Previous beat" disabled={!ready || !index} onClick={() => jump(index - 1)}>←</button>
-          <small>{padded(index + 1)} / {padded(prepared.length)}</small>
-          <button aria-label="Next beat" disabled={!ready || index === prepared.length - 1}
-            onClick={() => jump(index + 1)}>→</button>
-        </nav>
-        <VoiceCapsule edition={summary.id} beat={current.beat_id} prose={visual.beat.prose}
-          paused={!ready || leaving || card} track={setSpoken} onActive={setVoiceActive}
-          trigger={narrate} language={language} changeLanguage={setLanguage} />
-        <button disabled={!ready} aria-pressed={sourceOpen} onClick={e => splitSource(e.currentTarget)}>Split Source</button>
-        <button disabled={!ready} aria-pressed={drawer?.mode === "critique"}
-          onClick={e => inspect("critique", index, e.currentTarget)}>Critique</button>
-        <button disabled={!ready} onClick={() => stageItem(index)}>
-          {items.length ? "Keep · " + items.length : "Keep"}
-        </button>
-        <div className="edition-preferences" onBlur={event => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setPreferences(false);
-        }}>
-          <button ref={preferenceButton} aria-label="More options" aria-expanded={preferences}
-            onClick={() => setPreferences(!preferences)}>···</button>
-          {preferences && <div className="glass-frame">
-            <button disabled={!ready} onClick={() => {
-              update({guidanceSnoozed: !state.guidanceSnoozed});
-              setPreferences(false);
-              preferenceButton.current?.focus();
-            }}>{state.guidanceSnoozed ? "Restore guidance" : "Snooze guidance"}</button>
-            <button disabled={!ready} onClick={() => {
-              setPreferences(false);
-              void requestLeave(openDirect);
-            }}>Open in Direct Reader</button>
-          </div>}
-        </div>
-      </div>
-    </header>
-    <div className="edition-activity" inert={leaving}><ActivityPill onlyActive /></div>
+    {demo && <><DemoImportNotice /><DemoSavedNotice /></>}
+    {!demo && <KeptSavedNotice />}
+    {demo && !ready && <div className="waiting" role="status">Opening Interactive Edition…</div>}
     <div className="spread" inert={!ready || leaving}>
-      <div className="narrative" ref={pane} tabIndex={0} aria-label="Edition text" onScroll={() => {
-        const down = sample();
-        if (down === undefined) return;
-        setTucked(down);
-        // Once the reader moves on, closing the split preserves the new place.
-        if (drawer) origin.current = null;
-      }}>
-        <div className="reading-grid">
-          <Contents prepared={prepared} index={index} open={outline} jump={i => {
-            if (outline) {
+      <div className="publication-pane" id="publication-pane">
+        <header className="edition-head" data-tucked={!drawer && tucked && !voiceActive && !preferences && !outline}>
+          <div className="edition-access">
+            <button className="glass" onClick={() => void requestLeave(close)}>← Desk</button>
+            <button className="glass outline-toggle" ref={outlineButton}
+              aria-controls={showRail || outline ? "edition-contents" : undefined}
+              aria-expanded={showRail || outline}
+              onClick={() => popover ? setOutline(!outline) : setRailVisible(!railVisible)}>Contents</button>
+            {popover && outline && <Contents prepared={prepared} index={index} open jump={i => {
               setOutline(false);
-              pane.current?.focus({preventScroll:true});
-            }
-            jump(i);
-          }} />
-          <article className="edition-article">
-            <header className="paper-hero">
-              <div className="eyebrow">Edition {summary.version} · {prepared.length} verified beats · {source.format} · {scopeLabel(summary.scope, source)}</div>
-              <h1>{blueprint.title || source.title}</h1>
-              {summary.scope.intention && <p>{summary.scope.intention}</p>}
-              <div className="quick-actions">
-                <button onClick={() => {
-                  setTucked(false);
-                  if (narrate.current) narrate.current.click();
-                  else instruments.current?.querySelector<HTMLButtonElement>(".voice button")?.focus();
-                }}>Listen ({language.slice(0,2).toUpperCase()})</button>
-                <button aria-pressed={sourceOpen} onClick={e => splitSource(e.currentTarget)}>Split {sourceLabel}</button>
-                <button onClick={e => inspect("critique", index, e.currentTarget)}>Test Understanding (Critique)</button>
-                <button onClick={() => stageItem(index)}>Keep Takeaways</button>
-              </div>
-            </header>
-            {prepared.map((item, i) => {
-              const {beat, edges} = item;
-              const title = heading(beat);
-              const claims = [...new Set([...item.claims, ...edges.map(edge => edge.claim)])];
-              const expanded = state.expandedBeatIds.includes(beat.id);
-              const quotes = claims.flatMap(claim => claim.evidence.map(evidence => ({claim, evidence})));
-              const sources = (item.visual?.evidence ?? []).filter(source => !quotes.some(({evidence}) =>
-                evidence.page === source.page && evidence.range[0] === source.range[0] &&
-                evidence.range[1] === source.range[1]));
-              const cited = new Map<number, Reference>();
-              for (const {claim, evidence} of quotes) {
-                if (!cited.has(evidence.page)) cited.set(evidence.page, {item:evidence, status:claim.status});
-              }
-              for (const source of sources) {
-                if (!cited.has(source.page)) cited.set(source.page, {item:source});
-              }
-              const first = firstReference(item);
-              if (!cited.size && first) cited.set(first.item.page, first);
-              const count = quotes.length + sources.length;
-              return <section className="edition-beat" key={beat.id} data-beat-index={i}
-                data-spoken={beat.id === spoken} aria-label={"Beat " + (i + 1)}
-                aria-current={i === index ? "step" : undefined}>
-                <div className="beat-heading">
-                  <button className="folio" aria-label={"Go to beat " + (i + 1)}
-                    onClick={() => jump(i)}>{padded(i + 1)}</button>
-                  {title && <h2>{title}</h2>}
+              pane.current?.focus({preventScroll: true});
+              jump(i);
+            }} />}
+          </div>
+          <div ref={instruments} className="edition-tools glass">
+            <nav aria-label="Beat navigation">
+              <button aria-label="Previous beat" disabled={!ready || !index} onClick={() => jump(index - 1)}>←</button>
+              <small>Beat {padded(index + 1)} / {padded(prepared.length)}</small>
+              <button aria-label="Next beat" disabled={!ready || index === prepared.length - 1}
+                onClick={() => jump(index + 1)}>→</button>
+            </nav>
+            <VoiceCapsule edition={summary.id} beat={current.beat_id} prose={visual.beat.prose}
+              paused={!ready || leaving || card} track={setSpoken} onActive={setVoiceActive}
+              trigger={narrate} language={language} changeLanguage={setLanguage} />
+            <button disabled={!ready} aria-pressed={sourceOpen} onClick={e => splitSource(e.currentTarget)}>Split Source</button>
+            <button disabled={!ready} aria-pressed={drawer?.mode === "critique"}
+              onClick={e => inspect("critique", index, e.currentTarget)}>Critique</button>
+            <button disabled={!ready} onClick={() => stageItem(index)}>
+              {items.length ? "Keep · " + items.length : "Keep"}
+            </button>
+            <div className="edition-preferences" onBlur={event => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setPreferences(false);
+            }}>
+              <button ref={preferenceButton} aria-label="More options" aria-expanded={preferences}
+                onClick={() => setPreferences(!preferences)}>···</button>
+              {preferences && <div className="glass-frame">
+                <button disabled={!ready} onClick={() => {
+                  update({guidanceSnoozed: !state.guidanceSnoozed});
+                  setPreferences(false);
+                  preferenceButton.current?.focus();
+                }}>{state.guidanceSnoozed ? "Restore" : "Snooze"}{demo ? " diagram guidance" : " guidance"}</button>
+                <button disabled={!ready} onClick={() => {
+                  setPreferences(false);
+                  void requestLeave(readDirectly);
+                }}>Open in Direct Reader</button>
+                {demo && <DemoDownload />}
+              </div>}
+            </div>
+          </div>
+          <div className="edition-activity"><ActivityPill onlyActive /></div>
+        </header>
+        <div className="narrative" ref={pane} tabIndex={0} aria-label="Edition text" onScroll={() => {
+          const down = sample();
+          if (down === undefined) return;
+          setTucked(down);
+          // Once the reader moves on, closing the split preserves the new place.
+          if (drawer) origin.current = null;
+        }}>
+          <div className="reading-grid">
+            {showRail && <Contents prepared={prepared} index={index} open={false} jump={jump} />}
+            <article className="edition-article">
+              <header className="paper-hero">
+                <div className="eyebrow">{demo ? <>Sample Interactive Edition · {prepared.length} prepared beats</> :
+                  <>Edition {summary.version} · {prepared.length} verified beats · {source.format} · {scopeLabel(summary.scope, source)}</>}</div>
+                <h1>{blueprint.title || source.title}</h1>
+                {summary.scope.intention && <p>{summary.scope.intention}</p>}
+                {demo && <div className="demo-start">Each beat connects one idea to a diagram and evidence. Select a page citation to check the source in place.</div>}
+                <div className="quick-actions">
+                  <button onClick={() => {
+                    setTucked(false);
+                    if (narrate.current) narrate.current.click();
+                    else instruments.current?.querySelector<HTMLButtonElement>(".voice button")?.focus();
+                  }}>{demo ? "Narrate this beat" : "Listen (" + language.slice(0,2).toUpperCase() + ")"}</button>
+                  <button aria-pressed={sourceOpen} onClick={e => splitSource(e.currentTarget)}>{demo ? "Split Source" : "Split " + sourceLabel}</button>
+                  <button onClick={e => inspect("critique", index, e.currentTarget)}>Critique · Test your understanding</button>
+                  <button onClick={() => stageItem(index)}>{demo ? "Keep this beat" : "Keep Takeaways"}</button>
+                  <button onClick={() => void requestLeave(readDirectly)}>Open in Direct Reader</button>
                 </div>
-                <Prose item={item} selected={selected(i)} inspect={select} hover={hover} index={i}
-                  references={cited} cite={(ref,key) => citation(i, ref.item, ref.status, key)} />
-                {!expanded && item.claims.map(claim => claim.status !== "asserted" && claim.status !== "demonstrated" &&
-                  <div className="claim" key={claim.id} data-status={claim.status}>
-                    <small>{claim.origin} · {claim.status}</small>
-                    {claim.text !== beat.prose && <p>{claim.text}</p>}
-                  </div>)}
-                <FigurePlate edition={edition} source={source} snapshot={item} highlight={highlight(i)}
-                  open={(mode, button, ref) => inspect(mode, i, button, ref)} />
-                {count > 0 && <div className="depth">
-                  <button aria-expanded={expanded} onClick={() => toggle(beat.id)}>
-                    {expanded ? "−" : "+"} Evidence &amp; source quotes ({count})
-                  </button>
-                  {expanded && <>
-                    {claims.map(claim => <div className="claim" key={claim.id} data-status={claim.status}
-                      data-linked={edges.some(edge => edge.index === selected(i).selectedEdgeIndex && edge.claimId === claim.id)}>
+                {demo && <small className="demo-voice-note">Browser voices read one beat in its original text. Voice availability varies. The Linux app offers 11 Sarvam language options.</small>}
+              </header>
+              {prepared.map((item, i) => {
+                const {beat, edges} = item;
+                const title = heading(beat);
+                const claims = [...new Set([...item.claims, ...edges.map(edge => edge.claim)])];
+                const expanded = state.expandedBeatIds.includes(beat.id);
+                const quotes = claims.flatMap(claim => claim.evidence.map(evidence => ({claim, evidence})));
+                const sources = (item.visual?.evidence ?? []).filter(source => !quotes.some(({evidence}) =>
+                  evidence.page === source.page && evidence.range[0] === source.range[0] &&
+                  evidence.range[1] === source.range[1]));
+                const cited = new Map<number, Reference>();
+                for (const {claim, evidence} of quotes) {
+                  if (!cited.has(evidence.page)) cited.set(evidence.page, {item:evidence, status:claim.status});
+                }
+                for (const source of sources) {
+                  if (!cited.has(source.page)) cited.set(source.page, {item:source});
+                }
+                const first = firstReference(item);
+                if (!cited.size && first) cited.set(first.item.page, first);
+                const count = quotes.length + sources.length;
+                return <section className="edition-beat" key={beat.id} data-beat-index={i}
+                  data-spoken={beat.id === spoken} aria-label={"Beat " + (i + 1)}
+                  aria-current={i === index ? "step" : undefined}>
+                  <div className="beat-heading">
+                    <button className="folio" aria-label={"Go to beat " + (i + 1)}
+                      onClick={() => jump(i)}>{padded(i + 1)}</button>
+                    {title && <h2>{title}</h2>}
+                  </div>
+                  <Prose item={item} selected={selected(i)} inspect={select} hover={hover} index={i}
+                    references={cited} cite={(ref,key) => citation(i, ref.item, ref.status, key)} />
+                  {!expanded && item.claims.map(claim => claim.status !== "asserted" && claim.status !== "demonstrated" &&
+                    <div className="claim" key={claim.id} data-status={claim.status}>
                       <small>{claim.origin} · {claim.status}</small>
                       {claim.text !== beat.prose && <p>{claim.text}</p>}
-                      {claim.evidence.map((e,n) => <blockquote key={n}>{e.quote} {citation(i, e, claim.status)}</blockquote>)}
                     </div>)}
-                    {!!sources.length && <div className="claim">
-                      <small>Visual evidence</small>
-                      {sources.map((e,n) => <blockquote key={n}>{e.quote} {citation(i, e)}</blockquote>)}
-                    </div>}
-                  </>}
-                </div>}
-              </section>;
-            })}
-          </article>
+                  <FigurePlate edition={edition} source={source} snapshot={item} highlight={highlight(i)}
+                    open={(mode, button, ref) => {
+                      inspect(mode, i, button, ref);
+                      if (demo && mode === "diagram") completeStep("evidence");
+                    }} />
+                  {count > 0 && <div className="depth">
+                    <button aria-expanded={expanded} onClick={() => toggle(beat.id)}>
+                      {expanded ? "−" : "+"} Evidence &amp; source quotes ({count})
+                    </button>
+                    {expanded && <>
+                      {claims.map(claim => <div className="claim" key={claim.id} data-status={claim.status}
+                        data-linked={edges.some(edge => edge.index === selected(i).selectedEdgeIndex && edge.claimId === claim.id)}>
+                        <small>{claim.origin} · {claim.status}</small>
+                        {claim.text !== beat.prose && <p>{claim.text}</p>}
+                        {claim.evidence.map((e,n) => <blockquote key={n}>{e.quote} {citation(i, e, claim.status)}</blockquote>)}
+                      </div>)}
+                      {!!sources.length && <div className="claim">
+                        <small>Visual evidence</small>
+                        {sources.map((e,n) => <blockquote key={n}>{e.quote} {citation(i, e)}</blockquote>)}
+                      </div>}
+                    </>}
+                  </div>}
+                </section>;
+              })}
+            </article>
+          </div>
         </div>
+        {demo && <DemoGuide surface="Publication" beat={index + 1} blocked={!ready || leaving || card}
+          drawer={!!drawer || preferences || outline}
+          navigate={(target, arrived) => void requestLeave(() => {
+            arrived();
+            if (target === "Reader") openDirect();
+            else {
+              setNextDeskView(target);
+              close();
+            }
+          })} />}
       </div>
-      {drawer && <aside className="context-panel" ref={panel} aria-label={"Inspect beat " + (drawer.at + 1)}>
+      {drawer && <SplitHandle />}
+      {drawer && <aside id="inspection-pane" className="context-panel" ref={panel} aria-label={"Inspect beat " + (drawer.at + 1)}>
         <header className="panel-head">
           <nav aria-label="Inspection mode">
             {(["source", "diagram", "critique"] as const).map(mode => <button key={mode}
@@ -499,7 +618,11 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
           reference={reference} source={source} edition={edition} index={drawer.at} dismiss={dismiss} />}
         {drawer.mode === "diagram" && <VisualStage key={drawer.at} edition={edition} snapshot={prepared[drawer.at]}
           selection={selected(drawer.at)} highlight={highlight(drawer.at)}
-          inspect={selection => select(drawer.at, selection)} hover={selection => hover(drawer.at, selection)}
+          inspect={selection => {
+            select(drawer.at, selection);
+            if (demo && (selection.selectedNodeId !== null || selection.selectedEdgeIndex !== null))
+              completeStep("evidence");
+          }} hover={selection => hover(drawer.at, selection)}
           guidance={!state.guidanceSnoozed} dismissGuidance={dismissGuidance}
           cite={(item, status) => citation(drawer.at, item, status)} />}
         {sketch !== undefined && <div hidden={drawer.mode !== "critique"}>
@@ -521,7 +644,8 @@ function EditionReader({source, opening, reduce, close, openDirect}: Publication
     </div>
     {card && <KeepCard items={items} exiting={!!pendingExit.current}
       cancel={() => { pendingExit.current = undefined; setCard(false); }}
-      finish={() => {
+      finish={saved => {
+        if (demo && saved) reportKept();
         setItems([]);
         setCard(false);
         const done = pendingExit.current;

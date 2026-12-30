@@ -2,7 +2,10 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Permissions for the character and chat windows",
-  "windows": ["main", "chat"],
+  "windows": [
+    "main",
+    "chat"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-close",
@@ -10,6 +13,8 @@
     "core:window:allow-set-fullscreen",
     "core:window:allow-start-dragging",
     "core:window:allow-start-resize-dragging",
-    "core:webview:allow-create-webview-window"
+    "core:webview:allow-create-webview-window",
+    "updater:default",
+    "process:allow-restart"
   ]
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { isWebDemoMode } from "./webDemo";
 import { getCompositionProgress, onCompositionProgress, type CompositionProgress, type Edge, type Edition } from "./editions";
 
 // Accept only static drawing primitives. Never mount parsed nodes in the page.
@@ -44,7 +45,7 @@ function imageSource(svg: string) {
 export function Topology({edition}: {edition: Edition}) {
   const src = useMemo(() => imageSource(edition.topologySvg), [edition.topologySvg]);
   const [failed, setFailed] = useState(false);
-  return src && !failed ? <img className="drawing gr-svg-plate" alt={"Verified topology · " + edition.summary.title}
+  return src && !failed ? <img className="drawing gr-svg-plate" alt={(isWebDemoMode() ? "Sample diagram · " : "Verified topology · ") + edition.summary.title}
     src={src} onError={() => setFailed(true)} /> : null;
 }
 
